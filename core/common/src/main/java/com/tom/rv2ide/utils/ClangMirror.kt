@@ -35,10 +35,7 @@ import java.util.concurrent.TimeUnit
 object ClangMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-apt-arm64/releases/download/clang-debs-v1"
-
-  /** ACS 的 apt 仓库（GitLab Pages）；Gitee Release 没有的运行时依赖从这里取。 */
-  private const val ACS_REPO_BASE = "https://acs-packages-arm64-64c907.gitlab.io"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/clang-debs-v1"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
@@ -53,13 +50,13 @@ object ClangMirror {
    */
   private val PACKAGES =
       listOf(
-          Deb("libffi_3.4.7-1_aarch64.deb", "df045343c0603dfbd1929e49b5a984a8144bf9ba996c938d0ff986dec4853c1f"),
-          Deb("libxml2_2.14.5-1_aarch64.deb", "e6546166cb11533a72625a62cfe0d768092307f25bd4a90f2e147c132869f1db"),
-          Deb("libcompiler-rt_20.1.8-3_aarch64.deb", "6b13aa7ac476b522b555a3ab65a48050be90c5749c47f302db95685122830902"),
-          Deb("libllvm_20.1.8-3_aarch64.deb", "63a6c791ea9b236fe97437155de34d90dc4a023cc0269f34cf8e68c24655df7b"),
-          Deb("llvm_20.1.8-3_aarch64.deb", "dc06d3cb2ba95203fd8fa5f000e7e4ebab67cc7634dbbd782c129ae92400e8f2"),
-          Deb("lld_20.1.8-3_aarch64.deb", "790a3807ecb0c91323dd15b6b3b3009969dce3418d0770d616d1e2dee468bff2"),
-          Deb("clang_20.1.8-3_aarch64.deb", "65e8f3de35a17c49c7f6400755e8f55c1e16801cff3d8278bf3543917c634626"),
+          Deb("libffi_3.8.2_aarch64.deb", "3676c5fc9f20c62374eb8ee2cd1c50258093c7e4bc0903b595ee4e25b7d1a1f6"),
+          Deb("libxml2_2.15.4-1_aarch64.deb", "d12d8c168bdd2754ceaafbee24e149a16c152789f38b51662fdf0f0350c86715"),
+          Deb("libcompiler-rt_21.1.8-3_aarch64.deb", "265ef54a601260b897412466ae5d0f7fda06f2fe31fd98ed01488a61d9dee76d"),
+          Deb("libllvm_21.1.8-3_aarch64.deb", "e9fa5beed258d97d2d3c57a83cda6a90d8acd50081b76ec6a391367e0949d8c2"),
+          Deb("llvm_21.1.8-3_aarch64.deb", "4c3290b660f3c14d10f6ff6e58ef17d7bf2908009f2f9136ec904cbba145c173"),
+          Deb("lld_21.1.8-3_aarch64.deb", "3acfbecb41a6815ee0da7f69b1ca0a6fc6413a7b6010e796fb8f95206c562e4f"),
+          Deb("clang_21.1.8-3_aarch64.deb", "a62098d7378db0e14d12b166a2c24a75d9ab87e88469d14ddd022f9106c2ec08"),
       )
 
   private data class Deb(val fileName: String, val sha256: String)
@@ -120,19 +117,11 @@ object ClangMirror {
   }
 
   private fun download(fileName: String, dest: File): Boolean {
-    // Gitee Release 优先；libffi/libxml2 只在 ACS apt 仓库里，落到第二个源。
-    val urls =
-        listOf(
-            "$RELEASE_BASE/$fileName",
-            "$ACS_REPO_BASE/pool/main/$fileName",
-        )
-    for (url in urls) {
-      if (downloadFrom(url, dest)) {
-        return true
-      }
-      dest.delete()
-    }
-    return false
+    // 仅 android-acs-mirror 单源：旧 GitLab 自举源上的 libffi/libxml2 是旧前缀
+    // （com.tom.rv2ide）产物，装进本应用会 Permission denied，不能作回退。
+    val ok = downloadFrom("$RELEASE_BASE/$fileName", dest)
+    if (!ok) dest.delete()
+    return ok
   }
 
   private fun downloadFrom(url: String, dest: File): Boolean {

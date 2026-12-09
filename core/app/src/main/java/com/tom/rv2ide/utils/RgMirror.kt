@@ -34,11 +34,11 @@ import java.util.concurrent.TimeUnit
 object RgMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-apt-arm64/releases/download/tools-debs-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/tools-debs-v1"
 
   private const val DEB_NAME = "ripgrep_16.0.0_aarch64.deb"
   private const val DEB_SHA256 =
-      "ccc859c8c1cdac0e58f65948793fce137b83d12f577f7451622f02985ffa3933"
+      "804aecadd386528ea747a70b23ed84ade7a1807849f91b905fd23afcc75f1155"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000

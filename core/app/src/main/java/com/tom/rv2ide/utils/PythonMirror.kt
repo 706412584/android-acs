@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  *
  * <p><b>为什么需要</b>：ACS 自举源（`acs-packages-*.gitlab.io`）只有 python 3.12
  * 时代的旧链且实测 DNS 不可达；而 Python 3.14 由 termux-packages 全源码自编译
- * （与 JDK 25 同一工作区、同一 `com.tom.rv2ide` 前缀），产出本应用可直接
+ * （与 JDK 25 同一工作区、同一 `dev.acs.ide` 前缀），产出本应用可直接
  * `dpkg -i` 的 deb。消费方：AI 助手的 python 执行能力、模板脚本工具链。
  *
  * <p><b>闭包怎么定的</b>：先对 `libpython3.14.so` 与全部 lib-dynload 下的 `.so` 做
@@ -32,9 +32,9 @@ import java.util.concurrent.TimeUnit
  * （`libcrypt`、`ncurses-ui-libs`：不装则 `dpkg --configure python` 直接拒绝）与
  * **符号级 ABI**（设备 libexpat 2.7.1 缺 `XML_SetHashSalt16Bytes`，`pyexpat.so`
  * dlopen 失败 → xmlrpc → distlib → pip 整链瘫，ensurepip 装不上）。最终
- * **8 个 deb**：5 个缺库（libcrypt/libexpat/gdbm/libandroid-posix-semaphore/
- * ncurses 6.6）+ ui-libs + python 本体 + ensurepip wheels；其余 10 个依赖
- * （zlib/zstd/libffi/liblzma/readline/libbz2/openssl/libsqlite/libandroid-support/
+ * **9 个 deb**：libsqlite + 5 个缺库（libcrypt/libexpat/gdbm/libandroid-posix-semaphore/
+ * ncurses 6.6）+ ui-libs + python 本体 + ensurepip wheels；其余 9 个依赖
+ * （zlib/zstd/libffi/liblzma/readline/libbz2/openssl/libandroid-support/
  * ncursesw 等）随 bootstrap 就位且 ABI 兼容。
  *
  * <p><b>ncurses 的坑</b>：文件名含 `+`（`6.6.20260307+really6.5.20250830`），
@@ -53,7 +53,7 @@ import java.util.concurrent.TimeUnit
 object PythonMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-apt-arm64/releases/download/tools-debs-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/tools-debs-v1"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
@@ -66,53 +66,59 @@ object PythonMirror {
    */
   private val PACKAGES =
       listOf(
+          // libsqlite：python deb 的声明依赖（`_sqlite3` 模块 NEEDED libsqlite3.so）。
+          // 新前缀 bootstrap 不含此包，须由镜像提供。按包名判装。
+          Deb("libsqlite_3.54.1-2_aarch64.deb",
+              "d6f20db8adf27b9569772d9ea91e93e88f277b9fce5e094663cbade2ad3a8ced") { marker ->
+            isDpkgInstalled(marker)
+          },
           // libandroid-posix-semaphore：`_thread` 模块链的 posix 信号量桥，
           // bootstrap 没有。按包名判装（同包名无版本歧义）。
           Deb("libandroid-posix-semaphore_0.1-4_aarch64.deb",
-              "f13ded38b6b788114828549c7f5595c151599e67e5b661728b0b2aaa2aa3f493") { marker ->
+              "338d45c2290573e46676c7a33735c2f8d4d04971c95c1dc654cf971bf06cc91b") { marker ->
             isDpkgInstalled(marker)
           },
           // libcrypt：python deb 的声明依赖（NEEDED 扫描不可见——运行时不被
           // libpython 直接链接）。不装则 dpkg --configure python 直接拒绝（实机踩过）。
           Deb("libcrypt_0.2-6_aarch64.deb",
-              "0b41e109cdebfb22fc9371ac260cf3b4c2b464213eb8697a3cd9fad0aed57908") { marker ->
+              "70bc6be21d0f1db4f335cb090f662e2b29215573f14a5ce8f2a4cbdf3053bff6") { marker ->
             isDpkgInstalled(marker)
           },
           // libexpat 2.11：**符号级 ABI**——pyexpat.so 引用 `XML_SetHashSalt16Bytes`，
           // 设备自举源的 2.7.1 没有，dlopen 失败让 xmlrpc→distlib→pip 整链瘫。
           // 包名判装会跳过旧版，必须按 dpkg 版本 ≥ 2.8 判（同 NodeMirror libicu 的坑）。
           Deb("libexpat_2.11.0_aarch64.deb",
-              "45f328012daefc9b848fc96a08896dddc557f52de2c72dff0a734f30f3df2e73") { _ ->
+              "3a7871e9e313fd2e77ebcd710c106a56d1175f8b38a55bcfb45f5e41cde82474") { _ ->
             currentLibexpatVersion() >= 2.8f
           },
           // gdbm：提供 libgdbm.so / libgdbm_compat.so（`_gdbm` 动态模块的 NEEDED）。
           // Depends: readline（设备已有 8.3.1）。按包名判装。
           Deb("gdbm_1.26-1_aarch64.deb",
-              "2179f5dac9cd8994ed6bc9f06089b9b092b5175e83dd8a8ddf61eba454daa660") { marker ->
+              "af5ab6bdc76cf75873e65d03f4116027e3e0212dc8260832c2b9d3dce5c29855") { marker ->
             isDpkgInstalled(marker)
           },
           // ncurses 6.6：只为 `libpanelw.so.6`（`curses` 动态模块的 NEEDED）。
           // 设备 6.5 的包名也是 ncurses——按包名跳过会漏装，必须按文件判。
           Deb("ncurses_6.6.20260307-really6.5.20250830_aarch64.deb",
-              "ba37a196e394799dc2d334f35a969db21fdbec6120f35b33774c6e27508f19ca") { _ ->
+              "d65b355e9875c1138872b285186259962f1ea9b21ba1fc40bb122ac78653a560") { _ ->
             File(prefixDir(), "lib/libpanelw.so.6").isFile
           },
           // ncurses-ui-libs：ncurses 6.6 的声明依赖（menu/form 库），python 的
           // 声明依赖链要求它。按包名判装。
           Deb("ncurses-ui-libs_6.6.20260307-really6.5.20250830_aarch64.deb",
-              "7cb969e220e022753e14e4e469cc0f225d42c2ae443ba7f7f9886ef06f4c555a") { marker ->
+              "b25541ab08d477fac0e9d7046ec4556828aec076c9dadfced36655555d9a713e") { marker ->
             isDpkgInstalled(marker)
           },
           // python 本体：libpython3.14.so + 解释器 + 标准库。按包名判装。
           Deb("python_3.14.10-1_aarch64.deb",
-              "66e90493961ad57ef0700e8f5a04934e4bed840a91486250ac760489d68ec408") { marker ->
+              "e915aaaa24e34a89afcb3903fba721cafd3335894c8b3da64394dd038c267732") { marker ->
             isDpkgInstalled(marker)
           },
           // ensurepip wheels：pip 的离线 wheel（`python -m ensurepip` 用）。
           // 架构无关（all），Recommended 而非 Depends——pip 是可选能力但脚本生态
           // 几乎离不开它。按包名判装。
           Deb("python-ensurepip-wheels_3.14.10-1_all.deb",
-              "f41a7abde7f667e83cb1ee786454932d464dc50e4c7238a2ac0016a7cd742cd1") { marker ->
+              "434e17c0ef00ed6e9782d45adc9d908b8b2527f1ee1a6dee39c2d036d5f7855c") { marker ->
             isDpkgInstalled(marker)
           },
       )

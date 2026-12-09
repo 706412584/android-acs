@@ -27,19 +27,20 @@ import java.util.concurrent.TimeUnit
  * Termux 的 apt，而 ACS 自举源（`acs-packages-*.gitlab.io`）实测在设备上 DNS 都解析
  * 不了；CodeGraph 的安装界面遇到缺包时只会提示「先在终端里装好」，没有兜底路径。
  *
- * <p><b>包从哪来</b>：Termux 官方源（packages-cf.termux.dev）的 deb **重打包**——
- * 官方 deb 安装路径写死 `data/data/com.termux`，在本应用（包名 `com.tom.rv2ide`）
- * 下 dpkg 会 Permission denied；重打包把路径与维护脚本 shebang 统一改写为
- * `com.tom.rv2ide`（与 JDK 25 的自编译包同一前缀），上传到
- * `wu-yongchengsvip_admin/acs-apt-arm64` 的 `node-debs-v1` Release。
+ * <p><b>包从哪来</b>：termux-packages 3dd560a 配方按 `dev.acs.ide` 前缀自编译
+ * （nodejs-lts 24.22.3 / npm 12.2.3 / libicu 79.1 / libc++ 30 / c-ares 1.34.9 /
+ * libsqlite 3.54.1-2），上传到 `wu-yongchengsvip_admin/android-acs-mirror` 的
+ * `node-debs-v1` Release。旧版用官方 deb 文本重打包，ELF RUNPATH 仍写死
+ * `com.termux`（靠 LD_LIBRARY_PATH 掩盖）；自编译顺带修掉了它。
  *
- * <p><b>包含哪些包、为什么**必须**连 libicu/libcxx 一起装</b>：官方 nodejs 26/24 的
+ * <p><b>包含哪些包、为什么**必须**连 libicu/libcxx/c-ares/libsqlite 一起装</b>：nodejs 24 的
  * NEEDED 里有 `libicui18n.so.79`，而 ACS 自举源的 libicu 停在 77——只装 nodejs
- * 会因 ABI 不匹配起不来；官方 node 24.23 还引用 `std::__ndk1::__hash_memory`
+ * 会因 ABI 不匹配起不来；node 还引用 `std::__ndk1::__hash_memory`
  * （NDK r30 的 libc++ 新符号），自举源 libc++ 28c 里没有。镜像里 libicu 79.1、
  * libc++ 30 与 nodejs 配套（本地文件名用 `libcxx`——Gitee 资产名里 `++` 会被
- * 上传接口破坏成空格，deb 内的 Package 名仍是 `libc++`）。其余运行时依赖
- * （openssl/c-ares/libsqlite/zlib/libffi）随 ACS bootstrap 首装就位，无需镜像。
+ * 上传接口破坏成空格，deb 内的 Package 名仍是 `libc++`）。c-ares 与 libsqlite
+ * 是 node 的 NEEDED（libcares.so/libsqlite3.so），新 bootstrap 不含，由本镜像提供；
+ * openssl/zlib 随 bootstrap 首装就位。
  *
  * <p><b>为什么用 dpkg 而不是 apt</b>：与 [com.tom.rv2ide.utils.JdkMirror] 同理由——
  * apt 仍会去连同一个不可达的源；`dpkg -i` 只处理本地文件。
@@ -47,7 +48,7 @@ import java.util.concurrent.TimeUnit
 object NodeMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-apt-arm64/releases/download/node-debs-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/node-debs-v1"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
@@ -69,21 +70,27 @@ object NodeMirror {
   private val PACKAGES =
       listOf(
           Deb(
+              "c-ares_1.34.9_aarch64.deb",
+              "3f569c04ff96bf29775b85f2294e42a3e77f5acb19b5dfb9f47ab19bc46c3225"),
+          Deb(
+              "libsqlite_3.54.1-2_aarch64.deb",
+              "d6f20db8adf27b9569772d9ea91e93e88f277b9fce5e094663cbade2ad3a8ced"),
+          Deb(
               "libcxx_30_aarch64.deb",
-              "d05dba5009974002cd112e2f64123b8f7ff2c98783b7c78a4775836617af713a") { _ ->
-            // 官方 node 24.23 引用 `std::__ndk1::__hash_memory`（NDK r30 的 libc++ 新
+              "02161af6a31f76e8c73e51f7475c29fa32269767e2864e12bf34f768bd374a61") { _ ->
+            // node 24.22.3 引用 `std::__ndk1::__hash_memory`（NDK r30 的 libc++ 新
             // 符号）；自举源 libc++ 是 28c（r28），运行期 CANNOT LINK。按包版本判
             // 而不是文件存在性：libc++_shared.so 文件名不带版本。
             currentLibcxxVersion() >= 30
           },
           Deb(
               "libicu_79.1_aarch64.deb",
-              "4ba6402a52f7eaa40d2fa6a0abc0b860d42c83a5cc0b4821526c70750a0dd0e7") { _ ->
+              "221eb4c6caab03bec9e359de04be18ea46dfef9291921235d3e1261e90dee87b") { _ ->
             // 按 ABI 文件判：包名 libicu 装的是 77 也算「已装」，会把 79 漏掉。
             File(prefixDir(), "lib/libicui18n.so.79").isFile
           },
-          Deb("nodejs-lts_24.23.0_aarch64.deb", "0754470d49a4238edf6e3133431ae0148684cac7300495978c89f789f6e9bfca"),
-          Deb("npm_12.2.3_all.deb", "6630f6a5a75886fc1d7f67fdd0721bd3670cb8a293723f06a76cb5ec3e14cf3b"),
+          Deb("nodejs-lts_24.22.3_aarch64.deb", "04d673a47603a9f71fbba7841635dd81cf8b643b80d9057b67b14f79b29e2e6f"),
+          Deb("npm_12.2.3_all.deb", "e39134f77e9dec97dc8fae7b4706f4be337fbae895d206cac45eace02a844f64"),
       )
 
   /**

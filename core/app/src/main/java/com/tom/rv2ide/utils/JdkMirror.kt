@@ -24,9 +24,9 @@ import java.util.concurrent.TimeUnit
  * （`acs-packages-*.gitlab.io`，见 [JdkInstaller] 的说明）。该源不可达时，用户只能看到
  * `apt` 的网络错误，没有任何换源手段；而 Gitee 上已经镜像了 openjdk 17/21 的 deb。
  *
- * <p><b>包从哪来</b>：下载自上述 GitLab apt 源的官方 deb，原样上传到
- * `wu-yongchengsvip_admin/acs-apt-arm64` 的 `jdk-debs-v1` Release。JDK 21 的 deb
- * 为 105.6MB、JDK 25 的为 116.7MB，都超过 Gitee 单文件 100MB 上限，按 95MB
+ * <p><b>包从哪来</b>：与 bootstrap 同一配方（termux-packages 3dd560a）按 `dev.acs.ide`
+ * 前缀自编译，上传到 `wu-yongchengsvip_admin/android-acs-mirror` 的 `jdk-debs-v1` Release。JDK 21 的 deb
+ * 为 101.1MB、JDK 25 的为 111.3MB，都超过 Gitee 单文件 100MB 上限，按 95MB
  * 切为两卷，下载时顺序拼接。
  *
  * <p><b>为什么用 dpkg 而不是 apt</b>：apt 仍会去连同一个源；`dpkg -i` 只处理本地文件，
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
 object JdkMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-apt-arm64/releases/download/jdk-debs-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/jdk-debs-v1"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
@@ -44,29 +44,29 @@ object JdkMirror {
   /** 一个版本的镜像包（可能由多卷组成）。 */
   data class Package(val fileName: String, val sha256: String, val partUrls: List<String>)
 
-  /** 只覆盖实际存在的两个版本；新增版本需同步上传 deb 并在此登记。 */
+  /** 只覆盖实际存在的三个版本；新增版本需同步上传 deb 并在此登记。 */
   private val PACKAGES =
       mapOf(
           "17" to
               Package(
-                  fileName = "openjdk-17_17.0.16-2_aarch64.deb",
-                  sha256 = "e3eaa8c97a21acf4592b91cab59eb8a88c2f3f75d73725e66119c0c893905b25",
-                  partUrls = listOf("$RELEASE_BASE/openjdk-17_17.0.16-2_aarch64.deb"),
+                  fileName = "openjdk-17_17.0.21.1_aarch64.deb",
+                  sha256 = "88272d46b83a384f7ee36ceaf3349bb7c21bafd6953af6f0246965d2ca1407d9",
+                  partUrls = listOf("$RELEASE_BASE/openjdk-17_17.0.21.1_aarch64.deb"),
               ),
           "21" to
               Package(
-                  fileName = "openjdk-21_21.0.8-1_aarch64.deb",
-                  sha256 = "7e8fd96a304dc8ea960012ef96e528dcafcbceab5c080fef34e70b38848f429e",
+                  fileName = "openjdk-21_21.0.13.1_aarch64.deb",
+                  sha256 = "d4f9f1b09c42834c6edf82de338d9a9719c918d5651383db3b56f0c897f55911",
                   partUrls =
                       listOf(
-                          "$RELEASE_BASE/openjdk-21_21.0.8-1_aarch64.deb.part.00",
-                          "$RELEASE_BASE/openjdk-21_21.0.8-1_aarch64.deb.part.01",
+                          "$RELEASE_BASE/openjdk-21_21.0.13.1_aarch64.deb.part.00",
+                          "$RELEASE_BASE/openjdk-21_21.0.13.1_aarch64.deb.part.01",
                       ),
               ),
           "25" to
               Package(
                   fileName = "openjdk-25_25.0.5.1_aarch64.deb",
-                  sha256 = "8afbcab0c31a4f3d136b9a93327189885c0edc137fdb6e638bc65e19e4d405bc",
+                  sha256 = "5d8a5690e155097fe26eddcbc6390bd5e5d38c361e2e53a2655d832de718bdd1",
                   partUrls =
                       listOf(
                           "$RELEASE_BASE/openjdk-25_25.0.5.1_aarch64.deb.part.00",

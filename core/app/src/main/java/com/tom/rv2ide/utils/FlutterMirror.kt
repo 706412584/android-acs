@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
 object FlutterMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-flutter-mirror/releases/download/flutter-3.51.0-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/flutter-3.51.0-v1"
 
   private const val SDK_VERSION = "3.51.0-0.2.pre"
 

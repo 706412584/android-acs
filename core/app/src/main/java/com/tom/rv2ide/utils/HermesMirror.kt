@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 object HermesMirror {
 
   private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-react-native-mirror/releases/download/hermesc-v1"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/hermesc-v1"
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 300_000
