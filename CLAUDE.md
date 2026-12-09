@@ -202,7 +202,7 @@ GitHub secret 里，本机无法还原），也**不是** `orangeplayer/app/smli
 ```bash
 JAVA_HOME="C:/Users/70641/.gradle/jdks/eclipse_adoptium-21-amd64-windows.2" \
 SIGNING_STORE_FILE="D:/android/keys/acs-debug-signing.jks" \
-SIGNING_STORE_PASSWORD="$ACS_DEBUG_KEY_PASS" SIGNING_KEY_PASSWORD="$ACS_DEBUG_KEY_PASS" SIGNING_KEY_ALIAS=AndroidCS \
+SIGNING_STORE_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_ALIAS=AndroidCS \
 ./gradlew :core:app:assembleDebug --offline
 ```
 
@@ -259,7 +259,7 @@ gitee   https://gitee.com/wu-yongchengsvip_admin/android-acs.git   ← 镜像
 2. **CodeGraph 组件包托管** —— 应用内下载走 Gitee Release 而非 GitHub：
    国内设备常挂代理，实测 Termux 直连 GitHub 超时。Gitee Release 附件
    **单文件上限 100MB**，精简包 12.8MB 余量充足。
-   上传：`tools/publish-codegraph-package.ps1 -Repo wu-yongchengsvip_admin/android-code-studio`
+   上传：`tools/publish-codegraph-package.ps1 -Repo wu-yongchengsvip_admin/android-acs-mirror`
 
 **Gitee 令牌**：`%USERPROFILE%\.gitee_token`。注意 Gitee 的令牌可被**限定到单个
 仓库**，此时访问范围外的仓库 API 会返回 **404**（不是 403），而网页仍是 200 ——

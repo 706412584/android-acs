@@ -26,7 +26,7 @@
 
 .EXAMPLE
     .\tools\publish-codegraph-package.ps1 -DryRun
-    .\tools\publish-codegraph-package.ps1 -Repo wu-yongchengsvip/android-code-studio -Tag codegraph-v1.6.0
+    .\tools\publish-codegraph-package.ps1 -Repo wu-yongchengsvip_admin/android-acs-mirror -Tag codegraph-v1.6.0
 
 .NOTES
     令牌：优先环境变量 GITEE_KEY，否则读 %USERPROFILE%\.gitee_token。

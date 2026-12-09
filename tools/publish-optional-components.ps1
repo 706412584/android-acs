@@ -24,7 +24,7 @@
     允许替换 Release 上已有的同名附件。
 
 .PARAMETER GiteeRepo
-    Gitee 仓库，形如 owner/repo。默认是 acs-lsp-mirror：主仓库 android-code-studio 的附件配额
+    Gitee 仓库，形如 owner/repo。默认是 android-acs-mirror：主仓库 android-acs 的附件配额
     已被占满（2026-12-01 实测报「文件大小已超出仓库附件配额：1 GB」）。换仓库必须同步改
     ReleaseAssets.java 里的 Gitee 地址。
 
@@ -32,7 +32,7 @@
     给新 Release 打 tag 用的分支。留空则用仓库的默认分支（主仓库是 dev，镜像仓库多是 master）。
     GitHub 侧留空同理。
     只传 Gitee（本机连不上 GitHub 时用）。之后可以单独补：
-      gh release upload <tag> <文件...> --clobber -R 706412584/android-code-studio
+      gh release upload <tag> <文件...> --clobber -R 706412584/android-acs
 
 .PARAMETER SkipGitee
     只传 GitHub（Gitee 仓库附件配额满了、还没决定放哪个仓库时用）。之后可以单独补：
@@ -57,8 +57,8 @@
 param(
     [string]$Tag = 'components-v1',
     [string]$Branch = '',
-    [string]$GiteeRepo = 'wu-yongchengsvip_admin/acs-lsp-mirror',
-    [string]$GithubRepo = '706412584/android-code-studio',
+    [string]$GiteeRepo = 'wu-yongchengsvip_admin/android-acs-mirror',
+    [string]$GithubRepo = '706412584/android-acs',
     [string]$ReleaseAssetsSource = 'core/app/src/main/java/com/tom/rv2ide/utils/ReleaseAssets.java',
     [string[]]$Files = @(
         'build/r2-bundle/dist/acs-r2-6.2.6-arm64-v8a.zip',

@@ -32,9 +32,9 @@ import org.json.JSONObject
  */
 object LspServerSource {
 
-  /** Gitee 镜像清单（`acs-lsp-mirror` 仓库根）。 */
+  /** Gitee 镜像清单（`android-acs-mirror` 仓库根）。 */
   const val GITEE_MANIFEST_URL =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-lsp-mirror/raw/master/servers-manifest.json"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/servers-manifest.json"
 
   /** 上游清单（GitHub raw）。 */
   const val GITHUB_MANIFEST_URL =

@@ -69,17 +69,17 @@ object DartSdkInstaller {
    * 现两源并存，由 CN_MIRROR 决定主/备（见 [PACKAGE_URL]）。
    */
   const val GITHUB_PACKAGE_URL =
-      "https://github.com/706412584/android-code-studio/releases/download/dart-sdk-v3.7.2/dart-sdk-3.7.2-aarch64.tar.gz"
+      "https://github.com/706412584/android-acs/releases/download/dart-sdk-v3.7.2/dart-sdk-3.7.2-aarch64.tar.gz"
 
   /**
    * Gitee 镜像源（国内加速）。
    *
    * <p>Gitee 单文件上限 100MB——67MB 包未超限，单文件直传。
-   * 换版本时改这里的 tag/文件名，上传到 `wu-yongchengsvip_admin/acs-mirror`
+   * 换版本时改这里的 tag/文件名，上传到 `wu-yongchengsvip_admin/android-acs-mirror`
    * 的 release（见 tools/ 下的发布脚本）。
    */
   const val GITEE_PACKAGE_URL =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-mirror/releases/download/dart-sdk-v3.7.2/dart-sdk-3.7.2-aarch64.tar.gz"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/dart-sdk-v3.7.2/dart-sdk-3.7.2-aarch64.tar.gz"
 
   /**
    * 主下载地址：常规版 GitHub，CN 版（`-PcnMirror=true`）Gitee。

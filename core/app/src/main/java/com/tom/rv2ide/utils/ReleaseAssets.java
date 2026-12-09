@@ -88,9 +88,9 @@ public final class ReleaseAssets {
   private static final String RELEASE_TAG = "components-v1";
 
   private static final String GITEE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-lsp-mirror/releases/download/" + RELEASE_TAG;
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/" + RELEASE_TAG;
   private static final String GITHUB_BASE =
-      "https://github.com/706412584/android-code-studio/releases/download/" + RELEASE_TAG;
+      "https://github.com/706412584/android-acs/releases/download/" + RELEASE_TAG;
 
   /**
    * r2 引擎组件包：radare2 + r2ghidra + 处理器规格（arm64），由

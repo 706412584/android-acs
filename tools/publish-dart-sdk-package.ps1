@@ -36,7 +36,7 @@
 .EXAMPLE
     .\tools\publish-dart-sdk-package.ps1 -DryRun
     .\tools\publish-dart-sdk-package.ps1 -Channel github -Tag dart-sdk-v3.7.2
-    .\tools\publish-dart-sdk-package.ps1 -Channel gitee -Repo wu-yongchengsvip_admin/android-code-studio
+    .\tools\publish-dart-sdk-package.ps1 -Channel gitee -Repo wu-yongchengsvip_admin/android-acs-mirror
 
 .NOTES
     github 通道用 gh CLI（需已 `gh auth login`）。
@@ -50,7 +50,7 @@ param(
     [ValidateSet('github', 'gitee')]
     [string]$Channel = 'github',
 
-    [string]$Repo = 'wu-yongchengsvip_admin/android-code-studio',
+    [string]$Repo = 'wu-yongchengsvip_admin/android-acs-mirror',
 
     [string]$Tag = 'dart-sdk-v3.7.2',
 
@@ -88,15 +88,15 @@ if ($Channel -eq 'github') {
         Write-Host '[DryRun] 不实际上传。'
         Write-Host ''
         Write-Host '上传后请把 DartSdkInstaller.PACKAGE_URL 设为：'
-        Write-Host "  https://github.com/706412584/android-code-studio/releases/download/$Tag/$($item.Name)"
+        Write-Host "  https://github.com/706412584/android-acs/releases/download/$Tag/$($item.Name)"
         return
     }
 
     # 复用已有 release；不存在则创建
-    $existing = gh release view $Tag --repo 706412584/android-code-studio --json tagName 2>$null
+    $existing = gh release view $Tag --repo 706412584/android-acs --json tagName 2>$null
     if (-not $existing) {
         Write-Host '创建 Release…'
-        gh release create $Tag --repo 706412584/android-code-studio `
+        gh release create $Tag --repo 706412584/android-acs `
             --title "Dart SDK 3.7.2 (Android/arm64)" `
             --notes "Dart SDK 3.7.2（bionic ELF，NDK r27c 构建），供 AndroidCodeStudio 应用内下载，用于 Flutter 模板的 Dart 语言服务器。
 
@@ -106,12 +106,12 @@ sha256: $sha256"
     }
 
     Write-Host "上传中（$sizeMb MB）…"
-    gh release upload $Tag $File --repo 706412584/android-code-studio --clobber
+    gh release upload $Tag $File --repo 706412584/android-acs --clobber
     if ($LASTEXITCODE -ne 0) { throw "gh release upload 失败（退出码 $LASTEXITCODE）" }
 
     Write-Host ''
     Write-Host '上传完成。请核对下载地址可用：'
-    Write-Host "  https://github.com/706412584/android-code-studio/releases/download/$Tag/$($item.Name)"
+    Write-Host "  https://github.com/706412584/android-acs/releases/download/$Tag/$($item.Name)"
     Write-Host "并确认 sha256 与上面一致：$sha256"
     return
 }

@@ -390,7 +390,7 @@ class CodeGraphManager(private val context: Context) {
      * 文件名一起改。
      */
     const val DEFAULT_PACKAGE_URL =
-        "https://gitee.com/wu-yongchengsvip_admin/android-code-studio/releases/download/codegraph-v1.6.0/codegraph-android-slim-1.6.0.tgz"
+        "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/codegraph-v1.6.0/codegraph-android-slim-1.6.0.tgz"
 
     /** 各操作超时。实测参考：300 文件 init 4s、sync 2s、query 1.3s，余量取 10 倍以上。 */
     private const val VERSION_TIMEOUT_MS = 30_000L

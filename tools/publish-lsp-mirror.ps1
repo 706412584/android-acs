@@ -23,7 +23,7 @@
     语言服务器版本（如 1.3.15）。写入清单与默认 tag。
 
 .PARAMETER Repo
-    Gitee 仓库，默认 wu-yongchengsvip_admin/acs-lsp-mirror。
+    Gitee 仓库，默认 wu-yongchengsvip_admin/android-acs-mirror。
     不存在会自动创建并强制公开（私有仓库的 Release 附件匿名访问会 403）。
 
 .PARAMETER Tag
@@ -52,7 +52,7 @@ param(
 
     [string]$Version,
 
-    [string]$Repo = 'wu-yongchengsvip_admin/acs-lsp-mirror',
+    [string]$Repo = 'wu-yongchengsvip_admin/android-acs-mirror',
 
     [string]$Tag = '',
 
