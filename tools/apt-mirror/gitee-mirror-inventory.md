@@ -43,5 +43,5 @@ ACS 首装下载源已迁至 Gitee。三个仓库 + 五个 release：
 
 ## 更新方式
 
-- **manifest 更新**：直接改 `acs-mirror` 仓库的 `androidide-manifest.json`（raw 文件，无需发版）
+- **manifest 更新**：直接改 `android-acs-mirror` 仓库的 `androidide-manifest.json`（`acs-manifest.json` 同理；包本体仍在 `acs-mirror`）（raw 文件，无需发版）
 - **新增包**：上传到对应 release → 更新 manifest 的 URL

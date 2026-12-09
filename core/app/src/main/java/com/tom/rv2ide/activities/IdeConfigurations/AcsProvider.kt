@@ -436,8 +436,8 @@ object AcsProvider {
    * `github.com` 主站与 Release 下载域均超时（NDK ~180MB 根本下不动），
    * 这是「首次安装卡在 SDK/NDK 下载」的根因。Gitee 镜像实测 700KB/s+。
    *
-   * <p>镜像由 `wu-yongchengsvip_admin/acs-mirror` 仓库的 release 承载：
-   * - manifest 本体：raw 文件（跟随 master 更新）
+   * <p>镜像包由 `wu-yongchengsvip_admin/acs-mirror` 仓库的 release 承载，manifest 放在 `wu-yongchengsvip_admin/android-acs-mirror`：
+   * - manifest 本体：`android-acs-mirror` 根目录的 raw 文件（跟随 master 更新）
    * - 大包（>100MB，Gitee 单文件上限）切成 95MB 分卷，manifest 里以
    *   `parts` 数组给出各分卷 URL（客户端顺序下载→拼接→sha256 校验）
    * - 小包原样单 URL
@@ -445,7 +445,7 @@ object AcsProvider {
    * <p>sha256 与上游完全一致（转存不重打包），校验逻辑不变。
    */
   const val MIRROR_MANIFEST_URL =
-      "https://gitee.com/wu-yongchengsvip_admin/acs-mirror/raw/master/acs-manifest.json"
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/acs-manifest.json"
 
   /** 上游 manifest 地址（GitHub）。 */
   val getUpstreamManifestUrl: String =

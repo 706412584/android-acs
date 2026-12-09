@@ -73,11 +73,11 @@ class IdeSetupConfigurationFragment : OnboardingFragment(), SlidePolicy {
      * （实测 1.6MB/s），其余条目保持上游（SDK 主体与 cmdline-tools 的
      * GitHub 下载实测可用）。
      *
-     * <p>更新方式：修改 `wu-yongchengsvip_admin/acs-mirror` 仓库根目录的
+     * <p>更新方式：修改 `wu-yongchengsvip_admin/android-acs-mirror` 仓库根目录的
      * `androidide-manifest.json`（raw 文件，无需发版）。
      */
     const val IDE_SETUP_MANIFEST_URL =
-        "https://gitee.com/wu-yongchengsvip_admin/acs-mirror/raw/master/androidide-manifest.json"
+        "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/androidide-manifest.json"
 
     @JvmStatic
     fun newInstance(context: Context): IdeSetupConfigurationFragment {
