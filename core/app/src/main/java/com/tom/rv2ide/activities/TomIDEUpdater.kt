@@ -56,14 +56,14 @@ class TomIDEUpdater(private val context: Context) {
      * `PROJECT_CONFIG_KT_BASE_VERSION_CODE` 同步，就不会误报。
      */
     private const val UPDATE_JSON_URL =
-        "https://raw.githubusercontent.com/706412584/android-code-studio/refs/heads/dev/updater.json"
+        "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/updater.json"
 
     /**
      * 更新清单地址（CN 版，Gitee）。
      *
      * <p>CN 版（`-PcnMirror=true`）的整包与补丁都托管在 Gitee——GitHub raw / Release
      * 在国内不可达，检查 GitHub 清单只会静默失败。CN 清单由
-     * `tools/publish-cn-apk.ps1` 在上传分卷后生成并推送到 acs-mirror 仓库根目录
+     * `tools/publish-cn-apk.ps1` 在上传分卷后生成并推送到 Gitee android-acs 仓库根目录
      * （raw 文件，无需发版即可更新）。
      *
      * <p>CN 清单的 `variants[*].apkUrl` 指向**分卷**（Gitee 单文件 100MB 上限，
@@ -71,7 +71,7 @@ class TomIDEUpdater(private val context: Context) {
      * 常规清单不含 `parts`，走单文件路径，行为不变。
      */
     private const val UPDATE_JSON_URL_CN =
-        "https://gitee.com/wu-yongchengsvip_admin/acs-mirror/raw/master/updater-cn.json"
+        "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/master/updater-cn.json"
 
     private const val DOWNLOAD_NOTIFICATION_ID = 1001
 
@@ -602,7 +602,7 @@ class TomIDEUpdater(private val context: Context) {
   /**
    * 展开清单 URL 里的占位符。
    *
-   * <p>`updater.json` 里写的是 `{baseUrl}/android-code-studio-…-{versionName}.apk`，
+   * <p>`updater.json` 里写的是 `{baseUrl}/android-acs-…-{versionName}.apk`，
    * 而 [ArchVariant.apkUrl] 会被直接交给 `URL()` 去下载。**不展开就会拿这个字面量
    * 当网址请求**，更新功能整个失效——而且失败发生在下载阶段，用户只看到「下载失败」，
    * 不会知道是清单格式的问题。

@@ -10,17 +10,17 @@
 
 <p align="left">
 <!-- Latest release -->
-<img src="https://img.shields.io/github/v/release/706412584/android-code-studio?include_prereleases&amp;label=latest%20release" alt="Latest release">
+<img src="https://img.shields.io/github/v/release/706412584/android-acs?include_prereleases&amp;label=latest%20release" alt="Latest release">
 <!-- License -->
 <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License">
 <!-- 上游 -->
 <img src="https://img.shields.io/badge/upstream-AndroidCSOfficial%2Fandroid--code--studio-lightgrey" alt="Upstream"></p>
 
 <p align="left">
-  <a href="https://github.com/706412584/android-code-studio/releases">
+  <a href="https://github.com/706412584/android-acs/releases">
     <img src="https://img.shields.io/badge/下载-GitHub%20Releases-brightgreen?style=for-the-badge&logo=github" alt="Download from GitHub Releases">
   </a>
-  <a href="https://gitee.com/wu-yongchengsvip_admin/android-code-studio">
+  <a href="https://gitee.com/wu-yongchengsvip_admin/android-acs">
     <img src="https://img.shields.io/badge/镜像-Gitee-red?style=for-the-badge&logo=gitee" alt="Gitee Mirror">
   </a>
 </p>
@@ -161,8 +161,8 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 > 请仅从可信来源安装——本 fork 的官方渠道为：
 
-- **GitHub Releases**（主渠道）：https://github.com/706412584/android-code-studio/releases
-- **Gitee 镜像**：https://gitee.com/wu-yongchengsvip_admin/android-code-studio
+- **GitHub Releases**（主渠道）：https://github.com/706412584/android-acs/releases
+- **Gitee 镜像**：https://gitee.com/wu-yongchengsvip_admin/android-acs
 
 下载 APK 安装后，按应用内指引安装构建工具（SDK 等）。
 
@@ -224,7 +224,7 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 ## 联系我们
 
-- 本 fork Issues：https://github.com/706412584/android-code-studio/issues
+- 本 fork Issues：https://github.com/706412584/android-acs/issues
 - 🐧 706412584（作者 QQ）
 - 🐧 交流群 1136080872
 - 上游社区：[Telegram](https://t.me/rv2ide) / [官网](https://m.androidide.com)

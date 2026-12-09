@@ -123,7 +123,7 @@ android {
           val signing_keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: ""
           // storeFile 与 keyAlias 支持环境变量覆盖：仓库内 signing-key.jks 的密码只在
           // CI Secrets 里，本机无法还原；本机发布/调试用
-          // D:/android/keys/acs-debug-signing.jks（密码 android，别名 androidcs，
+          // D:/android/keys/acs-debug-signing.jks（密码不入库，别名 androidcs，
           // 证书 SHA-1 83AB...C1DA，即已发布 r4/r5/r6 用的那把）。
           // 未设置这两个变量时行为与之前完全一致（CI 仍走仓库内密钥）。
           val signing_storeFileEnv = System.getenv("SIGNING_STORE_FILE")
@@ -244,7 +244,7 @@ android {
         )
       }
 
-      val appName = "android-code-studio"
+      val appName = "android-acs"
       // CN 版加 -cn 后缀，与常规版产物共存不冲突（CI 两次构建的发布资产靠它区分）。
       val cnSuffix = if (cnMirror) "-cn" else ""
       val fileName =

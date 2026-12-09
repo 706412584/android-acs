@@ -31,7 +31,7 @@ object ProjectConfig {
   */
   const val REPO_HOST = "github.com"
   const val REPO_OWNER = "706412584"
-  const val REPO_NAME = "android-code-studio"
+  const val REPO_NAME = "android-acs"
 
   const val ACS_BUILD_SYSTEM_REPONAME = "acs-build-system"
   const val ACS_BUILD_SYSTEM_REPOURL = "https://$REPO_HOST/$REPO_OWNER/$ACS_BUILD_SYSTEM_REPONAME"

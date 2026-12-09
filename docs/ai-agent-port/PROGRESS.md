@@ -1169,7 +1169,7 @@ NoSuchMethodError: No virtual method appendReplacement(Ljava/lang/StringBuilder;
 # 必须 JDK 21（CI 用 21；系统 JDK 17 会让 ksp 报 JVM target 不一致）
 JAVA_HOME="C:/Users/70641/.gradle/jdks/eclipse_adoptium-21-amd64-windows.2" \
 SIGNING_STORE_FILE="C:/Users/70641/AppData/Local/Temp/debug-signing.jks" \
-SIGNING_STORE_PASSWORD=android SIGNING_KEY_PASSWORD=android SIGNING_KEY_ALIAS=AndroidCS \
+SIGNING_STORE_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_ALIAS=AndroidCS \
 ./gradlew :core:app:assembleDebug --offline
 
 # 单测（本文档的数字来源）

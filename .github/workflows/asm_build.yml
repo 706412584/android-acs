@@ -139,11 +139,9 @@ jobs:
             ${{ runner.os }}-gradle-
 
       # 把正确的签名密钥（与已发布 r4/r5/r6 同证书的那把）还原到仓库内路径。
-      # 仓库自带的 signing/signing-key.jks 是 upstream 官方密钥，其密码只存在于
-      # upstream 仓库的 secret，本 fork 无法还原——用它签出的包无法覆盖安装。
-      # 因此改从 SIGNING_KEYSTORE_BASE64（由 tools/setup-ci-signing.ps1 写入）还原。
+      # 仓库不携带任何发行密钥；签名密钥只从 SIGNING_KEYSTORE_BASE64（由 tools/setup-ci-signing.ps1 写入）还原。
       - name: Restore signing keystore
-        run: echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > signing/signing-key.jks
+        run: mkdir -p signing && echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > signing/signing-key.jks
 
       - name: Assemble APK
         env:
@@ -328,10 +326,10 @@ jobs:
             --target "${{ github.ref_name }}" \
             --title "$RELEASE_TAG" \
             "${NOTES_ARGS[@]}" \
-            "$APK_DIR/android-code-studio-arm64-v8a-$VERSION_NAME.apk" \
-            "$APK_DIR/android-code-studio-armeabi-v7a-$VERSION_NAME.apk" \
-            "$APK_DIR/android-code-studio-arm64-v8a-cn-$VERSION_NAME.apk" \
-            "$APK_DIR/android-code-studio-armeabi-v7a-cn-$VERSION_NAME.apk"
+            "$APK_DIR/android-acs-arm64-v8a-$VERSION_NAME.apk" \
+            "$APK_DIR/android-acs-armeabi-v7a-$VERSION_NAME.apk" \
+            "$APK_DIR/android-acs-arm64-v8a-cn-$VERSION_NAME.apk" \
+            "$APK_DIR/android-acs-armeabi-v7a-cn-$VERSION_NAME.apk"
 
       - name: Sync updater.json
         if: env.PUBLISH == 'true'

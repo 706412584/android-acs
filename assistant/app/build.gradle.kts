@@ -65,7 +65,7 @@ android {
 
       val signing_storePassword = System.getenv("SIGNING_STORE_PASSWORD") ?: ""
       val signing_keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: ""
-      // 本机实机测试走 D:/android/keys/acs-debug-signing.jks（密码 android）；
+      // 本机实机测试走 D:/android/keys/acs-debug-signing.jks（密码不入库）；
       // CI 走仓库内 signing/signing-key.jks（密码来自 Secrets）。两个变量都设置时
       // 以环境变量为准，未设置时行为与 :core:app 完全一致。
       val signing_storeFileEnv = System.getenv("SIGNING_STORE_FILE")

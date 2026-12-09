@@ -6,8 +6,8 @@
     CN 版的更新链路（TomIDEUpdater，-PcnMirror=true 构建）读 Gitee 的
     `updater-cn.json`，其字段指向本脚本上传的资产：
 
-      updater-cn.json（acs-mirror 仓库根，raw 可匿名访问）
-        └── variants[*].parts → acs-cn-releases release 的 APK 分卷（每卷 95MB）
+      updater-cn.json（android-acs 仓库根，raw 可匿名访问）
+        └── variants[*].parts → android-acs release 的 APK 分卷（每卷 95MB）
 
     为什么分卷：Gitee Release 附件单文件上限 100MB（实测报错原文
     「文件大小已超出限制：100 MB」），而 release 版 APK 约 141MB。
@@ -24,11 +24,11 @@
     更新说明 markdown。默认 whatsnew/<version>.md；不存在则用占位文案。
 
 .PARAMETER Repo
-    Gitee 仓库（存 APK 分卷），默认 wu-yongchengsvip_admin/acs-cn-releases。
+    Gitee 仓库（存 APK 分卷），默认 wu-yongchengsvip_admin/android-acs。
     不存在会自动创建（public）。
 
 .PARAMETER ManifestRepo
-    存放 updater-cn.json 与 changelog 的仓库，默认 wu-yongchengsvip_admin/acs-mirror
+    存放 updater-cn.json 与 changelog 的仓库，默认 wu-yongchengsvip_admin/android-acs
     （该仓库 raw 已用于镜像 manifest，国内可匿名访问）。
 
 .PARAMETER KeepReleases
@@ -58,9 +58,9 @@ param(
 
     [string]$ChangelogFile = '',
 
-    [string]$Repo = 'wu-yongchengsvip_admin/acs-cn-releases',
+    [string]$Repo = 'wu-yongchengsvip_admin/android-acs',
 
-    [string]$ManifestRepo = 'wu-yongchengsvip_admin/acs-mirror',
+    [string]$ManifestRepo = 'wu-yongchengsvip_admin/android-acs',
 
     [string]$Branch = 'master',
 

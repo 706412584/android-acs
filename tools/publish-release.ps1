@@ -9,10 +9,10 @@
     线上更新失效（见下方「为什么这些约束必须机器保证」）。
 
     **上传 4 个 APK**（常规版 + CN 版，各两个 ABI）：
-      android-code-studio-arm64-v8a-<ver>.apk
-      android-code-studio-armeabi-v7a-<ver>.apk
-      android-code-studio-arm64-v8a-cn-<ver>.apk
-      android-code-studio-armeabi-v7a-cn-<ver>.apk
+      android-acs-arm64-v8a-<ver>.apk
+      android-acs-armeabi-v7a-<ver>.apk
+      android-acs-arm64-v8a-cn-<ver>.apk
+      android-acs-armeabi-v7a-cn-<ver>.apk
     CN 包不是可选项：CN 用户从 Gitee 分卷装整包（热更新补丁已停发，
     CN 用户只走整包更新），GitHub Release 必须带上 CN 包供 CN 用户下载。
     CN 包用 `-PcnMirror=true` 单独构建（CN_MIRROR 常量内联差异使两版 dex 不同）。
@@ -24,8 +24,8 @@
     为什么这些约束必须机器保证：
       1. tag 必须是 `v<versionName>`（如 `v1.0.0+gh.r07`）。updater.json 的
          `baseUrl` 是 `.../releases/download/v{versionName}`，tag 名对不上就 404。
-      2. 资产名必须是 `android-code-studio-<abi>-<versionName>.apk`。updater.json
-         的 `apkUrl` 是 `{baseUrl}/android-code-studio-{abi}-{versionName}.apk`，
+      2. 资产名必须是 `android-acs-<abi>-<versionName>.apk`。updater.json
+         的 `apkUrl` 是 `{baseUrl}/android-acs-{abi}-{versionName}.apk`，
          文件名对不上就下载失败——而且失败发生在用户点「下载」之后，最晚才发现。
       3. `updater.json` 的 baseVersionCode 必须等于 APK 里的 versionCode，且
          versionCode = VersionCodeBase + revision（r15 → 1065）。不一致会让应用
@@ -72,7 +72,7 @@ param(
     [int]$Revision,
 
     [string]$MainVersion = '1.0.0',
-    [string]$Repo = '706412584/android-code-studio',
+    [string]$Repo = '706412584/android-acs',
     [string]$Branch = 'dev',
     # versionCode 基数；versionCode = 基数 + Revision（r06 → 1027）。
     #
@@ -116,10 +116,10 @@ $updaterJson = Join-Path $repoRoot 'updater.json'
 # 常规版与 CN 版共用 build/outputs/apk/release，后构建的那个会覆盖前一个
 # （实测：先构建常规版再构建 CN 版，常规版产物消失）。因此每构建完一版就复制到
 # apk-staging，上传一律从 staging 取——这也是 CI asm_build.yml 的做法。
-$apkNameArm64 = "android-code-studio-arm64-v8a-$versionName.apk"
-$apkNameArmv7 = "android-code-studio-armeabi-v7a-$versionName.apk"
-$apkNameCnArm64 = "android-code-studio-arm64-v8a-cn-$versionName.apk"
-$apkNameCnArmv7 = "android-code-studio-armeabi-v7a-cn-$versionName.apk"
+$apkNameArm64 = "android-acs-arm64-v8a-$versionName.apk"
+$apkNameArmv7 = "android-acs-armeabi-v7a-$versionName.apk"
+$apkNameCnArm64 = "android-acs-arm64-v8a-cn-$versionName.apk"
+$apkNameCnArmv7 = "android-acs-armeabi-v7a-cn-$versionName.apk"
 
 
 # 在 staging 与 build/outputs 两处找产物；都找不到时返回 staging 下的预期路径

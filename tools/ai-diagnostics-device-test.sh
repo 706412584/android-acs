@@ -77,7 +77,7 @@ if [ "$INSTALL" = 1 ]; then
   say "构建 Debug APK（当前代码）"
   (cd "$REPO" && JAVA_HOME="$JAVA_HOME_OVERRIDE" \
       SIGNING_STORE_FILE="D:/android/keys/acs-debug-signing.jks" \
-      SIGNING_STORE_PASSWORD=android SIGNING_KEY_PASSWORD=android SIGNING_KEY_ALIAS=AndroidCS \
+      SIGNING_STORE_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_PASSWORD="$ACS_SIGNING_PASS" SIGNING_KEY_ALIAS=AndroidCS \
       ./gradlew :core:app:assembleDebug --offline 2>&1 | iconv -f GBK -t UTF-8 -c | tail -3)
   [ -f "$APK" ] || { echo "!! 构建产物不存在: $APK"; exit 2; }
   say "安装（绝对路径）: $(md5sum "$APK" | cut -d' ' -f1)"

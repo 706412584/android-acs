@@ -153,7 +153,7 @@ ACS 会恢复上次的编辑器/侧栏会话（**不是** `ide_last_project` 单
 
 ## 项目结构速查
 
-- 包名 `com.tom.rv2ide`，Kotlin 多模块 + Gradle composite build
+- 源码 namespace `com.tom.rv2ide`，安装身份（applicationId）`dev.acs.ide`，Kotlin 多模块 + Gradle composite build
 - `core/app` — 主 App（`IDEApplication.kt:82` 为入口），含 AI Agent、构建服务
 - `core/{projects,indexing-*,lsp-*,resources,common}` — 项目模型、索引、LSP 抽象
 - `editor/{api,impl,lexers,treesitter}` — 代码编辑器（sora-editor + tree-sitter）
@@ -187,7 +187,7 @@ ACS 会恢复上次的编辑器/侧栏会话（**不是** `ide_last_project` 单
 ```
 D:/android/keys/acs-debug-signing.jks          <- 正式存放位置（持久）
 C:/Users/70641/AppData/Local/Temp/debug-signing.jks  <- 原位置（临时目录，会被清理）
-别名 AndroidCS / 密码 android / SHA-1 83abb7381685a06dbdae877ded4a207f4919c1da
+别名 AndroidCS / 密码不入库（见本机密码管理器） / SHA-1 83abb7381685a06dbdae877ded4a207f4919c1da
 ```
 
 ⚠️ **这把密钥全盘只有这一份，丢了就无法再构建能覆盖安装的 APK**，
@@ -202,7 +202,7 @@ GitHub secret 里，本机无法还原），也**不是** `orangeplayer/app/smli
 ```bash
 JAVA_HOME="C:/Users/70641/.gradle/jdks/eclipse_adoptium-21-amd64-windows.2" \
 SIGNING_STORE_FILE="D:/android/keys/acs-debug-signing.jks" \
-SIGNING_STORE_PASSWORD=android SIGNING_KEY_PASSWORD=android SIGNING_KEY_ALIAS=AndroidCS \
+SIGNING_STORE_PASSWORD="$ACS_DEBUG_KEY_PASS" SIGNING_KEY_PASSWORD="$ACS_DEBUG_KEY_PASS" SIGNING_KEY_ALIAS=AndroidCS \
 ./gradlew :core:app:assembleDebug --offline
 ```
 
@@ -242,8 +242,8 @@ Git Bash 下 adb 的远端路径会被 MSYS 改写，涉及 `/sdcard` 等路径�
 **GitHub 优先且默认**：
 
 ```
-origin  https://github.com/706412584/android-code-studio.git   ← 主仓库，日常推这里
-gitee   https://gitee.com/wu-yongchengsvip_admin/android-code-studio.git   ← 镜像
+origin  https://github.com/706412584/android-acs.git   ← 主仓库，日常推这里
+gitee   https://gitee.com/wu-yongchengsvip_admin/android-acs.git   ← 镜像
 ```
 
 `dev` 的上游是 `origin/dev`，直接 `git push` 即可。Gitee 只在需要时手动推

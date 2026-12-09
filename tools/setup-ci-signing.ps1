@@ -16,7 +16,7 @@
     keystore 路径。默认 D:\android\keys\acs-debug-signing.jks。
 
 .PARAMETER Repo
-    GitHub 仓库，默认 706412584/android-code-studio。
+    GitHub 仓库，默认 706412584/android-acs。
 
 .PARAMETER ExpectedCertSha1
     期望的证书 SHA-1，用于确认拿对了密钥。默认是已发布版本用的那把。
@@ -39,7 +39,7 @@
 [CmdletBinding()]
 param(
     [string]$Keystore = 'D:\android\keys\acs-debug-signing.jks',
-    [string]$Repo = '706412584/android-code-studio',
+    [string]$Repo = '706412584/android-acs',
     [string]$ExpectedCertSha1 = '83ABB7381685A06DBDAE877DED4A207F4919C1DA',
     [string]$StorePassword = 'android',
     [string]$KeyPassword = 'android',
@@ -132,7 +132,7 @@ Write-Host @"
   在 .github/workflows/asm_build.yml 的 Assemble 步骤之前插入：
 
     - name: Restore signing keystore
-      run: echo "${'$'}{{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > signing/signing-key.jks
+      run: mkdir -p signing && echo "${'$'}{{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > signing/signing-key.jks
 
   这样 CI 就会用与线上一致的那把密钥签名。改完建议用 publish-release.ps1
   的证书校验逻辑（或 apksigner verify --print-certs）核对 CI 产物的指纹。
