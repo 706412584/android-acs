@@ -282,7 +282,7 @@ class KotlinClasspathProvider {
       val gradleHomeDirs =
           listOf(
               File(System.getProperty("user.home", ""), ".gradle"),
-              File("/data/data/com.tom.rv2ide/files/home/.gradle"),
+              File("/data/data/${com.tom.rv2ide.buildinfo.BuildInfo.APPLICATION_ID}/files/home/.gradle"),
               File("/storage/emulated/0/.gradle"),
               // Android app's own gradle cache
               File(System.getProperty("user.home", ""), "../../.gradle"),

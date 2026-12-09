@@ -961,7 +961,6 @@ private val Int.dp: Int
 
 internal object SafResolver {
   private const val ANDROID_DOCS_AUTHORITY = "com.android.externalstorage.documents"
-  private const val ANDROIDIDE_DOCS_AUTHORITY = "com.tom.rv2ide.documents"
 
   fun resolveToPath(context: Context, uriStr: String): String {
     return try {
@@ -977,7 +976,7 @@ internal object SafResolver {
               ?: return Environment.PROJECTS_DIR.absolutePath
 
       when (docUri.authority) {
-        ANDROIDIDE_DOCS_AUTHORITY -> docId
+        "${context.packageName}.documents" -> docId
         ANDROID_DOCS_AUTHORITY -> {
           val split = docId.split(':')
           if (split.size != 2) return Environment.PROJECTS_DIR.absolutePath

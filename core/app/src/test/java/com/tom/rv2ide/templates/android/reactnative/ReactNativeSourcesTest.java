@@ -54,7 +54,7 @@ public class ReactNativeSourcesTest {
   @Test
   public void nodePath_isTermuxAbsolute() {
     // daemon 没有 Termux PATH，必须是绝对路径；且包名已改为 com.tom.rv2ide。
-    assertEquals("/data/data/com.tom.rv2ide/files/usr/bin/node", NODE);
+    assertEquals("/data/data/dev.acs.ide/files/usr/bin/node", NODE);
     assertTrue(NODE.startsWith("/"));
   }
 

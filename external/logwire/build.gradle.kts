@@ -28,7 +28,11 @@ android {
     compileSdk = 36
     buildToolsVersion = "35.0.0"
 
-    defaultConfig { minSdk = 21 }
+    defaultConfig {
+        minSdk = 21
+        // 日志接收方（宿主 IDE）的安装身份，见 LWProperties.PACKAGE_NAME。
+        buildConfigField("String", "ACS_HOST_PACKAGE", "\"${BuildConfig.applicationId}\"")
+    }
 
     buildTypes {
         release {
@@ -45,7 +49,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    buildFeatures { aidl = true }
+    buildFeatures { aidl = true; buildConfig = true }
 
 }
 

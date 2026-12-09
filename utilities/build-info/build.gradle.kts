@@ -54,6 +54,7 @@ tasks.create("generateBuildInfo") {
       candidates =
       arrayOf(
         "PACKAGE_NAME" to BuildConfig.packageName,
+        "APPLICATION_ID" to BuildConfig.applicationId,
         // "MVN_GROUP_ID" to BuildConfig.packageName,
         "MVN_GROUP_ID" to "io.github.mohammed-baqer-null",
 

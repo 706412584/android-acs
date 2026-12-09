@@ -104,7 +104,7 @@ android {
   compileSdkMinor = BuildConfig.compileSdkMinor
 
   defaultConfig {
-    applicationId = BuildConfig.packageName
+    applicationId = BuildConfig.applicationId
     vectorDrawables.useSupportLibrary = true
     // 运行时下载源开关（见文件顶部 cnMirror 的说明）。
     // 消费点：AcsProvider / IdeSetupConfigurationFragment / DartSdkInstaller / TomIDEUpdater。

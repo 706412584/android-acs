@@ -1370,9 +1370,16 @@ public class FileUtils {
 
             // If directory exists, clear its contents
             if (fileType == FileType.DIRECTORY) {
-                /* If an exception is thrown, the exception message might not contain the full errors.
+                /* 只删子项、保留目录本身，与本方法契约一致。原实现对目录本身调用 deleteRecursively，
+                 * 终端服务退出时会把整个 $TMPDIR（以及 ~/storage）删掉。
+                 * If an exception is thrown, the exception message might not contain the full errors.
                  * Individual failures get added to suppressed throwables. */
-                PathsKt.deleteRecursively(file.toPath());
+                try (java.nio.file.DirectoryStream<java.nio.file.Path> children =
+                         java.nio.file.Files.newDirectoryStream(file.toPath())) {
+                    for (java.nio.file.Path child : children) {
+                        PathsKt.deleteRecursively(child);
+                    }
+                }
             }
             // Else create it
             else {

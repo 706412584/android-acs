@@ -97,12 +97,12 @@ object ReactNativeSources {
   /**
    * Termux 内 node 的绝对路径。
    *
-   * 硬编码依据：TermuxConstants.TERMUX_PACKAGE_NAME 已被本项目改为 `com.tom.rv2ide`
+   * 硬编码依据：TermuxConstants.TERMUX_PACKAGE_NAME 等于安装身份 `BuildInfo.APPLICATION_ID`
    * （`TermuxConstants.java:344`），prefix 路径随之固定为
-   * `/data/data/com.tom.rv2ide/files/usr`。设备实测 node v24.7.0 在 `env -i`
+   * `/data/data/<applicationId>/files/usr`。设备实测 node v24.7.0 在 `env -i`
    * 干净环境下可直接运行（无需 PATH/LD_LIBRARY_PATH）。
    */
-  const val TERMUX_NODE_PATH = "/data/data/com.tom.rv2ide/files/usr/bin/node"
+  const val TERMUX_NODE_PATH = "/data/data/${com.tom.rv2ide.buildinfo.BuildInfo.APPLICATION_ID}/files/usr/bin/node"
 
   /** minSdk。RN 0.81 要求 ≥24（官方模板值），向导默认 21 由模板类钳制。 */
   const val MIN_SDK = 24

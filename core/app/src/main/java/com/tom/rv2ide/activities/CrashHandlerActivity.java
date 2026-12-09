@@ -26,7 +26,7 @@ import com.tom.rv2ide.fragments.CrashReportFragment;
 
 public class CrashHandlerActivity extends IDEActivity {
 
-  public static final String REPORT_ACTION = "com.tom.rv2ide.REPORT_CRASH";
+  public static final String REPORT_ACTION = com.tom.rv2ide.BuildConfig.APPLICATION_ID + ".REPORT_CRASH";
   public static final String TRACE_KEY = "crash_trace";
 
   /**

@@ -21,7 +21,6 @@ package io.github.mohammedbaqernull.logger.configurations
  * @author Mohammed-baqer-null @ https://github.com/Mohammed-baqer-null
 */
 
-// Change this package name to match your application id ( Logger app )
-// com.tom.rv2ide = AndroidCS package name which is using the LogWire for capturing logs from apps that built by AndroidCS
+// 日志接收方（宿主 IDE）的安装身份，由构建配置 BuildConfig.applicationId 生成，不要手写。
 
-const val PACKAGE_NAME: String = "com.tom.rv2ide"
+const val PACKAGE_NAME: String = io.github.mohammedbaqernull.logger.logwire.BuildConfig.ACS_HOST_PACKAGE

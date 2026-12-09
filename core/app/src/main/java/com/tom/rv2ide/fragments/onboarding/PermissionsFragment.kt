@@ -31,7 +31,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.appintro.SlidePolicy
 import com.tom.rv2ide.R
 import com.tom.rv2ide.adapters.onboarding.OnboardingPermissionsAdapter
-import com.tom.rv2ide.buildinfo.BuildInfo
 import com.tom.rv2ide.models.OnboardingPermissionItem
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.isAtLeastR
@@ -168,7 +167,7 @@ class PermissionsFragment : OnboardingMultiActionFragment(), SlidePolicy {
 
   private fun requestSettingsTogglePermission(action: String) {
     val intent = Intent(action)
-    intent.setData(Uri.fromParts("package", BuildInfo.PACKAGE_NAME, null))
+    intent.setData(Uri.fromParts("package", requireContext().packageName, null))
     settingsTogglePermissionRequestLauncher.launch(intent)
   }
 

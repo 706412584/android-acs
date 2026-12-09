@@ -120,7 +120,7 @@ public final class MemoryAnalysisTool extends BaseTool {
     long nativeSize = Debug.getNativeHeapSize();
     long nativeFree = Debug.getNativeHeapFreeSize();
 
-    sb.append("== 进程内存（com.tom.rv2ide）==\n");
+    sb.append("== 进程内存（").append(appContext.getPackageName()).append("）==\n");
     sb.append("Java 堆: ").append(mb(javaUsed)).append(" 已用 / ")
         .append(mb(javaTotal)).append(" 已分配 / ")
         .append(mb(javaMax)).append(" 上限")

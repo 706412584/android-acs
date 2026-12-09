@@ -24,6 +24,8 @@ public class BuildInfo {
 
   // ---------- Basic info -----------------
   public static final String PACKAGE_NAME = "@@PACKAGE_NAME@@";
+  /** 安装身份（applicationId）。PACKAGE_NAME 是源码与插件前缀，两者不能混用。 */
+  public static final String APPLICATION_ID = "@@APPLICATION_ID@@";
 
   // ---------- Tooling version info --------------
   public static final String AGP_VERSION_MININUM = "@@AGP_VERSION_MININUM@@";

@@ -24,9 +24,11 @@ import org.gradle.api.JavaVersion
  */
 object BuildConfig {
 
-  /** AndroidIDE's package name. */
-  // const val packageName = "com.tom.rv2ide"
+  /** 源码 namespace、Gradle 插件 ID 与 Maven group 的前缀（保持上游值，不随安装身份改变）。 */
   const val packageName = "com.tom.rv2ide"
+
+  /** 安装身份（applicationId）。Termux 前缀、authority、权限名与日志通道都由它派生。 */
+  const val applicationId = "dev.acs.ide"
 
   /**
    * The compile SDK version.

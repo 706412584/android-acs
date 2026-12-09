@@ -38,14 +38,12 @@ open class BaseFragment @JvmOverloads constructor(contentLayoutId: Int = 0) :
     Fragment(contentLayoutId) {
 
   private var callback: OnDirectoryPickedCallback? = null
-  private val allowedAuthorities = setOf(ANDROID_DOCS_AUTHORITY, ANDROIDIDE_DOCS_AUTHORITY)
 
   protected val viewLifecycleScope =
       CoroutineScope(Dispatchers.Default + CoroutineName(javaClass.simpleName))
 
   companion object {
     const val ANDROID_DOCS_AUTHORITY = "com.android.externalstorage.documents"
-    const val ANDROIDIDE_DOCS_AUTHORITY = "com.tom.rv2ide.documents"
   }
 
   override fun onDestroyView() {
@@ -72,14 +70,15 @@ open class BaseFragment @JvmOverloads constructor(contentLayoutId: Int = 0) :
         val docUri = buildDocumentUriUsingTree(uri, getTreeDocumentId(uri)!!)!!
         val docId = DocumentsContractCompat.getDocumentId(docUri)!!
         val authority = docUri.authority
+        val ideAuthority = "${context.packageName}.documents"
 
-        if (!allowedAuthorities.contains(authority)) {
+        if (authority != ANDROID_DOCS_AUTHORITY && authority != ideAuthority) {
           flashError(getString(string.err_authority_not_allowed, authority))
           return@registerForActivityResult
         }
 
         val dir =
-            if (authority == ANDROIDIDE_DOCS_AUTHORITY) {
+            if (authority == ideAuthority) {
               File(docId)
             } else {
               val split = docId.split(':')

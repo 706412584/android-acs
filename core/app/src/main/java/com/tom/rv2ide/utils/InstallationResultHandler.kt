@@ -33,14 +33,14 @@ import org.slf4j.LoggerFactory
 object InstallationResultHandler {
 
   private const val INSTALL_PACKAGE_REQ_CODE = 2304
-  private const val INSTALL_PACKAGE_ACTION = "com.tom.rv2ide.installer.INSTALL_PACKAGE"
+  private fun installPackageAction(context: Context) = "${context.packageName}.installer.INSTALL_PACKAGE"
 
   private val log = LoggerFactory.getLogger(InstallationResultHandler::class.java)
 
   @JvmStatic
   fun createEditorActivitySender(context: Context): IntentSender {
     val intent = Intent(context, InstallationResultReceiver::class.java)
-    intent.action = INSTALL_PACKAGE_ACTION
+    intent.action = installPackageAction(context)
     return PendingIntent.getBroadcast(
             context,
             INSTALL_PACKAGE_REQ_CODE,
@@ -52,7 +52,7 @@ object InstallationResultHandler {
 
   @JvmStatic
   fun onResult(context: Context?, intent: Intent?): String? {
-    if (context == null || intent == null || intent.action != INSTALL_PACKAGE_ACTION) {
+    if (context == null || intent == null || intent.action != installPackageAction(context)) {
       log.warn("Invalid broadcast received. action={}", intent?.action)
       return null
     }

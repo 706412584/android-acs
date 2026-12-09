@@ -21,6 +21,9 @@ android {
     defaultConfig {
         minSdk = 16
         vectorDrawables.useSupportLibrary = true
+        // 日志接收方（宿主 IDE）的安装身份。不能用 applicationId 占位符：本库被注入用户工程时那是用户自己的包名。
+        manifestPlaceholders["acsHostPackage"] = BuildConfig.applicationId
+        buildConfigField("String", "ACS_HOST_PACKAGE", "\"${BuildConfig.applicationId}\"")
     }
 
     compileOptions {
@@ -30,6 +33,7 @@ android {
 
     buildFeatures {
         aidl = true
+        buildConfig = true
         viewBinding = false
     }
 }

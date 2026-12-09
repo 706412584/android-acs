@@ -176,7 +176,7 @@ public final class UsbSerialPortFactory implements SerialPortFactory {
   /** 同步等一次权限弹窗（最长 30s）。 */
   private void requestPermissionSync(UsbDevice device) throws IOException {
     final Object lock = new Object();
-    final String action = "com.tom.rv2ide.USB_PERMISSION";
+    final String action = context.getPackageName() + ".USB_PERMISSION";
     BroadcastReceiver receiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context ctx, Intent intent) {

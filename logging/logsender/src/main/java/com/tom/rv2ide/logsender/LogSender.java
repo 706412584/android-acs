@@ -51,13 +51,13 @@ public final class LogSender extends ILogSender.Stub implements ServiceConnectio
     private String packageName;
 
     /** Action for the LogSender service. */
-    public static final String SERVICE_ACTION = "com.tom.rv2ide.LOG_SERVICE_ACTION";
+    public static final String SERVICE_ACTION = BuildConfig.ACS_HOST_PACKAGE + ".LOG_SERVICE_ACTION";
 
     /** Constant used to indicate that the package name of the application cannot be determined. */
     public static final String PACKAGE_UNKNOWN = "<unknown-package-name>";
 
     /** AndroidIDE's package name. */
-    public static final String PACKAGE_ANDROIDIDE = "com.tom.rv2ide";
+    public static final String PACKAGE_ANDROIDIDE = BuildConfig.ACS_HOST_PACKAGE;
 
     LogSender() {
         this.senderId = UUID.randomUUID().toString();

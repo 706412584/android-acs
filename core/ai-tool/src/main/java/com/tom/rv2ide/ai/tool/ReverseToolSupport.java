@@ -93,12 +93,42 @@ final class ReverseToolSupport {
     return null;
   }
 
+  /**
+   * 本应用的私有数据目录 `/data/data/<安装身份>`；拿不到时返回 null。
+   *
+   * <p>本模块是纯 Java、没有 Context，安装身份（applicationId）从进程名推出。不能写死：
+   * 新旧版同机时，写死的旧包名会探测到另一个应用的沙箱。
+   */
+  static String ownDataDir() {
+    try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
+      byte[] buf = new byte[256];
+      int n = in.read(buf);
+      if (n <= 0) {
+        return null;
+      }
+      int end = 0;
+      while (end < n && buf[end] != 0 && buf[end] != ':') {
+        end++;
+      }
+      String pkg = new String(buf, 0, end, java.nio.charset.StandardCharsets.UTF_8).trim();
+      if (pkg.isEmpty() || pkg.indexOf('/') >= 0) {
+        return null;
+      }
+      return "/data/data/" + pkg;
+    } catch (java.io.IOException | RuntimeException e) {
+      return null;
+    }
+  }
+
   /** 候选安装路径（Termux 官方前缀 + 自定义 usr 前缀）。 */
   private static List<String> candidatePaths(String name) {
     List<String> paths = new ArrayList<>();
     paths.add("/data/data/com.termux/files/usr/bin/" + name);
-    paths.add("/data/data/com.tom.rv2ide/files/usr/bin/" + name);
-    paths.add("/data/data/com.tom.rv2ide/files/home/.termux/bin/" + name);
+    String own = ownDataDir();
+    if (own != null) {
+      paths.add(own + "/files/usr/bin/" + name);
+      paths.add(own + "/files/home/.termux/bin/" + name);
+    }
     return paths;
   }
 
@@ -138,7 +168,10 @@ final class ReverseToolSupport {
     paths.add("/sdcard/lib/" + jarName);
     paths.add("/sdcard/" + jarName);
     paths.add("/data/data/com.termux/files/usr/share/" + jarName);
-    paths.add("/data/data/com.tom.rv2ide/files/usr/share/" + jarName);
+    String own = ownDataDir();
+    if (own != null) {
+      paths.add(own + "/files/usr/share/" + jarName);
+    }
     paths.add(jarName);
     return paths;
   }
