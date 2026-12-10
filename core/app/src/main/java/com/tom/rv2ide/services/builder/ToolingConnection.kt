@@ -472,9 +472,17 @@ internal class ToolingConnection(
     outputReaderJob =
         connectionScope.launch {
           val reader = input.bufferedReader()
+          // 子进程 stderr 不全是错误：JDK 会在这里输出弃用/原生访问等警告
+          // （如 sun.misc.Unsafe、System::load）。一律记为 ERROR 会把这些
+          // 无害提示刷成报错，淹没真正的失败信息。
+          val stderrLog = LoggerFactory.getLogger("ToolingApiErrorStream")
           try {
             reader.forEachLine { line ->
-              LoggerFactory.getLogger("ToolingApiErrorStream").error(line)
+              when {
+                line.isBlank() -> return@forEachLine
+                line.startsWith("WARNING:") -> stderrLog.warn(line)
+                else -> stderrLog.error(line)
+              }
             }
           } catch (e: Throwable) {
             if (e !is CancellationException) {
