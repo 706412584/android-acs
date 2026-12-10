@@ -62,7 +62,7 @@ object AcsSdkPackageInstaller {
           onOutput("[ACS] 读取 $packageId $version 的包信息…")
           val filenameResult =
               AcsCommandInterface.getPackageField(
-                  manifestUrl = AcsProvider.getManifestUrl,
+                  manifestUrl = AcsProvider.getManifestUrl(),
                   architecture = architecture,
                   packageId = packageId,
                   field = AcsCommandInterface.ManifestField.FILENAME,

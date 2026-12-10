@@ -200,14 +200,14 @@ class IDEConfigurations : EdgeToEdgeIDEActivity() {
       try {
         val versionsResult =
             AcsCommandInterface.listVersions(
-                manifestUrl = AcsProvider.getManifestUrl,
+                manifestUrl = AcsProvider.getManifestUrl(),
                 architecture = architecture,
                 packageId = "android-native-kit",
             )
 
         val cmakeVersionsResult =
             AcsCommandInterface.listVersions(
-                manifestUrl = AcsProvider.getManifestUrl,
+                manifestUrl = AcsProvider.getManifestUrl(),
                 architecture = architecture,
                 packageId = "android-cmake",
             )

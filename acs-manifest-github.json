@@ -1,0 +1,126 @@
+{
+  "manifest_version": "1.0-mirror",
+  "generated_at": "2026-12-10T20:51:36Z",
+  "organization": "ACS-Mirror (GitHub)",
+  "repository": "android-acs",
+  "total_builds": 7,
+  "ndk_versions": [
+    "31.0.16996043",
+    "29.0.14033849",
+    "28.2.13676358",
+    "27.3.13750724"
+  ],
+  "cmake_versions": [
+    "4.1.2"
+  ],
+  "supported_architectures": [
+    "arm64-v8a",
+    "armeabi-v7a"
+  ],
+  "packages": [
+    {
+      "id": "android-native-kit",
+      "architecture": "arm64-v8a",
+      "filename": "ndk-r31-aarch64.tar.xz",
+      "version": "31.0.16996043",
+      "bundle_version": "-1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.01",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.02",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.03",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r31-v1/ndk-r31-aarch64.part.04"
+      ],
+      "encrypted": false,
+      "sha256": "5b26990bcdeafd23ef2f88f758c7e1e3d4c75514438ebf64ce7cfe66db0f3df7",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-native-kit",
+      "architecture": "arm64-v8a",
+      "filename": "android-ndk-r29-aarch64-linux-android.tar.xz",
+      "version": "29.0.14033849",
+      "bundle_version": "-1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-aarch64.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-aarch64.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-aarch64.part.01"
+      ],
+      "encrypted": false,
+      "sha256": "cb7e2be23c9029f928da61bfdb5314a7ff7bae972c4ec55c353bb08c4874d15d",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-native-kit",
+      "architecture": "armeabi-v7a",
+      "filename": "android-native-development-kit-arm32-bundle-v2",
+      "version": "29.0.14033849",
+      "bundle_version": "2",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-arm32.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-arm32.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r29-arm32.part.01"
+      ],
+      "encrypted": true,
+      "sha256": "5938d65d25470d07315756448ddfe0683f9a287fe33472377e215fa46815b1d7",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-native-kit",
+      "architecture": "arm64-v8a",
+      "filename": "android-native-development-kit-arm64-bundle-v1",
+      "version": "28.2.13676358",
+      "bundle_version": "1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm64.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm64.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm64.part.01"
+      ],
+      "encrypted": true,
+      "sha256": "87a9315e9792ceba693bef2d8d4b20e0218cc7bb4821574bab525ff496b7e63b",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-native-kit",
+      "architecture": "armeabi-v7a",
+      "filename": "android-native-development-kit-arm32-bundle-v1",
+      "version": "28.2.13676358",
+      "bundle_version": "1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm32.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm32.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r28-arm32.part.01"
+      ],
+      "encrypted": true,
+      "sha256": "96d743579b12315e3c31d954aaeaea500fd06139047f3c7b141947d7111357ee",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-native-kit",
+      "architecture": "arm64-v8a",
+      "filename": "android-ndk-r27d-aarch64-linux-android.tar.xz",
+      "version": "27.3.13750724",
+      "bundle_version": "-1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r27d-aarch64.part.00",
+      "parts": [
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r27d-aarch64.part.00",
+        "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/ndk-r27d-aarch64.part.01"
+      ],
+      "encrypted": false,
+      "sha256": "0b7ba8e55bbb9ebffc0ecf56d000c4b61aad86da4a51c4d73fc008a7661e13fb",
+      "build_type": "ndk"
+    },
+    {
+      "id": "android-cmake",
+      "architecture": "arm64-v8a",
+      "filename": "cmake-aarch64-linux-musl.tar.xz",
+      "version": "4.1.2",
+      "bundle_version": "1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/cmake-aarch64-linux-musl.tar.xz",
+      "encrypted": false,
+      "sha256": "d412df999891e5c3e4c2bff0d26827c5c309542c485e11c3810c1ddd01edde72",
+      "build_type": "cmake"
+    }
+  ]
+}

@@ -23,8 +23,8 @@ public final class UpdateSources {
       "https://github.com/706412584/android-acs/releases/download/v";
   private static final String CN_RELEASE_BASE =
       "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v";
-  private static final List<String> PROXIES =
-      Arrays.asList("https://gh-proxy.com/", "https://ghproxy.net/");
+  /** GitHub 转发站前缀：与组件下载（{@link MirrorSources#GITHUB_PROXY_PREFIXES}）共用同一组。 */
+  private static final List<String> PROXIES = MirrorSources.GITHUB_PROXY_PREFIXES;
   private static final List<String> ABIS =
       Arrays.asList("arm64-v8a", "armeabi-v7a", "x86_64", "x86");
 

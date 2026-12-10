@@ -245,7 +245,7 @@ class INdk(
                 val filenameResult =
                     withContext(Dispatchers.IO) {
                       AcsCommandInterface.getPackageField(
-                          manifestUrl = AcsProvider.getManifestUrl,
+                          manifestUrl = AcsProvider.getManifestUrl(),
                           architecture = architecture,
                           packageId = packageId,
                           field = AcsCommandInterface.ManifestField.FILENAME,

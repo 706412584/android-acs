@@ -218,7 +218,7 @@ object AcsCommandInterface {
         acsLibProvider.downloadJson(url, silent = silent)
       } catch (e: Exception) {
         // 双向回退：Gitee 主源失败试 GitHub，GitHub 主源失败试 Gitee（主源由
-        // CN_MIRROR 决定，见 AcsProvider.getManifestUrl）。自定义 URL 不回退。
+        // CN_MIRROR 决定，见 AcsProvider.getManifestUrl()）。自定义 URL 不回退。
         val other = AcsProvider.otherManifestUrl(url)
         if (other != null && other != url) {
           Log.w(TAG, "manifest 拉取失败，回退备用源: $url -> $other", e)
@@ -436,7 +436,9 @@ object AcsProvider {
    * `github.com` 主站与 Release 下载域均超时（NDK ~180MB 根本下不动），
    * 这是「首次安装卡在 SDK/NDK 下载」的根因。Gitee 镜像实测 700KB/s+。
    *
-   * <p>镜像包由 `wu-yongchengsvip_admin/acs-mirror` 仓库的 release 承载，manifest 放在 `wu-yongchengsvip_admin/android-acs-mirror`：
+   * <p>镜像包由 `wu-yongchengsvip_admin/android-acs-mirror` 仓库的 release 承载
+   * （`ndk-r28-v1`、`ndk-r31-v1` 两个 tag，2026-12-11 从旧仓 `acs-mirror` /
+   * `acs-ndk-mirror` 迁入；manifest 由 `tools/gen-acs-manifests.py` 生成）：
    * - manifest 本体：`android-acs-mirror` 根目录的 raw 文件（跟随 master 更新）
    * - 大包（>100MB，Gitee 单文件上限）切成 95MB 分卷，manifest 里以
    *   `parts` 数组给出各分卷 URL（客户端顺序下载→拼接→sha256 校验）
@@ -447,34 +449,64 @@ object AcsProvider {
   const val MIRROR_MANIFEST_URL =
       "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/acs-manifest.json"
 
-  /** 上游 manifest 地址（GitHub）。 */
+  /**
+   * GitHub 侧 manifest（本仓库）。
+   *
+   * <p><b>为什么不再指向上游 `AndroidCSOfficial/acs-build-system`</b>：上游清单停在
+   * 2025-09，NDK 最高 29、没有 31；而 SDK 管理器列出的 NDK 版本来自 Google 官方仓库
+   * （含 31+）。常规版以 GitHub 为主源，装 NDK 31 时上游清单「拉取成功但版本不存在」，
+   * 旧回退只覆盖拉取失败（已修，见 acsprovider 的 fetchManifestAndFindEntry），但每次
+   * 都要绕一趟。改为指向本仓库的清单：与 Gitee 版同内容（同一批资产转存到 GitHub
+   * android-acs），只是包 URL 的仓库不同。
+   *
+   * <p>该文件随代码一起提交（仓库根目录），改清单走正常 PR 流程。
+   */
+  const val GITHUB_MANIFEST_URL =
+      "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/acs-manifest-github.json"
+
+  /** 兼容保留：上游 manifest 地址（GitHub）。新代码请用 [GITHUB_MANIFEST_URL]。 */
   val getUpstreamManifestUrl: String =
       "${ACS_BUILD_SYSTEM_REPOURL}/raw/refs/heads/main/acs-manifest.json"
 
   /**
    * 当前构建的主 manifest 源。
    *
-   * <p>CN 版（`-PcnMirror=true`）以 Gitee 为主源（国内直达）；常规版以 GitHub
-   * 上游为主源（与已发布 r08 主行为一致）。两者都有对方作回退
-   * （[otherManifestUrl]），任一源不可用时自动切换。
+   * <p>CN 版（`-PcnMirror=true）以 Gitee 为主源（国内直达）；常规版以 GitHub
+   * 为主源，且 GitHub 直连不可达时直接用转发站包裹的 GitHub 清单（与组件下载同一条
+   * 镜像域名链路，见 [com.tom.rv2ide.utils.MirrorSources]）——否则常规版用户每次装
+   * NDK 都要先吃一次 raw.githubusercontent.com 的超时。两者都有对方作回退
+   * （[otherManifestUrl]），任一源不可用或版本不存在时自动切换。
    *
-   * <p>声明在 [getUpstreamManifestUrl] 之后：object 属性按声明顺序初始化。
+   * <p>声明在 [GITHUB_MANIFEST_URL] 之后。做成函数而非 val：渠道与 GitHub 可达性都是
+   * 运行时才知道的（渠道在 IDEApplication 启动时注入，可能晚于本 object 初始化），
+   * val 会在首次访问时定死。
    */
-  val getManifestUrl: String =
-      if (BuildConfig.CN_MIRROR) MIRROR_MANIFEST_URL else getUpstreamManifestUrl
+  fun getManifestUrl(): String =
+      if (BuildConfig.CN_MIRROR) MIRROR_MANIFEST_URL
+      else if (com.tom.rv2ide.utils.MirrorSources.githubReachable()) GITHUB_MANIFEST_URL
+      else "${com.tom.rv2ide.utils.MirrorSources.GITHUB_PROXY_PREFIXES[0]}$GITHUB_MANIFEST_URL"
 
   /**
    * 与 [url] 互为备用的另一 manifest 源；自定义 URL 返回 null（不回退）。
    *
    * <p>供拉取回退（downloadManifestWithFallback）与包下载回退
    * （ACSConfig.fallbackJsonUrl）共用，保证两条路径的回退方向一致。
+   *
+   * <p>识别转发站包裹的 GitHub 清单：剥掉前缀后按原地址匹配。
    */
-  fun otherManifestUrl(url: String): String? =
-      when (url) {
-        MIRROR_MANIFEST_URL -> getUpstreamManifestUrl
-        getUpstreamManifestUrl -> MIRROR_MANIFEST_URL
-        else -> null
-      }
+  fun otherManifestUrl(url: String): String? {
+    val bare =
+        com.tom.rv2ide.utils.MirrorSources.GITHUB_PROXY_PREFIXES.fold(url) { u, p ->
+          if (u.startsWith(p)) u.removePrefix(p) else u
+        }
+    return when (bare) {
+      MIRROR_MANIFEST_URL -> GITHUB_MANIFEST_URL
+      GITHUB_MANIFEST_URL -> MIRROR_MANIFEST_URL
+      // 旧调用方若仍传上游地址，回退到镜像（保持原回退方向）
+      getUpstreamManifestUrl -> MIRROR_MANIFEST_URL
+      else -> null
+    }
+  }
 
   /** Enhanced ACS runner with proper command interface */
   fun acsRunner(
@@ -484,14 +516,14 @@ object AcsProvider {
   ): AcsCommandInterface.AcsResult {
     return if (artifactVersion != null) {
       AcsCommandInterface.downloadPackage(
-          manifestUrl = getManifestUrl,
+          manifestUrl = getManifestUrl(),
           architecture = arch,
           packageId = packageId,
           version = artifactVersion,
       )
     } else {
       AcsCommandInterface.downloadPackage(
-          manifestUrl = getManifestUrl,
+          manifestUrl = getManifestUrl(),
           architecture = arch,
           packageId = packageId,
       )
@@ -504,7 +536,7 @@ object AcsProvider {
       arch: AcsCommandInterface.Architecture,
   ): AcsCommandInterface.AcsResult {
     return AcsCommandInterface.listVersions(
-        manifestUrl = getManifestUrl,
+        manifestUrl = getManifestUrl(),
         architecture = arch,
         packageId = packageId,
     )
@@ -517,7 +549,7 @@ object AcsProvider {
       version: String? = null,
   ): AcsCommandInterface.AcsResult {
     return AcsCommandInterface.getPackageField(
-        manifestUrl = getManifestUrl,
+        manifestUrl = getManifestUrl(),
         architecture = arch,
         packageId = packageId,
         field = AcsCommandInterface.ManifestField.VERSION,
@@ -532,7 +564,7 @@ object AcsProvider {
       version: String? = null,
   ): AcsCommandInterface.AcsResult {
     return AcsCommandInterface.getPackageField(
-        manifestUrl = getManifestUrl,
+        manifestUrl = getManifestUrl(),
         architecture = arch,
         packageId = packageId,
         field = AcsCommandInterface.ManifestField.URL,
