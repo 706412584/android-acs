@@ -12,10 +12,8 @@ package com.tom.rv2ide.artificial.agent.codegraph
 import android.os.Build
 import com.termux.shared.termux.TermuxConstants
 import com.tom.rv2ide.utils.Environment
+import com.tom.rv2ide.utils.MirrorSources
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -47,11 +45,9 @@ import java.util.concurrent.TimeUnit
  */
 object NodeMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/node-debs-v1"
+  /** 组件 release 的 tag；Gitee 与 GitHub 两侧同名（下载顺序见 [com.tom.rv2ide.utils.MirrorSources]）。 */
+  private const val RELEASE_TAG = "node-debs-v1"
 
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 120_000
   private const val DPKG_TIMEOUT_MS = 10 * 60 * 1000L
 
   /**
@@ -138,7 +134,8 @@ object NodeMirror {
       val file = File(workDir, deb.fileName)
       file.delete()
       onOutput("[镜像] 下载 ${deb.fileName}…")
-      if (!download("$RELEASE_BASE/${deb.fileName}", file, onOutput)) {
+      if (!MirrorSources.download(
+          MirrorSources.candidates(RELEASE_TAG, deb.fileName), file, "[镜像]", onOutput)) {
         file.delete()
         onOutput("[镜像] 下载失败：${deb.fileName}")
         return false
@@ -206,45 +203,6 @@ object NodeMirror {
   }
 
   /** 单文件下载，转发进度行。 */
-  private fun download(url: String, target: File, onOutput: (String) -> Unit): Boolean {
-    var connection: HttpURLConnection? = null
-    return try {
-      connection = URL(url).openConnection() as HttpURLConnection
-      connection.connectTimeout = CONNECT_TIMEOUT_MS
-      connection.readTimeout = READ_TIMEOUT_MS
-      if (connection.responseCode !in 200..299) {
-        onOutput("[镜像] HTTP ${connection.responseCode}：$url")
-        return false
-      }
-      val total = connection.contentLengthLong
-      var readTotal = 0L
-      var lastPercent = -1
-      connection.inputStream.use { input ->
-        FileOutputStream(target).use { output ->
-          val buffer = ByteArray(8192)
-          while (true) {
-            val n = input.read(buffer)
-            if (n <= 0) break
-            output.write(buffer, 0, n)
-            readTotal += n
-            if (total > 0) {
-              val percent = ((readTotal * 100) / total).toInt()
-              if (percent / 10 != lastPercent / 10) {
-                lastPercent = percent
-                onOutput("[镜像] ${target.name} 下载 $percent%")
-              }
-            }
-          }
-        }
-      }
-      target.isFile && target.length() > 0L
-    } catch (e: Exception) {
-      onOutput("[镜像] 下载异常：${e.message}")
-      false
-    } finally {
-      connection?.disconnect()
-    }
-  }
 
   /** `dpkg -i` 安装本地 deb；输出原样转发。 */
   private fun runDpkg(deb: File, onOutput: (String) -> Unit): Boolean {

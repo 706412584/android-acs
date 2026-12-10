@@ -181,6 +181,11 @@ class IDEApplication : TermuxApplication() {
 
     super.onCreate()
 
+    // 组件镜像的渠道顺序（常规版 GitHub 优先 / CN 版 Gitee 优先）。MirrorSources 在
+    // core/common，读不到本模块的 BuildConfig，必须在这里注入；越早越好——任何组件
+    // 下载发生在它之后都能拿到正确顺序。
+    com.tom.rv2ide.utils.MirrorSources.setCnMirror(BuildConfig.CN_MIRROR)
+
     // agent 的协议/工具层是纯 Java 模块，错误默认只写 java.util.logging（Android 上不落 logcat）。
     // 接到应用日志设施后，模型请求失败、工具执行失败才能在 IDE 日志里看到。
     com.tom.rv2ide.ai.tool.api.ErrorLog.setSink { type, summary, throwable, details ->

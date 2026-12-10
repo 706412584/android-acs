@@ -102,12 +102,15 @@ public class PythonMirrorTest {
 
   @Test
   public void releaseBasePointsAtToolsDebsV1() throws Exception {
-    // Release tag 变更（如升 v2）必须同步改这里与 Gitee 侧——断言防止无意识漂移。
-    Field f = PythonMirror.class.getDeclaredField("RELEASE_BASE");
+    // Release tag 变更（如升 v2）必须同步改这里与 Gitee/GitHub 两侧——断言防止无意识漂移。
+    Field f = PythonMirror.class.getDeclaredField("RELEASE_TAG");
     f.setAccessible(true);
-    String base = (String) f.get(null);
-    assertTrue(base.endsWith("/tools-debs-v1"));
-    assertTrue(base.startsWith("https://gitee.com/"));
+    String tag = (String) f.get(null);
+    assertEquals("tools-debs-v1", tag);
+    // 候选地址必须落在两侧镜像的同一个 tag 下（顺序由渠道决定，这里只钉「两源都有」）。
+    List<String> urls = MirrorSources.candidates(tag, "ripgrep_16.0.0_aarch64.deb");
+    assertTrue(urls.stream().anyMatch(u -> u.startsWith("https://gitee.com/") && u.contains(tag)));
+    assertTrue(urls.stream().anyMatch(u -> u.contains("github.com") && u.contains(tag)));
     // ncurses 的 sha 与别的 deb 不应撞（撞了说明复制粘贴错行）。
     assertNotEquals(
         field(packages().get(2), "sha256"),

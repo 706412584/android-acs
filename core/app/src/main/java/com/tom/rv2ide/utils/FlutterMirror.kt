@@ -13,8 +13,6 @@ import android.os.Build
 import com.termux.shared.termux.TermuxConstants
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -37,8 +35,8 @@ import java.util.concurrent.TimeUnit
  */
 object FlutterMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/flutter-3.51.0-v1"
+  /** 组件 release 的 tag；Gitee 与 GitHub 两侧同名（下载顺序见 [MirrorSources]）。 */
+  private const val RELEASE_TAG = "flutter-3.51.0-v1"
 
   private const val SDK_VERSION = "3.51.0-0.2.pre"
 
@@ -53,9 +51,6 @@ object FlutterMirror {
   /** 整包（拼接后）sha256——TermuxVoid 官方 Release 的值。 */
   private const val FULL_SHA256 =
       "be1ce61254a3abe8ffc4ac318b32d1775fd0a442f983d4b5b077ed42c91217b8"
-
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 600_000
 
   /** 镜像只提供 aarch64。 */
   fun isAvailable(): Boolean = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
@@ -95,7 +90,8 @@ object FlutterMirror {
       val part = File(workDir, name)
       part.delete()
       onOutput("[镜像] 下载 $name（第 ${index + 1}/${PARTS.size} 卷）…")
-      if (!download("$RELEASE_BASE/$name", part, onOutput)) {
+      if (!MirrorSources.download(
+          MirrorSources.candidates(RELEASE_TAG, name), part, "[镜像]", onOutput)) {
         part.delete()
         full.delete()
         onOutput("[镜像] 下载失败")
@@ -291,46 +287,6 @@ object FlutterMirror {
     } catch (e: Exception) {
       onOutput("[镜像] 无法执行 tar：${e.message}")
       false
-    }
-  }
-
-  private fun download(url: String, target: File, onOutput: (String) -> Unit): Boolean {
-    var connection: HttpURLConnection? = null
-    return try {
-      connection = URL(url).openConnection() as HttpURLConnection
-      connection.connectTimeout = CONNECT_TIMEOUT_MS
-      connection.readTimeout = READ_TIMEOUT_MS
-      if (connection.responseCode !in 200..299) {
-        onOutput("[镜像] HTTP ${connection.responseCode}：$url")
-        return false
-      }
-      val total = connection.contentLengthLong
-      var readTotal = 0L
-      var lastPercent = -1
-      connection.inputStream.use { input ->
-        FileOutputStream(target).use { output ->
-          val buffer = ByteArray(8192)
-          while (true) {
-            val n = input.read(buffer)
-            if (n <= 0) break
-            output.write(buffer, 0, n)
-            readTotal += n
-            if (total > 0) {
-              val percent = ((readTotal * 100) / total).toInt()
-              if (percent / 10 != lastPercent / 10) {
-                lastPercent = percent
-                onOutput("[镜像] ${target.name} 下载 $percent%")
-              }
-            }
-          }
-        }
-      }
-      target.isFile && target.length() > 0L
-    } catch (e: Exception) {
-      onOutput("[镜像] 下载异常：${e.message}")
-      false
-    } finally {
-      connection?.disconnect()
     }
   }
 

@@ -12,9 +12,6 @@ package com.tom.rv2ide.utils
 import android.os.Build
 import com.termux.shared.termux.TermuxConstants
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -33,15 +30,13 @@ import java.util.concurrent.TimeUnit
  */
 object RgMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/tools-debs-v1"
+  /** 组件 release 的 tag；Gitee 与 GitHub 两侧同名（下载顺序见 [MirrorSources]）。 */
+  private const val RELEASE_TAG = "tools-debs-v1"
 
   private const val DEB_NAME = "ripgrep_16.0.0_aarch64.deb"
   private const val DEB_SHA256 =
       "804aecadd386528ea747a70b23ed84ade7a1807849f91b905fd23afcc75f1155"
 
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 120_000
   private const val DPKG_TIMEOUT_MS = 60_000L
 
   /** 镜像只提供 aarch64。 */
@@ -64,7 +59,8 @@ object RgMirror {
     val file = File(workDir, DEB_NAME)
     file.delete()
     onOutput("[镜像] 下载 $DEB_NAME…")
-    if (!download("$RELEASE_BASE/$DEB_NAME", file, onOutput)) {
+    if (!MirrorSources.download(
+        MirrorSources.candidates(RELEASE_TAG, DEB_NAME), file, "[镜像]", onOutput)) {
       file.delete()
       onOutput("[镜像] 下载失败")
       return false
@@ -113,46 +109,6 @@ object RgMirror {
           }
     } catch (_: Exception) {
       false
-    }
-  }
-
-  private fun download(url: String, target: File, onOutput: (String) -> Unit): Boolean {
-    var connection: HttpURLConnection? = null
-    return try {
-      connection = URL(url).openConnection() as HttpURLConnection
-      connection.connectTimeout = CONNECT_TIMEOUT_MS
-      connection.readTimeout = READ_TIMEOUT_MS
-      if (connection.responseCode !in 200..299) {
-        onOutput("[镜像] HTTP ${connection.responseCode}：$url")
-        return false
-      }
-      val total = connection.contentLengthLong
-      var readTotal = 0L
-      var lastPercent = -1
-      connection.inputStream.use { input ->
-        FileOutputStream(target).use { output ->
-          val buffer = ByteArray(8192)
-          while (true) {
-            val n = input.read(buffer)
-            if (n <= 0) break
-            output.write(buffer, 0, n)
-            readTotal += n
-            if (total > 0) {
-              val percent = ((readTotal * 100) / total).toInt()
-              if (percent / 10 != lastPercent / 10) {
-                lastPercent = percent
-                onOutput("[镜像] ${target.name} 下载 $percent%")
-              }
-            }
-          }
-        }
-      }
-      target.isFile && target.length() > 0L
-    } catch (e: Exception) {
-      onOutput("[镜像] 下载异常：${e.message}")
-      false
-    } finally {
-      connection?.disconnect()
     }
   }
 

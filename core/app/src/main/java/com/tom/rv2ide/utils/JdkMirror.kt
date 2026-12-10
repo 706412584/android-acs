@@ -11,9 +11,6 @@ package com.tom.rv2ide.utils
 
 import android.os.Build
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -34,43 +31,41 @@ import java.util.concurrent.TimeUnit
  */
 object JdkMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/jdk-debs-v1"
+  /** 组件 release 的 tag；Gitee 与 GitHub 两侧同名。 */
+  private const val RELEASE_TAG = "jdk-debs-v1"
 
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 120_000
   private const val DPKG_TIMEOUT_MS = 10 * 60 * 1000L
 
   /** 一个版本的镜像包（可能由多卷组成）。 */
-  data class Package(val fileName: String, val sha256: String, val partUrls: List<String>)
+  data class Package(val fileName: String, val sha256: String, val parts: List<String>)
 
-  /** 只覆盖实际存在的三个版本；新增版本需同步上传 deb 并在此登记。 */
+  /** 只覆盖实际存在的三个版本；新增版本需同步上传 deb（两侧镜像）并在此登记。 */
   private val PACKAGES =
       mapOf(
           "17" to
               Package(
                   fileName = "openjdk-17_17.0.21.1_aarch64.deb",
                   sha256 = "88272d46b83a384f7ee36ceaf3349bb7c21bafd6953af6f0246965d2ca1407d9",
-                  partUrls = listOf("$RELEASE_BASE/openjdk-17_17.0.21.1_aarch64.deb"),
+                  parts = listOf("openjdk-17_17.0.21.1_aarch64.deb"),
               ),
           "21" to
               Package(
                   fileName = "openjdk-21_21.0.13.1_aarch64.deb",
                   sha256 = "d4f9f1b09c42834c6edf82de338d9a9719c918d5651383db3b56f0c897f55911",
-                  partUrls =
+                  parts =
                       listOf(
-                          "$RELEASE_BASE/openjdk-21_21.0.13.1_aarch64.deb.part.00",
-                          "$RELEASE_BASE/openjdk-21_21.0.13.1_aarch64.deb.part.01",
+                          "openjdk-21_21.0.13.1_aarch64.deb.part.00",
+                          "openjdk-21_21.0.13.1_aarch64.deb.part.01",
                       ),
               ),
           "25" to
               Package(
                   fileName = "openjdk-25_25.0.5.1_aarch64.deb",
                   sha256 = "5d8a5690e155097fe26eddcbc6390bd5e5d38c361e2e53a2655d832de718bdd1",
-                  partUrls =
+                  parts =
                       listOf(
-                          "$RELEASE_BASE/openjdk-25_25.0.5.1_aarch64.deb.part.00",
-                          "$RELEASE_BASE/openjdk-25_25.0.5.1_aarch64.deb.part.01",
+                          "openjdk-25_25.0.5.1_aarch64.deb.part.00",
+                          "openjdk-25_25.0.5.1_aarch64.deb.part.01",
                       ),
               ),
       )
@@ -124,8 +119,8 @@ object JdkMirror {
     val deb = File(workDir, pkg.fileName)
     deb.delete()
 
-    onOutput("[镜像] 从 Gitee 下载 ${pkg.fileName}（${pkg.partUrls.size} 个文件）…")
-    if (!downloadParts(pkg, deb, onOutput)) {
+    onOutput("[镜像] 下载 ${pkg.fileName}（${pkg.parts.size} 个文件）…")
+    if (!MirrorSources.downloadParts(RELEASE_TAG, pkg.parts, deb, "[镜像]", onOutput)) {
       deb.delete()
       onOutput("[镜像] 下载失败。")
       return false
@@ -153,50 +148,6 @@ object JdkMirror {
       onOutput("[镜像] dpkg 报告成功，但 ${jvmDir.absolutePath} 未出现。")
     }
     return ok
-  }
-
-  /** 顺序下载各卷并追加到同一文件。 */
-  private fun downloadParts(pkg: Package, target: File, onOutput: (String) -> Unit): Boolean {
-    for ((index, url) in pkg.partUrls.withIndex()) {
-      var connection: HttpURLConnection? = null
-      try {
-        connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
-        if (connection.responseCode !in 200..299) {
-          onOutput("[镜像] HTTP ${connection.responseCode}：$url")
-          return false
-        }
-        val total = connection.contentLengthLong
-        val label = "第 ${index + 1}/${pkg.partUrls.size} 卷"
-        var readTotal = 0L
-        var lastPercent = -1
-        connection.inputStream.use { input ->
-          FileOutputStream(target, /* append = */ index > 0).use { output ->
-            val buffer = ByteArray(8192)
-            while (true) {
-              val n = input.read(buffer)
-              if (n <= 0) break
-              output.write(buffer, 0, n)
-              readTotal += n
-              if (total > 0) {
-                val percent = ((readTotal * 100) / total).toInt()
-                if (percent / 10 != lastPercent / 10) {
-                  lastPercent = percent
-                  onOutput("[镜像] $label 下载 $percent%")
-                }
-              }
-            }
-          }
-        }
-      } catch (e: Exception) {
-        onOutput("[镜像] 下载异常：${e.message}")
-        return false
-      } finally {
-        connection?.disconnect()
-      }
-    }
-    return target.isFile && target.length() > 0L
   }
 
   /**

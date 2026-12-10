@@ -31,6 +31,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -93,6 +94,32 @@ public final class ReleaseAssets {
       "https://github.com/706412584/android-acs/releases/download/" + RELEASE_TAG;
 
   /**
+   * 各下载源的前缀，按尝试顺序：GitHub 直连 → GitHub 镜像域名 → Gitee（CN 版 Gitee 在前）。
+   * 两侧资产同名同内容，任一源失败或 SHA 不符都会换下一个（见 {@link #fetch}）。
+   *
+   * <p>每次调用现取而不用 static final 实例：渠道由 {@link MirrorSources#setCnMirror} 在
+   * app 启动时注入，static final 会在类加载那一刻定死，可能早于注入。
+   */
+  private static ReleaseAssets defaultInstance() {
+    List<String> bases = new ArrayList<>();
+    List<String> githubLayer = new ArrayList<>();
+    if (MirrorSources.githubReachable()) {
+      githubLayer.add(GITHUB_BASE);
+    }
+    for (String proxy : MirrorSources.GITHUB_PROXY_PREFIXES) {
+      githubLayer.add(proxy + GITHUB_BASE);
+    }
+    if (MirrorSources.prefersGitee()) {
+      bases.add(GITEE_BASE);
+      bases.addAll(githubLayer);
+    } else {
+      bases.addAll(githubLayer);
+      bases.add(GITEE_BASE);
+    }
+    return new ReleaseAssets(bases.toArray(new String[0]));
+  }
+
+  /**
    * r2 引擎组件包：radare2 + r2ghidra + 处理器规格（arm64），由
    * {@code tools/r2-bundle/build.sh} 产出。sha256 是那个脚本最后打印的值。
    */
@@ -147,7 +174,6 @@ public final class ReleaseAssets {
   private static final String USER_AGENT = "AndroidCodeStudio/" + BuildInfo.VERSION_NAME;
 
   private static final Logger LOG = LoggerFactory.getLogger(ReleaseAssets.class);
-  private static final ReleaseAssets DEFAULT = new ReleaseAssets(GITEE_BASE, GITHUB_BASE);
   /** 同一个目标文件的并发请求只下载一次。 */
   private static final Map<String, Object> LOCKS = new ConcurrentHashMap<>();
 
@@ -167,7 +193,7 @@ public final class ReleaseAssets {
    */
   public static File ensure(
       Asset asset, File target, Progress progress, BooleanSupplier cancelled) throws IOException {
-    return DEFAULT.ensureInstalled(asset, target, progress, cancelled);
+    return defaultInstance().ensureInstalled(asset, target, progress, cancelled);
   }
 
   /**
@@ -175,7 +201,7 @@ public final class ReleaseAssets {
    */
   public static File download(
       Asset asset, File workDir, Progress progress, BooleanSupplier cancelled) throws IOException {
-    return DEFAULT.fetch(asset, workDir, progress, cancelled);
+    return defaultInstance().fetch(asset, workDir, progress, cancelled);
   }
 
   /** 文件的 sha256（小写十六进制）；读不了时返回空串。 */

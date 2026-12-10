@@ -19,6 +19,7 @@ package com.tom.rv2ide.artificial.agent.codegraph
 
 import android.content.Context
 import com.termux.shared.termux.TermuxConstants
+import com.tom.rv2ide.utils.MirrorSources
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +126,25 @@ class CodeGraphManager(private val context: Context) {
 
           listener?.onStage("下载 CodeGraph…")
           val archive = File(context.cacheDir, "codegraph-download.tgz")
-          download(packageUrl, archive) { fraction -> listener?.onProgress(fraction) }
+          // 候选按渠道排序（常规版 GitHub 优先 / CN 版 Gitee 优先），失败换下一个。
+          // 显式传入非默认 packageUrl 时只试那一个（调用方指定了就用它）。
+          val urls =
+              if (packageUrl == DEFAULT_PACKAGE_URL)
+                  MirrorSources.candidates(
+                      CODEGRAPH_RELEASE_TAG, "codegraph-android-slim-1.6.0.tgz")
+              else listOf(packageUrl)
+          var lastError: Exception? = null
+          for (url in urls) {
+            try {
+              download(url, archive) { fraction -> listener?.onProgress(fraction) }
+              lastError = null
+              break
+            } catch (e: Exception) {
+              archive.delete()
+              lastError = e
+            }
+          }
+          lastError?.let { throw it }
 
           listener?.onStage("解包…")
           CodeGraphInstaller.extract(archive) { }
@@ -384,13 +403,19 @@ class CodeGraphManager(private val context: Context) {
      * 而设备常挂着代理（实测 Termux 直连 GitHub 超时）。Gitee 的 Release 附件单文件上限
      * 100MB，本包 12.8MB，余量充足。
      *
-     * <p>实测该地址：HTTP 200、12.8MB / 11.8s、sha256
+     * <p>实测 Gitee 地址：HTTP 200、12.8MB / 11.8s、sha256
      * {@code ff458e41d761aee383b40fb954f1388cd515bba17b10a4d19836547852da7bf5}。
      * 换版本时用 {@code tools/publish-codegraph-package.ps1} 上传，并把这里的 tag 与
      * 文件名一起改。
+     *
+     * <p>同名资产在 GitHub 仓库（[MirrorSources.GITHUB_RELEASE_BASE]）也有一份；
+     * 实际下载候选按渠道排序，见 [install]。本常量保留作「默认」标记与 Gitee 直链。
      */
     const val DEFAULT_PACKAGE_URL =
         "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/codegraph-v1.6.0/codegraph-android-slim-1.6.0.tgz"
+
+    /** CodeGraph 精简包所在 release 的 tag（两侧镜像同名）。 */
+    const val CODEGRAPH_RELEASE_TAG = "codegraph-v1.6.0"
 
     /** 各操作超时。实测参考：300 文件 init 4s、sync 2s、query 1.3s，余量取 10 倍以上。 */
     private const val VERSION_TIMEOUT_MS = 30_000L

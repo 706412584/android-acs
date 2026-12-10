@@ -21,6 +21,7 @@ import android.content.Context
 import com.termux.shared.termux.TermuxConstants
 import com.tom.rv2ide.BuildConfig
 import com.tom.rv2ide.utils.Environment
+import com.tom.rv2ide.utils.MirrorSources
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -61,15 +62,20 @@ object DartSdkInstaller {
   private const val SNAPSHOT_RELATIVE_PATH = "bin/snapshots/analysis_server.dart.snapshot"
 
   /**
-   * GitHub 源（上游）。
+   * GitHub 源（本仓库的 Release）。
    *
    * <p><b>2026-10-13 换源记录</b>：此前 GitHub 是唯一源，但**设备实测**表明国内
    * 设备无法完成 67MB 下载（黑鲨上完整跟随 302 的下载在 20 秒内 0 字节超时，
    * `github.com` 主站与 release 重定向链路均不可达）。Gitee 实测 700KB/s+。
-   * 现两源并存，由 CN_MIRROR 决定主/备（见 [PACKAGE_URL]）。
+   * 现两侧镜像并存，实际下载候选由 [MirrorSources] 按渠道与 GitHub 可达性排序
+   * （见 [install]）。本常量保留作默认标记与直链。
    */
   const val GITHUB_PACKAGE_URL =
       "https://github.com/706412584/android-acs/releases/download/dart-sdk-v3.7.2/dart-sdk-3.7.2-aarch64.tar.gz"
+
+  /** Dart SDK 所在 release 的 tag 与资产名（两侧镜像同名）。 */
+  const val RELEASE_TAG = "dart-sdk-v3.7.2"
+  const val PACKAGE_FILE_NAME = "dart-sdk-3.7.2-aarch64.tar.gz"
 
   /**
    * Gitee 镜像源（国内加速）。
@@ -84,12 +90,13 @@ object DartSdkInstaller {
   /**
    * 主下载地址：常规版 GitHub，CN 版（`-PcnMirror=true`）Gitee。
    *
-   * <p>下载逻辑：先试本地址，失败后改试 [PACKAGE_URL_FALLBACK]（另一侧）。
+   * <p>作为 [install] 的默认参数与「是否走多源回退」的标记；实际候选列表见
+   * [MirrorSources.candidates]。
    */
   val PACKAGE_URL: String =
       if (BuildConfig.CN_MIRROR) GITEE_PACKAGE_URL else GITHUB_PACKAGE_URL
 
-  /** 回退地址（主源的另一侧）。 */
+  /** 兼容保留：旧调用方用它作单地址回退。新代码请用 [MirrorSources.candidates]。 */
   val PACKAGE_URL_FALLBACK: String =
       if (BuildConfig.CN_MIRROR) GITHUB_PACKAGE_URL else GITEE_PACKAGE_URL
 
@@ -157,20 +164,25 @@ object DartSdkInstaller {
           listener?.onStage("下载 Dart SDK（67MB）…")
           val archive = File(context.cacheDir, "dart-sdk-download.tar.gz")
           try {
-            try {
-              download(packageUrl, archive) { fraction -> listener?.onProgress(fraction) }
-            } catch (primary: Exception) {
-              // 主源失败回退备用源（CN 版 Gitee → GitHub，常规版 GitHub → Gitee，
-              // 见 PACKAGE_URL 注释）。显式传入自定义 URL 时（测试/换源）不触发回退。
-              if (packageUrl == PACKAGE_URL && PACKAGE_URL_FALLBACK != PACKAGE_URL) {
-                listener?.onStage("主源下载失败，尝试备用源…")
-                download(PACKAGE_URL_FALLBACK, archive) { fraction ->
-                  listener?.onProgress(fraction)
-                }
-              } else {
-                throw primary
+            // 候选按渠道与 GitHub 可达性排序（GitHub 直连 → GitHub 镜像域名 → Gitee，
+            // CN 版 Gitee 在前），逐个试到成功；见 MirrorSources。
+            // 显式传入自定义 URL 时（测试/换源）只试那一个。
+            val urls =
+                if (packageUrl == PACKAGE_URL)
+                    MirrorSources.candidates(RELEASE_TAG, PACKAGE_FILE_NAME)
+                else listOf(packageUrl)
+            var lastError: Exception? = null
+            for (url in urls) {
+              try {
+                download(url, archive) { fraction -> listener?.onProgress(fraction) }
+                lastError = null
+                break
+              } catch (e: Exception) {
+                archive.delete()
+                lastError = e
               }
             }
+            lastError?.let { throw it }
             listener?.onStage("解包…")
             extract(archive)
           } finally {

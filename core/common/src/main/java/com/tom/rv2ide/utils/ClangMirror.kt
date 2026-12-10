@@ -11,9 +11,6 @@ package com.tom.rv2ide.utils
 
 import android.os.Build
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -34,11 +31,7 @@ import java.util.concurrent.TimeUnit
  */
 object ClangMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/clang-debs-v1"
-
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 120_000
+  private const val RELEASE_TAG = "clang-debs-v1"
   private const val DPKG_TIMEOUT_MS = 10 * 60 * 1000L
 
   /**
@@ -81,7 +74,7 @@ object ClangMirror {
       val dest = File(workDir, pkg.fileName)
       dest.delete()
       onOutput("[镜像] 下载 ${pkg.fileName}…")
-      if (!download(pkg.fileName, dest)) {
+      if (!download(pkg.fileName, dest, onOutput)) {
         dest.delete()
         onOutput("[镜像] 下载失败：${pkg.fileName}")
         return false
@@ -116,39 +109,15 @@ object ClangMirror {
     return ok
   }
 
-  private fun download(fileName: String, dest: File): Boolean {
-    // 仅 android-acs-mirror 单源：旧 GitLab 自举源上的 libffi/libxml2 是旧前缀
-    // （com.tom.rv2ide）产物，装进本应用会 Permission denied，不能作回退。
-    val ok = downloadFrom("$RELEASE_BASE/$fileName", dest)
+  private fun download(fileName: String, dest: File, onOutput: (String) -> Unit): Boolean {
+    // 两侧镜像（Gitee/GitHub）都是 dev.acs.ide 前缀的自编包，内容一致；旧 GitLab 自举源上的
+    // libffi/libxml2 是旧前缀（com.tom.rv2ide）产物，装进本应用会 Permission denied，
+    // 不能作回退——所以候选只有 MirrorSources 按渠道排出的这两个。
+    val ok =
+        MirrorSources.download(
+            MirrorSources.candidates(RELEASE_TAG, fileName), dest, "[镜像]", onOutput)
     if (!ok) dest.delete()
     return ok
-  }
-
-  private fun downloadFrom(url: String, dest: File): Boolean {
-    var connection: HttpURLConnection? = null
-    try {
-      connection = URL(url).openConnection() as HttpURLConnection
-      connection.connectTimeout = CONNECT_TIMEOUT_MS
-      connection.readTimeout = READ_TIMEOUT_MS
-      if (connection.responseCode !in 200..299) {
-        return false
-      }
-      connection.inputStream.use { input ->
-        FileOutputStream(dest).use { output ->
-          val buffer = ByteArray(8192)
-          while (true) {
-            val n = input.read(buffer)
-            if (n <= 0) break
-            output.write(buffer, 0, n)
-          }
-        }
-      }
-      return dest.isFile && dest.length() > 0L
-    } catch (_: Exception) {
-      return false
-    } finally {
-      connection?.disconnect()
-    }
   }
 
   private fun runDpkg(debs: List<File>, onOutput: (String) -> Unit): Boolean {

@@ -10,8 +10,6 @@ import android.os.Build
 import com.termux.shared.termux.TermuxConstants
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -26,11 +24,8 @@ import java.util.concurrent.TimeUnit
  */
 object HermesMirror {
 
-  private const val RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/hermesc-v1"
-
-  private const val CONNECT_TIMEOUT_MS = 15_000
-  private const val READ_TIMEOUT_MS = 300_000
+  /** 组件 release 的 tag；Gitee 与 GitHub 两侧同名（下载顺序见 [MirrorSources]）。 */
+  private const val RELEASE_TAG = "hermesc-v1"
 
   /**
    * RN 版本 → hermesc 二进制的 sha256。
@@ -86,7 +81,8 @@ object HermesMirror {
     val target = File(workDir, "hermesc-$rnVersion")
     target.delete()
     onOutput("[Hermes] 下载 RN $rnVersion 的 hermesc（约 2.3MB）…")
-    if (!download("$RELEASE_BASE/hermesc-$rnVersion", target, onOutput)) {
+    if (!MirrorSources.download(
+        MirrorSources.candidates(RELEASE_TAG, "hermesc-$rnVersion"), target, "[Hermes]", onOutput)) {
       target.delete()
       return false
     }
@@ -113,35 +109,6 @@ object HermesMirror {
     }
     onOutput("[Hermes] RN $rnVersion hermesc 安装完成：${dest.absolutePath}")
     return true
-  }
-
-  private fun download(url: String, target: File, onOutput: (String) -> Unit): Boolean {
-    var connection: HttpURLConnection? = null
-    return try {
-      connection = URL(url).openConnection() as HttpURLConnection
-      connection.connectTimeout = CONNECT_TIMEOUT_MS
-      connection.readTimeout = READ_TIMEOUT_MS
-      if (connection.responseCode !in 200..299) {
-        onOutput("[Hermes] HTTP ${connection.responseCode}：$url")
-        return false
-      }
-      connection.inputStream.use { input ->
-        FileOutputStream(target).use { output ->
-          val buffer = ByteArray(8192)
-          while (true) {
-            val n = input.read(buffer)
-            if (n <= 0) break
-            output.write(buffer, 0, n)
-          }
-        }
-      }
-      target.isFile && target.length() > 0L
-    } catch (e: Exception) {
-      onOutput("[Hermes] 下载异常：${e.message}")
-      false
-    } finally {
-      connection?.disconnect()
-    }
   }
 
   private fun sha256(file: File): String {
