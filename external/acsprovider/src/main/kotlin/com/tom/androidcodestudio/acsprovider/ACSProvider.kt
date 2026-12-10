@@ -41,7 +41,7 @@ import org.slf4j.LoggerFactory
  *
  * @author Mohammed-baqer-null @ https://github.com/Mohammed-baqer-null
  */
-class ACSProvider(
+open class ACSProvider(
     private val downloadDir: File,
     private val tempDir: File = TMPDIR,
     enableLogging: Boolean = false,
@@ -89,7 +89,7 @@ class ACSProvider(
   }
 
   /** Download JSON manifest from URL */
-  suspend fun downloadJson(url: String, silent: Boolean = false): String =
+  open suspend fun downloadJson(url: String, silent: Boolean = false): String =
       withContext(Dispatchers.IO) {
         if (!silent) {
           logger.info("Downloading JSON from: {}", url)
@@ -250,6 +250,60 @@ class ACSProvider(
     return versions.sorted()
   }
 
+  /**
+   * 拉取 manifest 并解析出目标条目；manifest 拉取失败**或版本不存在**时回退另一侧清单。
+   *
+   * <p>回退必须同时覆盖两种失败，缺一不可：
+   *
+   * 1. **拉取失败**（网络不通/HTTP 非 2xx）：原先就有回退。
+   * 2. **拉取成功但版本不存在**：两份清单的版本集合不同步——上游
+   *    `acs-build-system` 的 manifest 停在 2025-09（NDK 最高 29），镜像清单后来
+   *    加了 NDK 31 分卷。常规版主源是上游，装 NDK 31 时 `findPackageEntry` 抛
+   *    `Version not found`，而旧实现的回退只包住 downloadJson，异常发生在其后的
+   *    findPackageEntry——于是在线、但版本缺口导致必失败且永不试镜像
+   *    （实机报「获取文件名失败」，见 AcsSdkPackageInstaller 的调用链）。
+   *
+   * <p>回退后版本仍不存在时，抛**回退清单**的 findPackageEntry 异常（错误信息
+   * 对用户更有用：两份清单都确认过没有这个版本）。
+   */
+  private suspend fun fetchManifestAndFindEntry(config: ACSConfig): PackageEntry {
+    val jsonContent =
+        try {
+          downloadJson(config.jsonUrl!!, silent = true)
+        } catch (e: Exception) {
+          val fallback = config.fallbackJsonUrl
+          if (!fallback.isNullOrEmpty() && fallback != config.jsonUrl) {
+            logger.warn(
+                "Manifest download failed from {}, falling back to {}",
+                config.jsonUrl,
+                fallback,
+                e,
+            )
+            downloadJson(fallback, silent = true)
+          } else {
+            throw e
+          }
+        }
+
+    return try {
+      findPackageEntry(jsonContent, config)
+    } catch (e: IllegalArgumentException) {
+      // 版本/架构在主清单里不存在：换另一侧清单再找一次（理由见方法 KDoc）。
+      // JSON 结构坏（does not contain 'packages'）等非版本原因也走这里——
+      // 换清单重查无害：还是找不到就抛新异常，错误信息以备用清单为准。
+      val fallback = config.fallbackJsonUrl
+      if (fallback.isNullOrEmpty() || fallback == config.jsonUrl) throw e
+      logger.warn(
+          "Entry not found in manifest {}, retrying with {}: {}",
+          config.jsonUrl,
+          fallback,
+          e.message,
+      )
+      val fallbackContent = downloadJson(fallback, silent = true)
+      findPackageEntry(fallbackContent, config)
+    }
+  }
+
   /** Get specific field from package entry */
   suspend fun getField(config: ACSConfig): String =
       withContext(Dispatchers.IO) {
@@ -261,24 +315,7 @@ class ACSProvider(
           throw IllegalArgumentException("Field name is required")
         }
 
-        val jsonContent =
-            try {
-              downloadJson(config.jsonUrl, silent = true)
-            } catch (e: Exception) {
-              val fallback = config.fallbackJsonUrl
-              if (!fallback.isNullOrEmpty() && fallback != config.jsonUrl) {
-                logger.warn(
-                    "Manifest download failed from {}, falling back to {}",
-                    config.jsonUrl,
-                    fallback,
-                    e,
-                )
-                downloadJson(fallback, silent = true)
-              } else {
-                throw e
-              }
-            }
-        val entry = findPackageEntry(jsonContent, config)
+        val entry = fetchManifestAndFindEntry(config)
 
         when (config.getField) {
           "id" -> entry.id
@@ -359,29 +396,13 @@ class ACSProvider(
           return@withContext outputFile
         }
 
-        // JSON manifest download（镜像优先，失败回退上游）
+        // JSON manifest download（镜像优先；拉取失败或版本不存在都回退另一侧，见
+        // fetchManifestAndFindEntry）
         if (config.jsonUrl.isNullOrEmpty()) {
           throw IllegalArgumentException("JSON URL is required")
         }
 
-        val jsonContent =
-            try {
-              downloadJson(config.jsonUrl, silent = false)
-            } catch (e: Exception) {
-              val fallback = config.fallbackJsonUrl
-              if (!fallback.isNullOrEmpty() && fallback != config.jsonUrl) {
-                logger.warn(
-                    "Manifest download failed from {}, falling back to {}",
-                    config.jsonUrl,
-                    fallback,
-                    e,
-                )
-                downloadJson(fallback, silent = false)
-              } else {
-                throw e
-              }
-            }
-        val entry = findPackageEntry(jsonContent, config)
+        val entry = fetchManifestAndFindEntry(config)
 
         // 包体下载失败后换另一侧清单再试一次：主版本清单在 GitHub（包 URL 也指向
         // GitHub Releases），国内设备常下不动；Gitee 镜像清单里同一包是分卷。
