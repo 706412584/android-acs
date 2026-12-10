@@ -199,7 +199,18 @@ object JdkMirror {
     return target.isFile && target.length() > 0L
   }
 
-  /** `dpkg -i` 安装本地 deb；输出原样转发（与 [JdkInstaller] 的 apt 路径一致）。 */
+  /**
+   * `dpkg -i` 安装本地 deb，随后用 `apt-get -f` 补齐依赖；输出原样转发。
+   *
+   * <p>**为什么装完还要 `apt-get -f`**：openjdk 的 deb 依赖 30 来个库包
+   * （alsa-plugins/pulseaudio/libjpeg-turbo/…）。裸 `dpkg -i` 只解包不装依赖，
+   * JDK 处于 "unpacked but not configured" 状态，`java` 起不来（实测：
+   * `dlopen failed: library "libandroid-shmem.so" not found`）。依赖闭包已在
+   * ACS 自建源（`android-acs-mirror` 的 apt 目录）上架，`apt-get install -y -f`
+   * 一次补齐并完成 configure。`TERMUX_PKG_NO_MIRROR_SELECT=1` 防 `pkg`
+   * 的 `select_mirror` 把 sources.list 覆写为 Termux 官方镜像（那里是旧前缀
+   * deb，装进本应用必 Permission denied）。
+   */
   private fun runDpkg(deb: File, onOutput: (String) -> Unit): Boolean {
     val prefix = Environment.PREFIX.absolutePath
     val script =
@@ -208,7 +219,9 @@ object JdkMirror {
             "export LD_LIBRARY_PATH=\"\$PREFIX/lib\"; " +
             "export HOME='${Environment.HOME.absolutePath}'; " +
             "export DEBIAN_FRONTEND=noninteractive; " +
-            "dpkg -i --force-overwrite '${deb.absolutePath}' 2>&1"
+            "export TERMUX_PKG_NO_MIRROR_SELECT=1; " +
+            "dpkg -i --force-overwrite '${deb.absolutePath}' 2>&1 || true; " +
+            "apt-get install -y -f 2>&1"
     return try {
       val pb = ProcessBuilder("/system/bin/sh", "-c", script)
       pb.redirectErrorStream(true)
@@ -227,13 +240,13 @@ object JdkMirror {
       val finished = process.waitFor(DPKG_TIMEOUT_MS, TimeUnit.MILLISECONDS)
       if (!finished) {
         process.destroyForcibly()
-        onOutput("[镜像] dpkg 超时（${DPKG_TIMEOUT_MS / 1000}s），已终止。")
+        onOutput("[镜像] 安装超时（${DPKG_TIMEOUT_MS / 1000}s），已终止。")
         return false
       }
       reader.join(2000)
       process.exitValue() == 0
     } catch (e: Exception) {
-      onOutput("[镜像] 无法执行 dpkg：${e.message}")
+      onOutput("[镜像] 无法执行安装命令：${e.message}")
       false
     }
   }
