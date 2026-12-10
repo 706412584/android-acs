@@ -35,7 +35,7 @@ App 首次安装/引导时把对应架构的 `idesetup` 释放到 `files/temp/id
 
 ```bash
 NDK_BIN=/path/to/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/bin \
-  tools/idesetup/rebuild.sh
+  bash tools/idesetup/rebuild.sh
 ```
 
 脚本会：
