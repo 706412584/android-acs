@@ -808,7 +808,7 @@
   <string name="git_opt_bare">创建裸仓库</string>
 
   <string name="no_acs_title">ACS 组件缺失</string>
-  <string name="no_acs_summary">该应用程序似乎不完整或非官方，因为它缺少所需的 ACS 构建系统。要获得完整功能，请从可信来源安装官方 Android Code Studio。</string>
+  <string name="no_acs_summary">该应用程序似乎不完整或非官方，因为它缺少所需的 ACS 构建系统。要获得完整功能，请从可信来源安装官方 AndroidIDE-ACS。</string>
 
   <string name="no_internet">没有网络连接</string>
   <string name="btn_proceed_str">继续</string>
@@ -821,10 +821,10 @@
   <string name="text_to_search">要搜索的文本</string>
   <string name="about_option_email">邮箱</string>
   <string name="about_option_website">网站</string>
-  <string name="about_footer">Android Code Studio%1$s (%2$s)</string>
+  <string name="about_footer">AndroidIDE-ACS%1$s (%2$s)</string>
   <string name="about_subtitle">简而言之，一个适用于 Android 的 IDE</string>
   <string name="msg_get_package_failed">获取包名称失败！</string>
-  <string name="msg_need_help">如果您在使用 Android Code Studio 或构建 Android 应用时遇到问题，\n\n您可以加入 Telegram 群组寻求帮助。您也可以发送建议到我们的电子邮件地址。</string>
+  <string name="msg_need_help">如果您在使用 AndroidIDE-ACS 或构建 Android 应用时遇到问题，\n\n您可以加入 Telegram 群组寻求帮助。您也可以发送建议到我们的电子邮件地址。</string>
   <string name="need_help">需要帮助？</string>
   <string name="ide_preferences">IDE 设置</string>
   <string name="discussions_on_telegram">Telegram 讨论组</string>
@@ -864,7 +864,7 @@
 
   <!-- Project Builder -->
   <string name="title_unsupported_device">不兼容的设备</string>
-  <string name="msg_unsupported_device">您正在仅 %2$s 的设备上使用 Android Code Studio 的 %1$s 变体。此配置不兼容，请安装 Android Code Studio 的 %2$s 变体。</string>
+  <string name="msg_unsupported_device">您正在仅 %2$s 的设备上使用 AndroidIDE-ACS 的 %1$s 变体。此配置不兼容，请安装 AndroidIDE-ACS 的 %2$s 变体。</string>
   <string name="title_clear_output">清空输出</string>
   <string name="build_output">构建输出</string>
   <string name="quick_run_debug">快速运行</string>
@@ -876,7 +876,7 @@
 
   <!-- Project -->
   <string name="title_first_build">首次构建</string>
-  <string name="msg_first_build">这是安装 Android Code Studio 后的首次构建。首次构建通常需要一些时间，因为 Gradle 要下载所有依赖项和插件。此过程可能需要 10-15 分钟，不过这完全取决于您的网络。\n\n请耐心等待…</string>
+  <string name="msg_first_build">这是安装 AndroidIDE-ACS 后的首次构建。首次构建通常需要一些时间，因为 Gradle 要下载所有依赖项和插件。此过程可能需要 10-15 分钟，不过这完全取决于您的网络。\n\n请耐心等待…</string>
   <string name="create_project">创建项目</string>
   <string name="minimum_sdk">最低 SDK 版本</string>
   <string name="new_project">新项目</string>
@@ -1042,7 +1042,7 @@
 
   <!-- Preferences -->
   <string name="title_change_text_size">编辑器字体大小</string>
-  <string name="idepref_about_title">关于 Android Code Studio</string>
+  <string name="idepref_about_title">关于 AndroidIDE-ACS</string>
   <string name="idepref_build_clearCache_title">清除 Gradle 缓存</string>
   <string name="idepref_build_clearCache_summary">清除 Gradle 缓存目录。这将删除 Gradle 下载的所有依赖项，所需的文件将在下一次构建中重新下载。</string>
   <string name="idepref_build_customgradlecommands_title">Gradle 命令附加</string>
@@ -1087,7 +1087,7 @@
   <string name="msg_generate_xml_failed">XML 代码生成失败</string>
   <string name="title_generating_xml">生成 XML 代码</string>
   <string name="msg_swipe_up">上滑可查看构建输出、日志等。</string>
-  <string name="msg_ide_crashed">Android Code Studio 崩溃了</string>
+  <string name="msg_ide_crashed">AndroidIDE-ACS 崩溃了</string>
   <string name="msg_report_crash">请使用以下堆栈跟踪在 Github 上打开一个 issue：</string>
   <string name="msg_crash_report_hint">单击下面的按钮以复制日志和打开 issues 页面。</string>
   <string name="msg_copy_report_action">复制并报告</string>
@@ -1266,11 +1266,11 @@
   <string name="idepref_sdk_entry_available">%s（可安装）</string>
   <string name="configure">配置</string>
   <string name="about">关于</string>
-  <string name="idepref_github_summary">Android Code Studio 是开源的！</string>
+  <string name="idepref_github_summary">AndroidIDE-ACS 是开源的！</string>
   <string name="idepref_channel_summary">订阅以获取最新更新</string>
   <string name="idepref_group_summary">在这里讨论功能、错误和改进。</string>
   <string name="idepref_changelog_summary">此版本有什么新内容?</string>
-  <string name="idepref_about_summary">有关 Android Code Studio 的更多信息。</string>
+  <string name="idepref_about_summary">有关 AndroidIDE-ACS 的更多信息。</string>
   <string name="pref_patch_status">热更新补丁</string>
   <string name="idepref_patch_none">未应用补丁</string>
   <string name="idepref_patch_applied">已应用补丁 %1$s</string>
@@ -1417,12 +1417,12 @@
   <string name="lsp_server_error_title">下载失败</string>
   <string name="lsp_server_success_title">下载完成</string>
 
-  <string name="title_gradle_service_notification_channel">Android Code Studio Gradle 构建服务</string>
+  <string name="title_gradle_service_notification_channel">AndroidIDE-ACS Gradle 构建服务</string>
 
   <!-- 应用外系统悬浮助手（AssistantOverlayService）的常驻通知 -->
   <string name="title_assistant_overlay_notification">悬浮助手已开启</string>
-  <string name="title_assistant_overlay_notification_channel">Android Code Studio 悬浮助手</string>
-  <string name="msg_assistant_overlay_running">打开 Android Code Studio，关闭「悬浮到其它应用之上」即可停止。</string>
+  <string name="title_assistant_overlay_notification_channel">AndroidIDE-ACS 悬浮助手</string>
+  <string name="msg_assistant_overlay_running">打开 AndroidIDE-ACS，关闭「悬浮到其它应用之上」即可停止。</string>
 
   <string name="msg_hex_color_code">十六进制颜色代码</string>
   <string name="msg_color_picker_pick">选择</string>
@@ -1670,7 +1670,7 @@
   <string name="uiMode_dark">深色</string>
   <string name="uiMode_system">跟随系统</string>
   <string name="idepref_general_themeSelector_title">主题</string>
-  <string name="idepref_general_themeSelector_summary">选择 Android Code Studio 主题（需要重启）。</string>
+  <string name="idepref_general_themeSelector_summary">选择 AndroidIDE-ACS 主题（需要重启）。</string>
   <string name="idepref_general_projectConfig">项目配置</string>
   <string name="msg_app_launch_failed">启动失败，请先安装应用。</string>
   <string name="idepref_java_diagnosticEnabled_title">启用诊断</string>
@@ -1711,7 +1711,7 @@
 <b>🚨重要通知</b>
   <br>
     <br>
-该 AI 代理旨在帮助您直接在 Android Code Studio 环境中开发 Android 应用程序。虽然它力求准确性，但请注意，人工智能有时会生成有错误的代码、提出过时的做法或误解复杂的要求。<br>
+该 AI 代理旨在帮助您直接在 AndroidIDE-ACS 环境中开发 Android 应用程序。虽然它力求准确性，但请注意，人工智能有时会生成有错误的代码、提出过时的做法或误解复杂的要求。<br>
         <br>
 
           <b>✅ 为了获得最佳结果，请遵循以下准则：</b>
@@ -1735,7 +1735,7 @@
   <string name="cancel_action">取消</string>
 
   <string name="permlab_bind_logger_service">绑定日志服务</string>
-  <string name="permdesc_bind_logger_service">允许该应用绑定到 Android Code Studio 的日志记录服务。Android Code Studio 需要此权限才能读取该应用的日志。</string>
+  <string name="permdesc_bind_logger_service">允许该应用绑定到 AndroidIDE-ACS 的日志记录服务。AndroidIDE-ACS 需要此权限才能读取该应用的日志。</string>
   <string name="wizard_module_name">模块名称</string>
   <string name="wizard_module_type">模块类型</string>
   <string name="msg_invalid_module_name">无效的 Gradle 模块名称</string>
@@ -1748,8 +1748,8 @@
   <string name="msg_invalid_project_details">项目信息无效</string>
   <string name="msg_use_kts">将 Kotlin 脚本 (.kts) 用于 Gradle build 文件</string>
   <string name="title_privacy">隐私</string>
-  <string name="title_androidide_statistics">Android Code Studio 统计</string>
-  <string name="msg_androidide_statistics">通过提供匿名统计信息帮助我们改进 Android Code Studio。我们收集有关您设备的基本信息仅用于用户群统计。可以在设置中查看共享的确切数据。您的数据是安全的，不会与第三方服务共享。您可以随时在设置中选择退出。</string>
+  <string name="title_androidide_statistics">AndroidIDE-ACS 统计</string>
+  <string name="msg_androidide_statistics">通过提供匿名统计信息帮助我们改进 AndroidIDE-ACS。我们收集有关您设备的基本信息仅用于用户群统计。可以在设置中查看共享的确切数据。您的数据是安全的，不会与第三方服务共享。您可以随时在设置中选择退出。</string>
   <string name="summary_anonymous_usage_stats">匿名使用统计</string>
   <string name="idepref_stats_optIn_title">统计数据收集</string>
   <string name="idepref_stats_optIn_summary">允许收集匿名安装和设备统计信息。</string>
@@ -1762,10 +1762,10 @@
   <string name="title_android_version">Android 版本</string>
   <string name="btn_opt_in">选择加入</string>
   <string name="title_developer_options">开发者选项</string>
-  <string name="idepref_devOptions_summary">Android Code Studio 的实验和调试选项</string>
+  <string name="idepref_devOptions_summary">AndroidIDE-ACS 的实验和调试选项</string>
   <string name="idepref_group_debugging">调试</string>
   <string name="idepref_devOptions_dumpLogs_title">转储日志</string>
-  <string name="idepref_devOptions_dumpLogs_summary">将 Android Code Studio 日志转储到 $HOME/.androidide/logs</string>
+  <string name="idepref_devOptions_dumpLogs_summary">将 AndroidIDE-ACS 日志转储到 $HOME/.androidide/logs</string>
   <string name="msg_emptyview_applogs">运行应用的 debug 变体以在此处查看其日志。</string>
   <string name="msg_logsender_disabled">LogSender 已禁用。您可以在设置中启用它。</string>
   <string name="msg_emptyview_idelogs">IDE 中的日志显示在这里。</string>
@@ -1794,7 +1794,7 @@
   <string name="title_launch_app">启动应用</string>
   <string name="title_ide_configurations">IDE 配置</string>
   <string name="title_experiment_flavor">实验性功能</string>
-  <string name="msg_experimental_flavor">您正在 %2$s 的设备上使用 Android Code Studio 的 %1$s 变体。此配置可能有效，但会使性能降低并可能导致安全漏洞。请尽可能避免使用此配置。</string>
+  <string name="msg_experimental_flavor">您正在 %2$s 的设备上使用 AndroidIDE-ACS 的 %1$s 变体。此配置可能有效，但会使性能降低并可能导致安全漏洞。请尽可能避免使用此配置。</string>
   <string name="idepref_editor_pinLineNumbers_title">固定行号</string>
   <string name="idepref_editor_pinLineNumbers_summary">编辑器是否应在水平滚动时固定行号栏。</string>
   <string name="theme_blue_wave">碧波荡漾</string>
@@ -1803,7 +1803,7 @@
   <string name="theme_vscode">VS Code</string>
   <string name="theme_material_you">莫奈取色</string>
   <string name="idepref_general_localeSelector_title">语言</string>
-  <string name="idepref_general_localeSelector_summary">选择 Android Code Studio 的语言。</string>
+  <string name="idepref_general_localeSelector_summary">选择 AndroidIDE-ACS 的语言。</string>
   <string name="locale_system_default">系统默认</string>
   <string name="msg_project_dir_inaccessible">无法访问项目目录</string>
   <string name="msg_file_is_not_dir">所选文件不是目录</string>
@@ -1817,10 +1817,10 @@
   <string name="title_grant">授权</string>
   <string name="permission_title_storage">存储</string>
   <string name="permission_desc_storage">需要访问项目文件。</string>
-  <string name="permission_desc_install_packages">允许 Android Code Studio 安装其构建的应用程序。</string>
+  <string name="permission_desc_install_packages">允许 AndroidIDE-ACS 安装其构建的应用程序。</string>
   <string name="permission_title_install_packages">安装软件包</string>
   <string name="onboarding_title_permissions">权限</string>
-  <string name="onboarding_subtitle_permissions">Android Code Studio 需要以下权限</string>
+  <string name="onboarding_subtitle_permissions">AndroidIDE-ACS 需要以下权限</string>
   <string name="msg_grant_permissions">请授予权限以继续。</string>
   <string name="msg_no_internet">您似乎已离线，检查您的网络连接。</string>
   <string name="msg_connected_to_cellular">注意！您正在使用蜂窝移动数据。</string>
@@ -1845,7 +1845,7 @@
   <string name="title_crowdin_translators">Crowdin 翻译员</string>
   <string name="title_misc">杂项</string>
   <string name="title_contribute">贡献</string>
-  <string name="summary_contribute">它不仅是一个 IDE，更是一个社区。为 Android Code Studio 贡献代码、想法和热情。</string>
+  <string name="summary_contribute">它不仅是一个 IDE，更是一个社区。为 AndroidIDE-ACS 贡献代码、想法和热情。</string>
   <string name="msg_app_unavailable_for_intent">没有可用于处理意图的应用。</string>
   <string name="title_open_source_licenses">开源许可</string>
   <string name="summary_open_source_licenses">查看开放源代码许可。</string>
@@ -2194,7 +2194,7 @@
   <string name="share_intake_preview">预览</string>
   <string name="share_intake_insert">插入输入框</string>
   <string name="config_confirm_title">配置变更确认</string>
-  <string name="config_confirm_fallback_caption">Android Code Studio 想修改自己的设置</string>
+  <string name="config_confirm_fallback_caption">AndroidIDE-ACS 想修改自己的设置</string>
   <string name="config_confirm_approve">同意</string>
   <string name="config_confirm_reject">驳回</string>
   <string name="chat_open_sidebar">打开侧边栏</string>

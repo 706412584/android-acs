@@ -18,7 +18,7 @@
 <resources>
   <!--  Required by F-Droid-->
   <!-- <string name="app_name" translatable="false">AndroidIDE</string> -->
-  <string name="app_name" translatable="false">Android Code Studio</string>
+  <string name="app_name" translatable="false">AndroidIDE-ACS</string>
 
   <string name="atc_project_directory_name">Project directory name</string>
   <string name="atc_app_display_name">App display name</string>
