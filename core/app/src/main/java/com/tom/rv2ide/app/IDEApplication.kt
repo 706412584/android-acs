@@ -196,6 +196,11 @@ class IDEApplication : TermuxApplication() {
     registerMemoryReleasers()
     com.tom.rv2ide.artificial.agent.tool.MemorySampler.start(this)
 
+    // 旧版（Android Code Studio）用户数据一次性迁移：AI 会话/凭据/偏好。
+    // 后台执行——27MB 级拷贝不该卡启动；失败只记日志（下次启动重试）。
+    Thread({ com.tom.rv2ide.app.LegacyMigrator.migrateIfNeeded(this) }, "legacy-migration")
+        .start()
+
     // 后台先试跑一次随包带的 aapt2 37.0.0，第一次构建时就不必等它自检（能不能用见 Aapt2Selector）。
     com.tom.rv2ide.services.builder.Aapt2Selector.warmUp()
 

@@ -671,13 +671,13 @@ class TomIDEUpdater(private val context: Context) {
   /** 用户已选择跳过的版本号；未跳过时返回 -1。 */
   private fun skippedVersionCode(): Int =
       context
-          .getSharedPreferences("com.tom.rv2ide_preferences", Context.MODE_PRIVATE)
+          .getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
           .getInt(PREF_SKIPPED_VERSION, -1)
 
   /** 记下「跳过此版本」。 */
   private fun rememberSkippedVersion(versionCode: Int) {
     context
-        .getSharedPreferences("com.tom.rv2ide_preferences", Context.MODE_PRIVATE)
+        .getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
         .edit()
         .putInt(PREF_SKIPPED_VERSION, versionCode)
         .apply()
