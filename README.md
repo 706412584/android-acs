@@ -1,11 +1,12 @@
 <p align="left">
-  <img src="https://avatars.githubusercontent.com/u/234419170?s=400&u=43571ebf481969baafb8399813ad57f46c19eb95&v=4" alt="Android Code Studio" width="80" height="80"/>
+  <img src="https://avatars.githubusercontent.com/u/234419170?s=400&u=43571ebf481969baafb8399813ad57f46c19eb95&v=4" alt="AndroidIDE-ACS" width="80" height="80"/>
 </p>
 
-<h2 align="left"><b>Android Code Studio（中文定制版）</b></h2>
+<h2 align="left"><b>AndroidIDE-ACS</b></h2>
 <p align="left">
-  在 Android 设备上开发真正的 Gradle Android 应用——并在原版基础上，针对
-  <b>中文开发者、国内网络环境与 AI 辅助开发</b>做了大量增强。
+  在 Android 设备上开发真正的 Gradle Android 应用——针对
+  <b>中文开发者、国内网络环境与 AI 辅助开发</b>深度定制。
+  （本仓库独立演进，旧版 Android Code Studio 仍可共存安装。）
 <p><br>
 
 <p align="left">
@@ -33,8 +34,8 @@
 运行在 Android 设备上的完整 IDE：Gradle 构建、终端、SDK/NDK 管理、代码补全、
 UI 设计器、Git 集成，以及一个**项目感知的 AI 编程助手**。
 
-本仓库是它的一个 fork，**不是简单的代码镜像**。在保持与上游同步的基础上，
-本 fork 做了以下方向的深度定制：
+本仓库源自该 fork 的独立演进版（安装身份 `dev.acs.ide`，显示名 **AndroidIDE-ACS**，
+与旧版 `com.tom.rv2ide` 可共存）。以下定制在此基线上持续发展：
 
 ---
 
@@ -166,8 +167,10 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 下载 APK 安装后，按应用内指引安装构建工具（SDK 等）。
 
-> 本 fork 与上游使用**不同的签名密钥**。从上游版本切换过来需要卸载重装（会丢失应用内数据）；
-> 本 fork 内部的版本升级支持覆盖安装。
+> 与**旧版**（`com.tom.rv2ide`，Android Code Studio）：**包名不同、可共存安装**，
+> 同签名所以数据互通便利；旧版可「设置 → 智能辅助 → 导出迁移数据」打包 AI 会话与偏好，
+> 新版（本仓库）首次启动自动迁移。项目目录 `AndroidIDEProjects` 两版共用，无需搬动。
+> 与**上游**（AndroidCSOfficial）：签名不同，切换需卸载重装。
 
 ---
 
@@ -176,6 +179,19 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 - 上游：https://github.com/AndroidCSOfficial/android-code-studio
 - 本 fork 定期合并上游更新，定制功能以独立模块/提交形式维护，尽量不侵入上游代码结构
 - 上游的 Issue 请不要提到本 fork 的定制功能；本 fork 的问题请提到本仓库 Issues
+
+## 从旧版（Android Code Studio）迁移
+
+两版可**共存**（不同包名），数据互通方案：
+
+1. **AI 助手数据与偏好**：旧版「设置 → 智能辅助 → 导出迁移数据」一键打包到共享存储
+   （`/sdcard/AndroidIDE-legacy-export/`）；安装本版后**首次启动自动迁移**——
+   AI 会话历史、服务商配置（含 API key）、工具权限、Git/SSH 凭据、主题等偏好全部带走。
+2. **项目工程**：无需迁移——两版共用 `/storage/emulated/0/AndroidIDEProjects`。
+3. **Termux 环境与 SDK**：需在新版首次向导重装（包前缀不同，二进制不通用；约 10 分钟 + 一次流量）。
+4. 迁移完成确认无误后可删除共享存储上的导出目录（含 API key，请及时清理）。
+
+---
 
 ## 功能总览（含上游能力）
 
@@ -224,10 +240,10 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 ## 联系我们
 
-- 本 fork Issues：https://github.com/706412584/android-acs/issues
+- Issues：https://github.com/706412584/android-acs/issues （Gitee 镜像 https://gitee.com/wu-yongchengsvip_admin/android-acs ）
+- Telegram：[群组](https://t.me/acs_x) / [频道](https://t.me/rv2ide)
 - 🐧 706412584（作者 QQ）
 - 🐧 交流群 1136080872
-- 上游社区：[Telegram](https://t.me/rv2ide) / [官网](https://m.androidide.com)
 
 ## 许可证
 

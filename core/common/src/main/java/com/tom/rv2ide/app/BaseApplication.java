@@ -40,7 +40,8 @@ public class BaseApplication extends Application {
   public static final String TELEGRAM_GROUP_URL = "https://t.me/acs_x";
   public static final String TELEGRAM_CHANNEL_URL = "https://t.me/rv2ide";  
   public static final String SPONSOR_URL = BuildInfo.REPO_URL;
-  public static final String DOCS_URL = "https://docs.androidide.com";
+  // 本 fork 暂无独立文档站；「文档」先指向仓库 README（上游 docs.androidide.com 与本 fork 无关）。
+  public static final String DOCS_URL = BuildInfo.REPO_URL + "#readme";
   public static final String CONTRIBUTOR_GUIDE_URL =
       BuildInfo.REPO_URL + "/blob/dev/docs/en/CONTRIBUTING.md";
   public static final String EMAIL = "706412584@qq.com";

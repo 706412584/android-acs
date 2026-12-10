@@ -1,4 +1,10 @@
-# Android Code Studio — 项目规则
+# AndroidIDE-ACS — 项目规则
+
+> 本仓库（`706412584/android-acs`）是独立演进版：安装身份 `dev.acs.ide`、显示名
+> **AndroidIDE-ACS**，与旧版 Android Code Studio（`com.tom.rv2ide`）**共存安装**。
+> 项目目录 `/storage/emulated/0/AndroidIDEProjects` 两版共用。源码 namespace 保持
+> `com.tom.rv2ide` 不变（与安装身份分离是刻意设计，见 `94ab0fed`）。
+> 在线组件托管：Gitee `android-acs-mirror`（apt 源 / jdk-debs / lsp / flutter 等 Release）。
 
 ## 代码检索：优先使用 CodeGraph
 
