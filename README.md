@@ -6,7 +6,6 @@
 <p align="left">
   在 Android 设备上开发真正的 Gradle Android 应用——针对
   <b>中文开发者、国内网络环境与 AI 辅助开发</b>深度定制。
-  （本仓库独立演进，旧版 Android Code Studio 仍可共存安装。）
 <p><br>
 
 <p align="left">
@@ -14,8 +13,7 @@
 <img src="https://img.shields.io/github/v/release/706412584/android-acs?include_prereleases&amp;label=latest%20release" alt="Latest release">
 <!-- License -->
 <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License">
-<!-- 上游 -->
-<img src="https://img.shields.io/badge/upstream-AndroidCSOfficial%2Fandroid--code--studio-lightgrey" alt="Upstream"></p>
+</p>
 
 <p align="left">
   <a href="https://github.com/706412584/android-acs/releases">
@@ -30,20 +28,19 @@
 
 ## 这是什么
 
-[Android Code Studio](https://github.com/AndroidCSOfficial/android-code-studio)（ACS）是一个
-运行在 Android 设备上的完整 IDE：Gradle 构建、终端、SDK/NDK 管理、代码补全、
-UI 设计器、Git 集成，以及一个**项目感知的 AI 编程助手**。
+**AndroidIDE-ACS** 是一个运行在 Android 设备上的完整 IDE：Gradle 构建、终端、
+SDK/NDK 管理、代码补全、UI 设计器、Git 集成，以及一个**项目感知的 AI 编程助手**。
 
-本仓库源自该 fork 的独立演进版（安装身份 `dev.acs.ide`，显示名 **AndroidIDE-ACS**，
-与旧版 `com.tom.rv2ide` 可共存）。以下定制在此基线上持续发展：
+安装身份 `dev.acs.ide`。若你此前使用过旧版 Android Code Studio（`com.tom.rv2ide`），
+两版可共存安装，AI 数据与偏好可迁移（见下文「从旧版迁移」）。核心能力：
 
 ---
 
-## 本 fork 的定制优势
+## 核心优势
 
 ### 1. AI 助手：工具调用架构与 60+ 工具
 
-上游的 AI 助手是「生成文本 + 按标记写文件」的单轮模式。本 fork 移植并扩展了
+AI 助手是完整的工具调用 agent，而非「生成文本 + 按标记写文件」的单轮模式——
 **完整的工具调用 agent 循环**——AI 能多轮调用工具、读构建日志、装应用、看崩溃，
 形成「读代码 → 改代码 → 构建 → 安装 → 启动 → 读日志」的闭环。
 
@@ -128,9 +125,9 @@ AI 助手可以直接操作手机做 UI 测试与调试：
   Responsive、Compose、Native C++、Game (LibGDX)、Quick Develop、
   Compose Multiplatform、React Native、Flutter
 
-### 8. 跨平台项目模板（本 fork 新增）
+### 8. 跨平台项目模板
 
-上游只有 Android 模板。本 fork 新增三个跨平台模板，均由**真实工程骨架固化**而成，
+除 Android 模板外另含三个跨平台模板，均由**真实工程骨架固化**而成，
 生成后可直接构建（非占位文件）：
 
 | 模板 | 技术栈 | 出包 | 编辑器支持 |
@@ -141,8 +138,8 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 - **云端出包**：三个模板的 workflow 均支持「云编译」一键触发（见上），
   并支持**出包目标选择**（勾选平台，未选中的 job 跳过）
-- **编辑器语言支持**：本 fork 为 RN/Flutter 模板接入了 TS / Dart 语言服务器
-  与 tree-sitter 语法高亮（上游编辑器对这两种语言只有纯文本）
+- **编辑器语言支持**：为 RN/Flutter 模板接入了 TS / Dart 语言服务器
+  与 tree-sitter 语法高亮
 - **零配置构建**：模板生成的工程自带 Gradle wrapper、图标、主题与镜像源，
   在设备上 `npm install` / `flutter` 工具链就绪后即可构建 APK
 
@@ -160,25 +157,18 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 ## 安装
 
-> 请仅从可信来源安装——本 fork 的官方渠道为：
+> 请仅从可信来源安装——官方渠道为：
 
 - **GitHub Releases**（主渠道）：https://github.com/706412584/android-acs/releases
 - **Gitee 镜像**：https://gitee.com/wu-yongchengsvip_admin/android-acs
 
 下载 APK 安装后，按应用内指引安装构建工具（SDK 等）。
 
-> 与**旧版**（`com.tom.rv2ide`，Android Code Studio）：**包名不同、可共存安装**，
-> 同签名所以数据互通便利；旧版可「设置 → 智能辅助 → 导出迁移数据」打包 AI 会话与偏好，
-> 新版（本仓库）首次启动自动迁移。项目目录 `AndroidIDEProjects` 两版共用，无需搬动。
-> 与**上游**（AndroidCSOfficial）：签名不同，切换需卸载重装。
+> 此前用过**旧版** Android Code Studio（`com.tom.rv2ide`）？两版包名不同、可共存安装，
+> AI 会话与偏好可迁移（见下节），项目目录两版共用。
 
 ---
 
-## 与原版（上游）的关系
-
-- 上游：https://github.com/AndroidCSOfficial/android-code-studio
-- 本 fork 定期合并上游更新，定制功能以独立模块/提交形式维护，尽量不侵入上游代码结构
-- 上游的 Issue 请不要提到本 fork 的定制功能；本 fork 的问题请提到本仓库 Issues
 
 ## 从旧版（Android Code Studio）迁移
 
@@ -193,7 +183,7 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 ---
 
-## 功能总览（含上游能力）
+## 功能总览
 
 - [x] Gradle 构建支持（AGP 7.2.0 及以上项目）
   - IDE 自身与新建模板使用 AGP 9.2.0 / Gradle 9.6.1 / Kotlin 2.3.21 / JDK 21
@@ -203,12 +193,12 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 - [x] 自定义环境变量（构建与终端共用）
 - [x] API 信息提示（since / removed / deprecated）
 - [x] 日志阅读器（应用实时日志）
-- [x] 语言服务器：Java / XML / Kotlin（本 fork 增加 TS / Dart）
+- [x] 语言服务器：Java / XML / Kotlin / TypeScript / Dart
 - [x] UI 设计器（布局预览、资源解析、拖拽、属性编辑器）
 - [x] Asset Studio（图标与图形生成）
 - [x] 插件/子模块创建器
 - [x] Git 集成
-- [x] **AI Agent**（项目感知助手，本 fork 大幅增强，见上）
+- [x] **AI Agent**（项目感知助手，见上）
 
 ## 已知限制
 
@@ -222,9 +212,7 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 
 ## 参与贡献
 
-- 上游贡献指南见 [CONTRIBUTING.md](./CONTRIBUTING.md)
-- 翻译：上游使用 [Crowdin](https://crowdin.com/project/androidide)
-- 本 fork 的定制功能欢迎提交 Issue / PR
+- 欢迎提交 Issue / PR
 
 ## 致谢
 
@@ -233,9 +221,9 @@ AI 助手可以直接操作手机做 UI 测试与调试：
 - [Bogdan Melnychuk](https://github.com/bmelnychuk) — [AndroidTreeView](https://github.com/bmelnychuk/AndroidTreeView)
 - [George Fraser](https://github.com/georgewfraser) — [Java Language Server](https://github.com/georgewfraser/java-language-server)
 - [FWCD](https://github.com/fwcd) — [Kotlin Language Server](https://github.com/fwcd/kotlin-language-server)
-- [Itsaky](https://github.com/itsaky) — [AndroidIDE](https://github.com/AndroidIDEOfficial/AndroidIDE.git) 原作者；
-  Android Code Studio 及其上游项目均源自此
-- [AndroidCSOfficial](https://github.com/AndroidCSOfficial/android-code-studio) — 本 fork 的上游仓库
+- [Itsaky](https://github.com/itsaky) — [AndroidIDE](https://github.com/AndroidIDEOfficial/AndroidIDE) 原作者
+- [AndroidCSOfficial](https://github.com/AndroidCSOfficial/android-code-studio) —
+  Android Code Studio，本项目的历史源头
 - 以及所有为本项目做出贡献的开发者
 
 ## 联系我们
