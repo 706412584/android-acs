@@ -280,12 +280,15 @@ NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
 | GitHub 直连 | `github.com/706412584/android-acs/releases/download/<tag>/<资产名>` | `android-acs` |
 | GitHub 镜像域名 | 在上面的 URL 前加 `https://gh-proxy.com/` 或 `https://ghproxy.net/` | 无需单独上传 |
 | Gitee（一般组件） | `gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/<tag>/<资产名>` | `android-acs-mirror` |
-| Gitee（NDK/CMake 分卷） | `gitee.com/wu-yongchengsvip_admin/android-acs-ndk/releases/download/<tag>/<资产名>` | `android-acs-ndk` |
+| Gitee（NDK 27.3/28.2/29.0、CMake 4.1.2） | `gitee.com/wu-yongchengsvip_admin/android-acs-ndk/releases/download/ndk-r28-v1/<资产名>` | `android-acs-ndk` |
+| Gitee（NDK 31） | `gitee.com/wu-yongchengsvip_admin/android-acs-ndk31/releases/download/ndk-r31-v1/<资产名>` | `android-acs-ndk31` |
 | Gitee（apt 源） | `gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/apt` | `android-acs-mirror` 的 `apt/` 目录 |
 
 **Gitee 每个仓库的附件总配额只有 1GB**，且 `android-acs-mirror` 已接近用满。NDK/CMake
-分卷（`ndk-r28-v1`、`ndk-r31-v1`）因此放在独立仓库 `android-acs-ndk`。以后新增大体积分量
-时先查配额，放不下就另建专用仓，不要往 `android-acs-mirror` 里硬塞。
+分卷（两个 tag 合计 1.3GB）因此分放在两个专用仓：`ndk-r28-v1`（890MB）在
+`android-acs-ndk`，`ndk-r31-v1`（420MB）在 `android-acs-ndk31`。以后新增大体积分量时
+先查配额，放不下就另建专用仓，不要往现有仓库里硬塞；新 tag 的归属登记在
+`tools/gen-acs-manifests.py` 的 `GITEE_BY_TAG`。
 
 **发布新版本或新增组件时**：GitHub 与 Gitee 两侧都必须上传，tag 与资产名保持一致
 （镜像域名是对 GitHub URL 的转发，不单独存）。只传一侧 = 另一侧渠道的用户只能靠回退

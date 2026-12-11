@@ -3,9 +3,10 @@
 
 - acs-manifest-gitee.json：包 URL 指向 Gitee（与 GitHub 版互为 fallback）
     * 一般组件 → gitee android-acs-mirror
-    * NDK/CMake 分卷（tag 以 ndk- 开头）→ gitee android-acs-ndk（独立仓库：
-      android-acs-mirror 的 1GB 附件配额放不下这批 1.3GB 的包）
-- acs-manifest-github.json：包 URL 指向 github android-acs
+    * tag ndk-r28-v1（NDK 27.3/28.2/29.0、CMake 4.1.2）→ gitee android-acs-ndk
+    * tag ndk-r31-v1（NDK 31）→ gitee android-acs-ndk31
+      Gitee 单仓库附件配额 1GB，这批包合计 1.3GB，所以 NDK 分两个仓存放。
+- acs-manifest-github.json：包 URL 指向 github android-acs（两个 tag 在同一仓库）
 
 资产名与 sha256 原样保留（转存不重打包）。顶层元数据按 packages 重算（修正旧清单
 ndk_versions 漏列 31 的问题）。
@@ -19,12 +20,19 @@ from datetime import datetime, timezone
 GITEE = "https://gitee.com/wu-yongchengsvip_admin"
 GITEE_MIRROR = f"{GITEE}/android-acs-mirror/releases/download"
 GITEE_NDK = f"{GITEE}/android-acs-ndk/releases/download"
+GITEE_NDK31 = f"{GITEE}/android-acs-ndk31/releases/download"
 GITHUB = "https://github.com/706412584/android-acs/releases/download"
+
+# Gitee 侧 tag → 仓库前缀。新增 NDK tag 时在这里登记（注意仓库配额，放不下就另建仓）。
+GITEE_BY_TAG = {
+    "ndk-r28-v1": GITEE_NDK,
+    "ndk-r31-v1": GITEE_NDK31,
+}
 
 
 def pick_base(tag: str) -> str:
-    """Gitee 侧按 tag 选仓库：NDK/CMake 分卷在专用仓，其余在 android-acs-mirror。"""
-    return GITEE_NDK if tag.startswith("ndk-") else GITEE_MIRROR
+    """Gitee 侧按 tag 选仓库；未登记的 tag 落在 android-acs-mirror。"""
+    return GITEE_BY_TAG.get(tag, GITEE_MIRROR)
 
 
 def retarget(url: str, base) -> str:
