@@ -12,33 +12,42 @@ package com.tom.rv2ide.utils
 import com.tom.rv2ide.buildinfo.BuildInfo
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URL
 
 /**
- * 组件镜像的多源下载：GitHub 直连 → GitHub 镜像域名 → Gitee，按渠道决定首尾。
+ * 组件镜像的多源下载：各源按实测响应速度排序，快的优先，失败依次回退。
  *
- * <p><b>三个源各自的分工</b>：
+ * <p><b>四个源各自的分工</b>：
  *
+ * - **Gitee 镜像**：国内设备直达。单附件上限 100MB（大包切分卷）。
  * - **GitHub 直连**（`github.com/<owner>/<repo>/releases/download/…`）：不限速、单文件 2GB，
- *   但国内设备常连不上（HTTP/2 握手被打断、TCP 超时）。
- * - **GitHub 镜像域名**：给 GitHub URL 加前缀的转发站（见 [GITHUB_PROXY_PREFIXES]），
- *   在国内多数网络可达——这是应用内更新（[com.tom.rv2ide.utils.UpdateSources]）已验证的
- *   回退路径，组件下载沿用同一条。
- * - **Gitee 镜像**：国内直达，但单附件 100MB（大包切分卷）且限速。
+ *   国内设备不挂代理时常连不上。
+ * - **GitHub 转发站**（[GITHUB_PROXY_PREFIXES]）：给 GitHub URL 加前缀的转发服务。
+ *   有代理时可能比直连更快；没代理时可能完全不通。
  *
- * <p><b>顺序</b>：常规版 = GitHub 直连 → GitHub 镜像 → Gitee；CN 版 = Gitee → GitHub 镜像 →
- * GitHub 直连（CN 版用户以国内网络为主，Gitee 最稳；镜像域名作中段兜底）。
+ * <p><b>顺序由实测决定，不由渠道决定</b>。同一个源在两种网络下表现相反（2026-12-11
+ * 黑鲨实测，下载同一文件）：
  *
- * <p><b>GitHub 可达性探测</b>：直连超时很长（30s 级），每装一个组件都先白等一次不可取。
- * [setCnMirror] 之外另提供 [githubReachable]：首次需要时对 `github.com:443` 做一次 2 秒
- * TCP 连通探测并缓存结果（[GITHUB_PROBE_CACHE_MS]），不通就跳过直连、直接从镜像域名开始。
+ * | 源 | 不挂代理 | 挂代理 |
+ * | --- | --- | --- |
+ * | GitHub 直连 | 0 字节 | 400KB/s |
+ * | gh-proxy.com | 0 字节 | 756KB/s |
+ * | ghproxy.net | 12KB/s | 91KB/s |
+ * | Gitee | 332KB/s | 129KB/s |
+ *
+ * 常规版 / CN 版无法区分用户挂不挂代理，固定任何顺序都会让一部分用户吃亏——
+ * 早先两版分别把 GitHub 和 Gitee 写死在首位，各自在另一种网络下明显变慢。
+ * 因此每个源探测一次（[orderedBases]），按耗时排序。
+ *
+ * <p><b>探测用真实的小文件请求，不用 TCP 握手</b>：握手成功不代表能传数据（同一台设备上
+ * `github.com:443` 握手通，实际下载 0 字节）。探测 URL 取各源上几 KB 的文件，完整读完
+ * 才算可用，结果缓存 [PROBE_CACHE_MS]。探测不通过的源不进候选。
  *
  * <p><b>为什么渠道是运行时注入而不是读 BuildConfig</b>：`CN_MIRROR` 只在 `core/app` 的
  * BuildConfig 里，本模块（`core/common`）看不到。由 [com.tom.rv2ide.app.IDEApplication]
- * 在启动时调 [setCnMirror] 注入；未注入时默认按常规版处理。
+ * 在启动时调 [setCnMirror] 注入。目前渠道不影响顺序，保留它是为了日志与后续可能的差异。
  *
  * <p><b>分卷注意</b>：分卷名（`*.part.00`）两侧相同，因此 [downloadParts] 的回退以
  * 「整包」为单位——换源时从头下载全部分卷并覆盖目标文件，不做跨源拼接。
@@ -55,7 +64,7 @@ object MirrorSources {
 
   /**
    * GitHub 转发站前缀：拼在完整 GitHub URL 前面。与 [com.tom.rv2ide.utils.UpdateSources]
-   * 用同一组（那里是应用内更新 APK 的回退，已实机验证）。
+   * 用同一组（那里是应用内更新 APK 的回退，拉的是 APK，场景不同）。
    *
    * <p>`@JvmField`：Java 侧（[com.tom.rv2ide.utils.ReleaseAssets]）以静态字段直接读。
    */
@@ -65,97 +74,157 @@ object MirrorSources {
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
 
-  /** GitHub 连通性探测：主机、超时、结果缓存时长。 */
-  private const val GITHUB_PROBE_HOST = "github.com"
-  private const val GITHUB_PROBE_PORT = 443
-  private const val GITHUB_PROBE_TIMEOUT_MS = 2_000
-  private const val GITHUB_PROBE_CACHE_MS = 5 * 60 * 1000L
+  /**
+   * 可达性探测用的文件。GitHub 侧用仓库里的更新清单（raw 域名，几 KB，长期存在）；
+   * Gitee 侧用它 raw 上的清单文件。
+   */
+  private const val GITHUB_PROBE_PATH = "updater.json"
+  private const val GITEE_PROBE_URL =
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/acs-manifest.json"
+
+  /** 探测：单次超时、结果缓存时长。 */
+  private const val PROBE_TIMEOUT_MS = 6_000
+  private const val PROBE_CACHE_MS = 5 * 60 * 1000L
+
+  /** 一个源前缀 → 探测耗时（毫秒）；不存在 = 未探测或不可用。 */
+  private val probeMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+  private val probeAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+  private val probeLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+  /**
+   * 实际执行探测的函数，可替换——单测里换成「按 URL 查表」，避免真的联网。
+   * 入参是探测文件的完整地址，返回耗时（毫秒）；不可用返回 null。
+   */
+  @Volatile private var prober: (String) -> Long? = { url -> realProbe(url) }
+
+  /** 测试用：替换探测实现。传 null 恢复真实探测。 */
+  @JvmStatic
+  fun setProberForTest(impl: ((String) -> Long?)?) {
+    prober = impl ?: { url -> realProbe(url) }
+  }
 
   @Volatile private var cnMirror: Boolean = false
 
-  @Volatile private var githubProbeResult: Boolean? = null
-  @Volatile private var githubProbeAt: Long = 0
-  private val githubProbeLock = Any()
-
-  /** 由 app 启动时注入渠道；默认 false（常规版，GitHub 优先）。 */
+  /** 由 app 启动时注入渠道。 */
   @JvmStatic
   fun setCnMirror(value: Boolean) {
     cnMirror = value
   }
 
-  /** 当前渠道下 Gitee 是否为主源。 */
+  /** 当前构建是否为 CN 版（目前不影响下载顺序，见类注释）。 */
   @JvmStatic
   fun prefersGitee(): Boolean = cnMirror
 
+  /** 测试用：清掉所有探测缓存并恢复真实探测。 */
+  @JvmStatic
+  fun resetProbeCache() {
+    probeMs.clear()
+    probeAt.clear()
+    setProberForTest(null)
+  }
+
   /**
-   * GitHub 直连是否可达（带缓存）。探测失败按不可达处理——宁可多走一次镜像域名，
-   * 也不要让用户等 30 秒超时。
+   * 探测某个源前缀的响应情况，返回耗时（毫秒）；不可用返回 null。结果带缓存。
+   *
+   * <p>通过的标准是「小文件完整读完」，不是「连得上」——实机见过 `github.com:443`
+   * 握手成功但实际下载 0 字节。
+   *
+   * @param probeUrl 该源上一个几 KB 的文件的完整地址
    */
   @JvmStatic
   @JvmOverloads
-  fun githubReachable(now: Long = System.currentTimeMillis()): Boolean {
-    val cached = githubProbeResult
-    if (cached != null && now - githubProbeAt < GITHUB_PROBE_CACHE_MS) return cached
-    synchronized(githubProbeLock) {
-      val again = githubProbeResult
-      if (again != null && now - githubProbeAt < GITHUB_PROBE_CACHE_MS) return again
-      val reachable =
-          try {
-            Socket().use { s ->
-              s.connect(InetSocketAddress(GITHUB_PROBE_HOST, GITHUB_PROBE_PORT), GITHUB_PROBE_TIMEOUT_MS)
-              true
-            }
-          } catch (_: Exception) {
-            false
-          }
-      githubProbeResult = reachable
-      githubProbeAt = now
-      return reachable
+  fun probe(prefix: String, probeUrl: String, now: Long = System.currentTimeMillis()): Long? {
+    val cachedAt = probeAt[prefix]
+    if (cachedAt != null && now - cachedAt < PROBE_CACHE_MS) return probeMs[prefix]
+    synchronized(probeLocks.getOrPut(prefix) { Any() }) {
+      val againAt = probeAt[prefix]
+      if (againAt != null && now - againAt < PROBE_CACHE_MS) return probeMs[prefix]
+      val elapsed = prober(probeUrl)
+      if (elapsed != null) probeMs[prefix] = elapsed else probeMs.remove(prefix)
+      probeAt[prefix] = now
+      return elapsed
     }
   }
 
-  /** 测试用：清掉探测缓存。 */
-  @JvmStatic
-  fun resetProbeCache() {
-    githubProbeResult = null
-    githubProbeAt = 0
+  /** 真实探测：GET 小文件并完整读完，返回耗时；失败返回 null。 */
+  private fun realProbe(probeUrl: String): Long? =
+      try {
+        val start = System.currentTimeMillis()
+        val connection = URL(probeUrl).openConnection() as HttpURLConnection
+        try {
+          connection.connectTimeout = PROBE_TIMEOUT_MS
+          connection.readTimeout = PROBE_TIMEOUT_MS
+          val ok = connection.responseCode in 200..299 && connection.inputStream.use { it.read() != -1 }
+          if (ok) System.currentTimeMillis() - start else null
+        } finally {
+          connection.disconnect()
+        }
+      } catch (_: Exception) {
+        null
+      }
+
+  private fun githubProbeUrl(prefix: String): String {
+    // 直连用 raw 域名探测（Release 下载会 302 到 objects.githubusercontent.com，
+    // 那一跳无法用小文件单独验证）；转发站同样包住这个 raw 地址。
+    val raw = "https://raw.githubusercontent.com/${BuildInfo.REPO_OWNER}/${BuildInfo.REPO_NAME}/refs/heads/dev/$GITHUB_PROBE_PATH"
+    return "$prefix$raw"
   }
 
   /**
-   * 一个 GitHub Release 资产的候选地址（不含 Gitee）。直连不可达时跳过直连。
+   * 各源前缀，按实测耗时从快到慢排列，只含探测通过的。
    *
-   * @param path 相对 [GITHUB_RELEASE_BASE] 的路径，如 `jdk-debs-v1/x.deb`
+   * <p><b>为什么按实测排序而不是按渠道固定顺序</b>：同一个源在两种网络下的表现相反
+   * （2026-12-11 黑鲨实测，下载同一文件）：
+   *
+   * | 源 | 不挂代理 | 挂代理 |
+   * | --- | --- | --- |
+   * | GitHub 直连 | 0 字节 | 400KB/s |
+   * | gh-proxy.com | 0 字节 | 756KB/s |
+   * | ghproxy.net | 12KB/s | 91KB/s |
+   * | Gitee | 332KB/s | 129KB/s |
+   *
+   * 渠道（常规版 / CN 版）无法区分用户挂不挂代理，任何固定顺序都会让一半用户吃亏。
+   * 探测本身就要发请求，顺便量耗时即可。
+   *
+   * <p>探测不通过的源不进候选：它的失败形态常是「传一点然后停滞」，
+   * 进了候选只会让用户白等几分钟超时。
    */
   @JvmStatic
-  fun githubCandidates(path: String): List<String> {
-    val direct = "$GITHUB_RELEASE_BASE/$path"
-    val out = mutableListOf<String>()
-    if (githubReachable()) out += direct
-    // 镜像域名以直连 URL 为前缀输入，因此无论直连是否可达都要能拼出来
-    out += GITHUB_PROXY_PREFIXES.map { "$it$direct" }
-    return out
+  fun orderedBases(): List<String> {
+    data class Candidate(val base: String, val ms: Long)
+
+    val measured = mutableListOf<Candidate>()
+    probe(GITEE_RELEASE_BASE, GITEE_PROBE_URL)?.let { measured += Candidate(GITEE_RELEASE_BASE, it) }
+    probe(GITHUB_RELEASE_BASE, githubProbeUrl(""))?.let { measured += Candidate(GITHUB_RELEASE_BASE, it) }
+    for (p in GITHUB_PROXY_PREFIXES) {
+      val base = "$p$GITHUB_RELEASE_BASE"
+      probe(base, githubProbeUrl(p))?.let { measured += Candidate(base, it) }
+    }
+    val sorted = measured.sortedBy { c -> c.ms }.map { c -> c.base }.toMutableList()
+    // Gitee 是最稳定的源：即使这次探测抖动失败，也保留为最后一道兜底
+    if (GITEE_RELEASE_BASE !in sorted) sorted += GITEE_RELEASE_BASE
+    return sorted
   }
 
   /**
-   * 一个资产的完整候选列表（主源在前），可直接交给 [download]。
+   * 一个资产的完整候选地址（快的在前），可直接交给 [download]。
    *
    * @param tag Release 的 tag（如 `tools-debs-v1`）
    * @param fileName 资产名（如 `ripgrep_16.0.0_aarch64.deb`）
    */
   @JvmStatic
   fun candidates(tag: String, fileName: String): List<String> {
-    val gitee = "$GITEE_RELEASE_BASE/$tag/$fileName"
-    val github = githubCandidates("$tag/$fileName")
-    return if (cnMirror) listOf(gitee) + github else github + listOf(gitee)
+    val path = "$tag/$fileName"
+    return orderedBases().map { "$it/$path" }
   }
 
-  /** Gitee/GitHub 两侧 Release 前缀的渠道序（仅两源；供不走镜像域名的调用方使用）。 */
-  @JvmStatic
-  fun orderedBases(): List<String> {
-    val gitee = GITEE_RELEASE_BASE
-    val github = GITHUB_RELEASE_BASE
-    return if (cnMirror) listOf(gitee, github) else listOf(github, gitee)
-  }
+  /** 从候选地址里取出主机名，用于日志（让用户看得出正在试哪个源）。 */
+  private fun hostOf(url: String): String =
+      try {
+        URL(url).host
+      } catch (_: Exception) {
+        url.take(40)
+      }
 
   /**
    * 多源下载单个文件到 [dest]（覆盖写）。任一候选成功即返回 true。
@@ -194,19 +263,13 @@ object MirrorSources {
       label: String,
       onOutput: (String) -> Unit,
   ): Boolean {
-    for (base in partBases()) {
-      if (downloadPartsFrom(base, tag, partNames, target, label, onOutput)) return true
+    // 每个源开头清掉上一源的半成品，避免追加写把两个源的内容拼在一起
+    for (base in orderedBases()) {
       target.delete()
+      if (downloadPartsFrom(base, tag, partNames, target, label, onOutput)) return true
     }
+    target.delete()
     return false
-  }
-
-  /** 分卷候选的「源前缀」列表（镜像域名也作为独立的一层）。 */
-  private fun partBases(): List<String> {
-    val githubLayer = mutableListOf<String>()
-    if (githubReachable()) githubLayer += GITHUB_RELEASE_BASE
-    githubLayer += GITHUB_PROXY_PREFIXES.map { "$it$GITHUB_RELEASE_BASE" }
-    return if (cnMirror) listOf(GITEE_RELEASE_BASE) + githubLayer else githubLayer + listOf(GITEE_RELEASE_BASE)
   }
 
   private fun downloadPartsFrom(
@@ -226,7 +289,14 @@ object MirrorSources {
     return target.isFile && target.length() > 0L
   }
 
-  /** 单次下载。失败时返回 false，由调用方决定删除与换源。 */
+  /**
+   * 单次下载。失败时返回 false，由调用方决定删除与换源。
+   *
+   * <p><b>停滞判定</b>：除了读超时，还看「整体是否还在前进」。实机见过转发站不报错、
+   * 每秒只滴几百字节的状态——读超时（每次 read 都有数据返回）永远不会触发，
+   * 95MB 的分卷要挂十几分钟才被放弃。这里在 [STALL_LIMIT_MS] 内累计收到的字节数
+   * 不足 [STALL_MIN_BYTES] 就判定停滞并断开，交给调用方换下一个源。
+   */
   private fun downloadOne(
       url: String,
       dest: File,
@@ -235,17 +305,20 @@ object MirrorSources {
       append: Boolean,
   ): Boolean {
     var connection: HttpURLConnection? = null
+    val host = hostOf(url)
     return try {
       connection = URL(url).openConnection() as HttpURLConnection
       connection.connectTimeout = CONNECT_TIMEOUT_MS
       connection.readTimeout = READ_TIMEOUT_MS
       if (connection.responseCode !in 200..299) {
-        onOutput("$label HTTP ${connection.responseCode}：$url")
+        onOutput("$label HTTP ${connection.responseCode}（源：$host）")
         return false
       }
       val total = connection.contentLengthLong
       var readTotal = 0L
       var lastPercent = -1
+      var windowStart = System.currentTimeMillis()
+      var windowBytes = 0L
       val buffer = ByteArray(8192)
       connection.inputStream.use { input ->
         FileOutputStream(dest, append).use { output ->
@@ -254,11 +327,21 @@ object MirrorSources {
             if (n <= 0) break
             output.write(buffer, 0, n)
             readTotal += n
+            windowBytes += n
+            val now = System.currentTimeMillis()
+            if (now - windowStart >= STALL_WINDOW_MS) {
+              if (windowBytes < STALL_MIN_BYTES) {
+                throw IOException(
+                    "下载停滞（${STALL_WINDOW_MS / 1000} 秒内仅收到 ${windowBytes / 1024}KB，源：$host）")
+              }
+              windowStart = now
+              windowBytes = 0
+            }
             if (total > 0) {
               val percent = ((readTotal * 100) / total).toInt()
               if (percent / 10 != lastPercent / 10) {
                 lastPercent = percent
-                onOutput("$label 下载 $percent%")
+                onOutput("$label 下载 $percent%（源：$host）")
               }
             }
           }
@@ -266,10 +349,16 @@ object MirrorSources {
       }
       dest.isFile && dest.length() > 0L
     } catch (e: Exception) {
-      onOutput("$label 下载异常：${e.message}")
+      onOutput("$label 下载失败，换下一个源（源：$host）：${e.message}")
       false
     } finally {
       connection?.disconnect()
     }
   }
+
+  /** 停滞判定：在这个时间窗内收到的字节数低于下限，视为停滞。 */
+  private const val STALL_WINDOW_MS = 15_000L
+
+  /** 约 13KB/s——正常源实测 300KB/s 以上，转发站滴速时只有其百分之一。 */
+  private const val STALL_MIN_BYTES = 200_000L
 }

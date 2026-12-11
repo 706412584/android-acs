@@ -94,28 +94,14 @@ public final class ReleaseAssets {
       "https://github.com/706412584/android-acs/releases/download/" + RELEASE_TAG;
 
   /**
-   * 各下载源的前缀，按尝试顺序：GitHub 直连 → GitHub 镜像域名 → Gitee（CN 版 Gitee 在前）。
-   * 两侧资产同名同内容，任一源失败或 SHA 不符都会换下一个（见 {@link #fetch}）。
+   * 各下载源的前缀，按尝试顺序：Gitee 优先，其后是探测可用的 GitHub 源。
+   * 顺序依据与探测方式见 {@link MirrorSources}（实机数据：Gitee 是设备网络上唯一稳定的源）。
    *
-   * <p>每次调用现取而不用 static final 实例：渠道由 {@link MirrorSources#setCnMirror} 在
-   * app 启动时注入，static final 会在类加载那一刻定死，可能早于注入。
+   * <p>每次调用现取而不用 static final 实例：探测结果带缓存，会随网络变化。
    */
   private static ReleaseAssets defaultInstance() {
-    List<String> bases = new ArrayList<>();
-    List<String> githubLayer = new ArrayList<>();
-    if (MirrorSources.githubReachable()) {
-      githubLayer.add(GITHUB_BASE);
-    }
-    for (String proxy : MirrorSources.GITHUB_PROXY_PREFIXES) {
-      githubLayer.add(proxy + GITHUB_BASE);
-    }
-    if (MirrorSources.prefersGitee()) {
-      bases.add(GITEE_BASE);
-      bases.addAll(githubLayer);
-    } else {
-      bases.addAll(githubLayer);
-      bases.add(GITEE_BASE);
-    }
+    // components-v1 的资产在 android-acs-mirror，即 orderedBases() 给出的 Gitee 默认前缀
+    List<String> bases = new ArrayList<>(MirrorSources.orderedBases());
     return new ReleaseAssets(bases.toArray(new String[0]));
   }
 

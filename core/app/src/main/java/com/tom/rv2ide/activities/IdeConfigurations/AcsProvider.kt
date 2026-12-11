@@ -469,22 +469,27 @@ object AcsProvider {
       "${ACS_BUILD_SYSTEM_REPOURL}/raw/refs/heads/main/acs-manifest.json"
 
   /**
-   * 当前构建的主 manifest 源。
+   * 当前应先用的 manifest 源。
    *
-   * <p>CN 版（`-PcnMirror=true）以 Gitee 为主源（国内直达）；常规版以 GitHub
-   * 为主源，且 GitHub 直连不可达时直接用转发站包裹的 GitHub 清单（与组件下载同一条
-   * 镜像域名链路，见 [com.tom.rv2ide.utils.MirrorSources]）——否则常规版用户每次装
-   * NDK 都要先吃一次 raw.githubusercontent.com 的超时。两者都有对方作回退
-   * （[otherManifestUrl]），任一源不可用或版本不存在时自动切换。
+   * <p>两份清单内容相同，只是包 URL 指向的仓库不同（Gitee 版的包在 Gitee 镜像仓，
+   * GitHub 版的包在 GitHub）。**选哪份清单，等于选包从哪个仓库下载**，所以它与组件
+   * 下载用同一份探测结果（[com.tom.rv2ide.utils.MirrorSources.orderedBases]）：
+   * 排第一的源属于 Gitee 就用 Gitee 清单，属于 GitHub（直连或转发站）就用 GitHub 清单，
+   * 且转发站最快时清单地址也经该转发站。
    *
-   * <p>声明在 [GITHUB_MANIFEST_URL] 之后。做成函数而非 val：渠道与 GitHub 可达性都是
-   * 运行时才知道的（渠道在 IDEApplication 启动时注入，可能晚于本 object 初始化），
-   * val 会在首次访问时定死。
+   * <p>实机数据表明固定顺序不行：同一个源在「挂代理 / 不挂代理」下表现相反
+   * （见 MirrorSources 类注释里的对照表）。
+   *
+   * <p>做成函数：探测结果随网络变化，不能在类加载时定死。
    */
-  fun getManifestUrl(): String =
-      if (BuildConfig.CN_MIRROR) MIRROR_MANIFEST_URL
-      else if (com.tom.rv2ide.utils.MirrorSources.githubReachable()) GITHUB_MANIFEST_URL
-      else "${com.tom.rv2ide.utils.MirrorSources.GITHUB_PROXY_PREFIXES[0]}$GITHUB_MANIFEST_URL"
+  fun getManifestUrl(): String {
+    val ms = com.tom.rv2ide.utils.MirrorSources
+    val first = ms.orderedBases().firstOrNull() ?: return MIRROR_MANIFEST_URL
+    if (first == ms.GITEE_RELEASE_BASE) return MIRROR_MANIFEST_URL
+    // GitHub 直连的前缀就是 GITHUB_RELEASE_BASE；转发站的前缀 = "https://gh-proxy.com/" + GITHUB_RELEASE_BASE
+    val proxyPrefix = first.removeSuffix(ms.GITHUB_RELEASE_BASE)
+    return "$proxyPrefix$GITHUB_MANIFEST_URL"
+  }
 
   /**
    * 与 [url] 互为备用的另一 manifest 源；自定义 URL 返回 null（不回退）。

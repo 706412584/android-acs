@@ -107,10 +107,17 @@ public class PythonMirrorTest {
     f.setAccessible(true);
     String tag = (String) f.get(null);
     assertEquals("tools-debs-v1", tag);
-    // 候选地址必须落在两侧镜像的同一个 tag 下（顺序由渠道决定，这里只钉「两源都有」）。
-    List<String> urls = MirrorSources.candidates(tag, "ripgrep_16.0.0_aarch64.deb");
-    assertTrue(urls.stream().anyMatch(u -> u.startsWith("https://gitee.com/") && u.contains(tag)));
-    assertTrue(urls.stream().anyMatch(u -> u.contains("github.com") && u.contains(tag)));
+    // 候选地址按各源实测耗时排序（见 MirrorSources）。这里把探测替成「只有 Gitee 可用」，
+    // 既不联网，也钉住「候选第一项是 Gitee 镜像上的同名资产」。
+    MirrorSources.resetProbeCache();
+    MirrorSources.setProberForTest(url -> url.startsWith("https://gitee.com/") ? 500L : null);
+    try {
+      List<String> urls = MirrorSources.candidates(tag, "ripgrep_16.0.0_aarch64.deb");
+      assertTrue(urls.get(0).startsWith("https://gitee.com/") && urls.get(0).contains(tag));
+      assertEquals("其余源不可用时只剩 Gitee", 1, urls.size());
+    } finally {
+      MirrorSources.resetProbeCache();
+    }
     // ncurses 的 sha 与别的 deb 不应撞（撞了说明复制粘贴错行）。
     assertNotEquals(
         field(packages().get(2), "sha256"),
