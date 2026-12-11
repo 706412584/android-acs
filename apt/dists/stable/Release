@@ -1,0 +1,20 @@
+Architectures: aarch64 all
+Codename: stable
+Components: main
+Date: Thu, 10 Dec 2026 21:24:13 +0000
+Description: dev.acs.ide prefix apt repository
+Label: ACS apt mirror
+Origin: ACS
+Suite: stable
+MD5Sum:
+ 24f63449b5ee8038040d5e4ed04f0f2b            21460 main/binary-aarch64/Packages
+ 5f913575b7f279d38d6534f132b350c8             2048 main/binary-all/Packages
+SHA1:
+ 7f6b6955cfa9a804533ead8cd11a541720500034            21460 main/binary-aarch64/Packages
+ b81eefa5825e11112859dae0ce35ae0c9072972e             2048 main/binary-all/Packages
+SHA256:
+ 82059bc5f414328d52200d8121f24b9f6fa1a9ee6a34db4514361c659db54d3c            21460 main/binary-aarch64/Packages
+ 482262d7f34d32979b000221e0950b2ce7e75e7c5795d8366cc4f78355e9505e             2048 main/binary-all/Packages
+SHA512:
+ 8f3cf3e10f39f57355fea389630988b9319196e592304e92ca787ed930be14f81067d9c8ef3cc122efe60b6bf0d1803207f0a4f8dfff79dab14e8acae6ce584e            21460 main/binary-aarch64/Packages
+ 08b552b04c49ed84097c75c571e8617ad902d8dcf9f282d27f7bbe6a73a76bd1d954106d69de4ef349d445039d13f6175a41426edb86d4020f2b9805392601a1             2048 main/binary-all/Packages

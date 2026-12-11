@@ -1,0 +1,64 @@
+Package: ca-certificates-java
+Version: 1:2026.11.05-1
+Architecture: all
+Maintainer: @termux
+Installed-Size: 176
+Depends: ca-certificates (= 1:2026.11.05-1)
+Filename: pool/ca-certificates-java_1.2026.11.05-1_all.deb
+Size: 95048
+MD5sum: fd09a7c8261d9ca822f23d5e7f4dcef4
+SHA1: 4c2d600999dbe6ede994fb66f9afce68398b44c3
+SHA256: e14de8dfe2d459dee94a31d47939460450837167cd8276a2d41a5bc769ed1e60
+Description: Common CA certificates (java keystore format)
+
+Package: python-ensurepip-wheels
+Version: 3.14.10-1
+Architecture: all
+Maintainer: Yaksh Bariya <thunder-coding@termux.dev>
+Installed-Size: 1820
+Depends: python (= 3.14.10-1)
+Filename: pool/python-ensurepip-wheels_3.14.10-1_all.deb
+Size: 1741044
+MD5sum: bde5e5eba15abf1a5430fedd26fcd64b
+SHA1: 9bf52586cbb45b04f7686e65b0be393e2e1ff732
+SHA256: 434e17c0ef00ed6e9782d45adc9d908b8b2527f1ee1a6dee39c2d036d5f7855c
+Description: Wheels for Python ensurepip
+
+Package: update-info-dir
+Version: 7.3
+Architecture: all
+Maintainer: @termux
+Installed-Size: 48
+Depends: texinfo (= 7.3)
+Filename: pool/update-info-dir_7.3_all.deb
+Size: 2484
+MD5sum: 555ace9b776b3eea74ece410698240b1
+SHA1: ee941d1b0b9b67839b63d4435426082f902049d5
+SHA256: 73dea6a0779c0dc69f848432a00ba5d7c8c9b28841d618f368417ca9b523233f
+Description: Update or create index file from all installed info files in directory
+
+Package: xorg-util-macros
+Version: 1.20.2
+Architecture: all
+Maintainer: @termux
+Installed-Size: 144
+Filename: pool/xorg-util-macros_1.20.2_all.deb
+Size: 21976
+MD5sum: 65b4e769fb36f9ae090ef645b81720ed
+SHA1: b607a9503834215cd131ddbe59feb63ba0306e31
+SHA256: a4188aac05aa7565de09a39f62a2fb03780b2484ec38e5ed057c0ed36c00eee9
+Description: X.Org Autotools macros
+
+Package: xorgproto
+Version: 2026.1
+Architecture: all
+Maintainer: @termux
+Installed-Size: 2296
+Depends: xorg-util-macros
+Filename: pool/xorgproto_2026.1_all.deb
+Size: 249828
+MD5sum: cc0a0e97017d90411e8f674681d43fac
+SHA1: 2594713274aeb51be91c544f0bdcb7048e36f26a
+SHA256: d8a68f57b0dce0ef9be679591d3eab2f451bd66df5dbb4c1bcda73b80369902c
+Description: X.Org X11 Protocol headers
+
