@@ -27,3 +27,8 @@ gradlew.bat     text eol=crlf
 
 # 保留固定上游许可证的原始字节，使 Git blob 可与上游直接比对。
 composite-builds/build-deps/sora-editor/LICENSE -text
+
+# 自建 apt 源：全部按字节原样入库（-text 关闭任何换行转换）。
+# apt 的 Release / Packages 索引里带各文件的校验和，换行被改写后校验和全部失配；
+# deb 是二进制。这些是分发产物而非编译输入，不能被 autocrlf 碰。
+apt/**          -text
