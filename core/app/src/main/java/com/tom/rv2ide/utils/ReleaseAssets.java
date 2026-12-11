@@ -46,8 +46,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>组件放在 Release 的附件里，用一个与 app 版本无关的专门 tag：GitHub 上是本项目仓库，
  * Gitee 上是 acs-lsp-mirror（主仓库的附件配额已经满了，2026-12-01 实测传不进去）。
- * Gitee 是主源：国内设备直连 GitHub 常常超时；GitHub 是回退。每个组件在这里钉死 sha256，
- * 下载来的内容对不上就不落位，所以镜像被劫持或缓存了坏文件都不会被用上。
+ * 源的顺序按渠道由 [MirrorSources#orderedBases] 决定（常规版 GitHub 优先、CN 版 Gitee
+ * 优先；探测不通的源被跳过）。每个组件在这里钉死 sha256，下载来的内容对不上就
+ * 不落位，所以镜像被劫持或缓存了坏文件都不会被用上。
  *
  * <p>发布或更新组件用 {@code tools/publish-optional-components.ps1}；换文件后把新的 sha256 填回这里。
  */
@@ -100,11 +101,6 @@ public final class ReleaseAssets {
 
   /** Release 的 tag。组件有任何更新都发新 tag 并改这里，旧附件保持不动。 */
   private static final String RELEASE_TAG = "components-v1";
-
-  private static final String GITEE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/" + RELEASE_TAG;
-  private static final String GITHUB_BASE =
-      "https://github.com/706412584/android-acs/releases/download/" + RELEASE_TAG;
 
   /**
    * 各下载源的前缀，按尝试顺序排列，已拼上 [RELEASE_TAG]。
@@ -334,9 +330,17 @@ public final class ReleaseAssets {
               piece,
               progress == null
                   ? null
-                  : (read, total) ->
-                      progress.onProgress(
-                          baseOffset + read, total > 0 ? baseOffset + total : -1),
+                  : new Progress() {
+                    @Override public void onProgress(long read, long total) {
+                      progress.onProgress(baseOffset + read, total > 0 ? baseOffset + total : -1);
+                    }
+
+                    // 每一片都带自己的源信息行（分片是逐片下载的，大小不能按整体报）。
+                    @Override public void onSource(
+                        String host, String fileName, long total, long connectMs) {
+                      progress.onSource(host, fileName, total, connectMs);
+                    }
+                  },
               cancelled);
           received += piece.length();
           try (InputStream in = new FileInputStream(piece)) {
@@ -418,6 +422,11 @@ public final class ReleaseAssets {
       BooleanSupplier cancelled, Request request) throws IOException {
     long read = 0;
     long reportedAt = System.currentTimeMillis();
+    // 停滞/过慢判定与 MirrorSources 同一套（滴速立即换源、爬行 45 秒换源）：
+    // 本类走的是 CMake/aapt2 等组件的下载路径，转发站滴速时只靠 60s 读超时
+    // 会让用户白等——实机见过 95MB 的包挂十几分钟。
+    StallWatch stall = new StallWatch();
+    stall.start();
     try (InputStream in = input; OutputStream out = new FileOutputStream(part)) {
       byte[] buffer = new byte[64 * 1024];
       int count;
@@ -425,6 +434,8 @@ public final class ReleaseAssets {
         if (request != null) request.check();
         out.write(buffer, 0, count);
         read += count;
+        String stallReason = stall.advance(count);
+        if (stallReason != null) throw new IOException(stallReason);
         if (request != null && read > 1024L * 1024 * 1024) throw new IOException("更新包超过大小上限");
         long now = System.currentTimeMillis();
         if (progress != null && now - reportedAt >= PROGRESS_INTERVAL_MS) {
@@ -436,6 +447,7 @@ public final class ReleaseAssets {
     }
     if (read == 0 || (total >= 0 && read != total)) throw new IOException("下载文件为空或长度不完整");
     if (request != null) request.check();
+    // 结尾这一次不带节流：否则 100% 的行可能被 3 秒节流吞掉，日志停在 97% 就跳去解压。
     if (progress != null) progress.onProgress(read, total);
   }
 

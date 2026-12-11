@@ -95,6 +95,10 @@ internal object CMakeOptionalInstaller {
         sourceLine.setLength(0)
         sourceLine.append("  $fileName · ${ReleaseAssets.sizeText(total)} · 源：$host · 响应 ${connectMs}ms")
         onOutput(sourceLine.toString())
+        // 换源/换片会重新从 0 计数，速度的计时也要跟着重置——否则把新源的进度摊到
+        // 包含旧源失败等待的总时长上，速度与「剩余约」都会失真。
+        startedAt = 0L
+        lastLineAt = 0L
       }
 
       override fun onProgress(read: Long, total: Long) {

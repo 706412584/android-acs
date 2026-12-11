@@ -226,8 +226,8 @@ object AcsCommandInterface {
       return try {
         acsLibProvider.downloadJson(url, silent = silent)
       } catch (e: Exception) {
-        // 双向回退：Gitee 主源失败试 GitHub，GitHub 主源失败试 Gitee（主源由
-        // CN_MIRROR 决定，见 AcsProvider.getManifestUrl()）。自定义 URL 不回退。
+        // 双向回退：主源失败试另一侧（主源按渠道与探测结果选，见
+        // AcsProvider.getManifestUrl()）。自定义 URL 不回退。
         val other = AcsProvider.otherManifestUrl(url)
         if (other != null && other != url) {
           Log.w(TAG, "manifest 拉取失败，回退备用源: $url -> $other", e)
@@ -485,18 +485,31 @@ object AcsProvider {
    * <p>两份清单内容相同，只是包 URL 指向的仓库不同（Gitee 版的包在 Gitee 镜像仓，
    * GitHub 版的包在 GitHub）。**选哪份清单，等于选包从哪个仓库下载**，所以它与组件
    * 下载用同一套渠道顺序（[com.tom.rv2ide.utils.MirrorSources.orderedBases]）：
-   * 常规版先 GitHub、CN 版先 Gitee；探测不通的 GitHub 源会被跳过，此时常规版也用
+   * 常规版先 GitHub、CN 版先 Gitee；探测不通的 GitHub 直连会被跳过，此时常规版也用
    * Gitee 清单——否则要等它超时才知道走不通。
+   *
+   * <p><b>清单永远不经转发站</b>：清单里同时携带包的 URL 与 sha256，是组件下载的
+   * 信任锚点（[ReleaseAssets] 侧的信任锚是钉在 APK 里的哈希，转发站只做搬运改不了
+   * 内容；而这里的哈希来自清单本身）。清单若从 gh-proxy.com 等第三方取，代理可
+   * 同时替换包 URL 与 sha256，后续校验形同虚设，最终装进 SDK 的 NDK/CMake 二进制
+   * 会在构建时被执行。因此这里只从作者可控源（GitHub 直连 raw / Gitee）取清单；
+   * 转发站只用于下载**哈希已钉死**的资产。GitHub 直连不通时直接用 Gitee 清单
+   * （Gitee 版包 URL 全在 Gitee，不存在「清单拿到了、包还在等超时」的错位）。
    *
    * <p>做成函数：探测结果随网络变化，不能在类加载时定死。
    */
   fun getManifestUrl(): String {
     val ms = com.tom.rv2ide.utils.MirrorSources
     val first = ms.orderedBases().firstOrNull() ?: return MIRROR_MANIFEST_URL
-    if (first == ms.GITEE_RELEASE_BASE) return MIRROR_MANIFEST_URL
-    // GitHub 直连的前缀就是 GITHUB_RELEASE_BASE；转发站的前缀 = "https://gh-proxy.com/" + GITHUB_RELEASE_BASE
-    val proxyPrefix = first.removeSuffix(ms.GITHUB_RELEASE_BASE)
-    return "$proxyPrefix$GITHUB_MANIFEST_URL"
+    return when (first) {
+      ms.GITEE_RELEASE_BASE -> MIRROR_MANIFEST_URL
+      // GitHub 直连可用：GitHub 清单（包也在 GitHub）。
+      ms.GITHUB_RELEASE_BASE -> GITHUB_MANIFEST_URL
+      // 首选是转发站 = GitHub 直连探测不通：用 Gitee 清单，**不要**把转发站前缀
+      // 拼到清单上（见方法 KDoc 的信任链说明）。Gitee 版清单里的包 URL 全在 Gitee，
+      // 与清单同源，不存在错位。
+      else -> MIRROR_MANIFEST_URL
+    }
   }
 
   /**

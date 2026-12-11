@@ -191,6 +191,12 @@ android {
     disable.addAll(arrayOf("VectorPath", "NestedWeights", "ContentDescription", "SmallSp"))
   }
 
+  testOptions {
+    // 依赖 android.util.Log 等框架 API 的类（AcsProvider 等）也要能跑 JVM 单测：
+    // 默认 mock 会直接抛 RuntimeException；返回默认值让 Log.w/Log.e 变 no-op。
+    unitTests.isReturnDefaultValues = true
+  }
+
   packaging {
     resources {
       pickFirsts += "kotlin/**.kotlin_builtins"

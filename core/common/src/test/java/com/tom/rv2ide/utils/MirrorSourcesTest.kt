@@ -60,13 +60,15 @@ class MirrorSourcesTest {
   }
 
   @Test
-  fun cnBuildTriesGiteeFirst() {
-    available("https://gitee.com/", "https://raw.githubusercontent.com/", "https://gh-proxy.com/")
+  fun cnBuildTriesGiteeThenGithubThenProxies() {
+    available("https://gitee.com/", "https://raw.githubusercontent.com/", "https://gh-proxy.com/", "https://ghproxy.net/")
     MirrorSources.setCnMirror(true)
 
     val urls = MirrorSources.candidates("tools-debs-v1", "x.deb")
-    assertEquals("gitee.com", host(urls.first()))
-    assertTrue(urls.any { host(it) == "github.com" })
+    assertEquals(
+        listOf("gitee.com", "github.com", "gh-proxy.com", "ghproxy.net"),
+        urls.map { host(it) },
+    )
   }
 
   /** 实机「不挂代理」：GitHub 直连与转发站都不通，只剩 Gitee，不该让用户去等它们超时。 */

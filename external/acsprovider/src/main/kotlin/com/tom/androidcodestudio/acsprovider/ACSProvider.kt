@@ -329,7 +329,7 @@ open class ACSProvider(
       }
 
   /** Download file from URL with progress tracking */
-  suspend fun downloadFile(
+  open suspend fun downloadFile(
       url: String,
       outputFile: File,
       callback: DownloadCallback? = null,
@@ -349,6 +349,12 @@ open class ACSProvider(
             val body = response.body ?: throw IOException("Response body is null")
             val contentLength = body.contentLength()
 
+            // 停滞/过慢判定与 MirrorSources 同一套（滴速立即换源、爬行 45 秒换源）。
+            // 这条路径承载 NDK（~180MB）的分卷，转发站滴速/爬行时只靠 120s 读超时
+            // 会让用户白等十几分钟。
+            val stall = com.tom.rv2ide.utils.StallWatch()
+            stall.start()
+
             FileOutputStream(outputFile).use { output ->
               val buffer = ByteArray(8192)
               var bytesRead: Int
@@ -358,6 +364,7 @@ open class ACSProvider(
                 while (input.read(buffer).also { bytesRead = it } != -1) {
                   output.write(buffer, 0, bytesRead)
                   totalBytesRead += bytesRead
+                  stall.advance(bytesRead)?.let { throw IOException(it) }
 
                   if (contentLength > 0) {
                     val percentage = ((totalBytesRead * 100) / contentLength).toInt()
@@ -422,8 +429,13 @@ open class ACSProvider(
         }
       }
 
-  /** 按条目下载单一文件或分卷，并做 sha256 校验；返回落盘文件。 */
-  private suspend fun downloadEntry(entry: PackageEntry, callback: DownloadCallback?): File {
+  /**
+   * 按条目下载单一文件或分卷，并做 sha256 校验；返回落盘文件。
+   *
+   * <p>`internal` 而非 `private`：分卷进度的折算逻辑（baseOffset 跨卷累计）要被
+   * JVM 单测直接驱动——经反射调 suspend 函数需要拼 Continuation 签名，太脆。
+   */
+  internal suspend fun downloadEntry(entry: PackageEntry, callback: DownloadCallback?): File {
     val outputFile = File(downloadDir, entry.filename)
     if (entry.parts.isNotEmpty()) {
       // 镜像分卷：顺序下载 → 拼接 → 交后续 sha256 校验（与单文件路径同一校验）
@@ -475,10 +487,47 @@ open class ACSProvider(
     }
 
     try {
+      // 先问出各卷大小（HEAD Content-Length），用于把「第 N 卷的进度」折算成「整体
+      // 的进度」——调用方（SDK 管理器的安装日志）看到的是 180MB 的包下载了百分之几，
+      // 而不是每卷各自从 0% 重新数一遍。HEAD 拿不到就当 0：卷下载完时仍以真实累计
+      // 字节报一次兜底，只是卷内实时进度没有可靠分母。
+      val partSizes = partUrls.map { url -> contentLengthOf(url) ?: 0L }
+      val totalBytes = partSizes.sum()
+      var finishedBytes = 0L
+
       partUrls.forEachIndexed { index, url ->
         val partFile = File(partsDir, String.format("%03d", index))
         logger.info("Part {}/{}: {}", index + 1, partUrls.size, url)
-        downloadFile(url, partFile, null)
+        val baseOffset = finishedBytes
+        // 折算成整体进度：baseOffset 是前面各卷的实际字节；本卷的 total 来自 GET
+        // 响应的 Content-Length（拿不到时回调本来就不会发）。
+        val partCallback =
+            if (callback == null) null
+            else
+                object : DownloadCallback {
+                  override fun onProgress(bytesDownloaded: Long, totalBytes: Long, percentage: Int) {
+                    val wholeTotal = baseOffset + totalBytes
+                    if (wholeTotal > 0) {
+                      callback.onProgress(
+                          baseOffset + bytesDownloaded,
+                          wholeTotal,
+                          (((baseOffset + bytesDownloaded) * 100) / wholeTotal).toInt(),
+                      )
+                    }
+                  }
+
+                  override fun onComplete(file: File) {}
+
+                  override fun onError(error: Throwable) {}
+                }
+        downloadFile(url, partFile, partCallback)
+        finishedBytes += partFile.length()
+        // 卷完成后的兜底：以真实累计字节数报一次，HEAD 拿不到大小时进度不至于
+        // 整卷不动。
+        if (callback != null && totalBytes > 0) {
+          callback.onProgress(
+              finishedBytes, totalBytes, ((finishedBytes * 100) / totalBytes).toInt())
+        }
       }
 
       // 顺序拼接
@@ -503,6 +552,23 @@ open class ACSProvider(
       partsDir.deleteRecursively()
     }
   }
+
+  /**
+   * 只问文件大小，不下内容（HEAD）。拿不到（服务器不支持/网络失败）返回 null，
+   * 调用方按未知处理——分卷下载本身不受影响。
+   *
+   * <p>`internal open`：单测覆盖为「拿不到大小」，让分卷进度完全离线可测。
+   */
+  internal open fun contentLengthOf(url: String): Long? =
+      try {
+        val request = Request.Builder().url(url).head().build()
+        client.newCall(request).execute().use { response ->
+          if (response.isSuccessful) response.header("Content-Length")?.toLongOrNull() else null
+        }
+      } catch (e: Exception) {
+        logger.warn("HEAD {} failed: {}", url, e.toString())
+        null
+      }
 
   /** Execute operation based on config */
   suspend fun execute(config: ACSConfig, callback: DownloadCallback? = null): Any =

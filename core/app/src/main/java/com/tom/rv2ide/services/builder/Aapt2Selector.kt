@@ -169,7 +169,8 @@ object Aapt2Selector {
   /**
    * 下载并安装可选版本（目前只有 36.0.0），返回可直接交给 Gradle 的可执行文件。
    *
-   * 走 [ReleaseAssets]：Gitee 优先、GitHub 兜底、sha256 钉住；下载后试跑一次，跑不起来会
+   * 走 [ReleaseAssets]：源按渠道排序（常规版 GitHub 优先、CN 版 Gitee 优先）、sha256 钉住；
+   * 下载后试跑一次，跑不起来会
    * 删掉并抛 [IOException]。调用方应在 IO 线程执行，并通过 [progress] 把进度切回主线程。
    */
   @JvmOverloads

@@ -21,13 +21,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 用 ACS Provider（Gitee 镜像清单）安装 NDK / CMake。
+ * 用 ACS Provider（按渠道排序的镜像清单）安装 NDK / CMake。
  *
  * <p><b>为什么需要它</b>：SDK 管理器（[com.tom.rv2ide.handlers.system.installer.SdkManagerInstaller]）
  * 走官方 `sdkmanager` + `dl.google.com`，仓库地址不可注入；国内下载失败时没有换源点。
- * 而 Gitee 上已有 `android-native-kit`（NDK）与 `android-cmake` 的分卷包，IDE 配置页
- * 通过 [AcsProvider] 已经在用同一条链路。这里把它做成非 UI 函数，供 SDK 管理器在
- * sdkmanager 失败后兜底。
+ * 而镜像清单（GitHub/Gitee，见 [AcsProvider.getManifestUrl]）里已有 `android-native-kit`
+ * （NDK）与 `android-cmake` 的分卷包，IDE 配置页通过 [AcsProvider] 已经在用同一条链路。
+ * 这里把它做成非 UI 函数，供 SDK 管理器在 sdkmanager 失败后兜底。
  *
  * <p><b>布局对齐</b>：资产解压后是单个顶层目录（如 `android-ndk-r28`），重命名成
  * `<version>` 后即与 sdkmanager 的 `$SDK/ndk/<version>` 一致。
@@ -82,13 +82,15 @@ object AcsSdkPackageInstaller {
           onOutput("[ACS] 从镜像下载 $filename…")
           // 下载过程的源信息送进安装日志（此前只有这一行「从镜像下载…」，下载 90MB 的
           // NDK 分卷时用户看不到任何进度——实机验证时被点名「显示的步骤太少」）。
-          val downloadStart = System.currentTimeMillis()
+          // 计时从第一次回调开始：acsRunner 前还有探测与清单拉取，算进速度会偏小。
+          var downloadStart = 0L
           var lastLineAt = 0L
           val downloadResult =
               AcsProvider.acsRunner(
                   packageId, version, architecture,
               ) { bytes, total ->
                 val now = System.currentTimeMillis()
+                if (downloadStart == 0L) downloadStart = now
                 if (now - lastLineAt < 3000) return@acsRunner
                 lastLineAt = now
                 val elapsedSec = ((now - downloadStart).coerceAtLeast(1)) / 1000.0

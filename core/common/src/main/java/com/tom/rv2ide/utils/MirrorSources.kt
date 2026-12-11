@@ -22,19 +22,25 @@ import java.net.URL
  * <p><b>顺序（产品规则）</b>：
  *
  * - **常规版**：GitHub 直连 → GitHub 转发站（[GITHUB_PROXY_PREFIXES]）→ Gitee
- * - **CN 版**：Gitee → GitHub 转发站 → GitHub 直连
+ * - **CN 版**：Gitee → GitHub 直连 → GitHub 转发站
  *
- * <p>常规版用户以能用 GitHub 为主，GitHub 及其转发站都失败才降到 Gitee。
+ * <p>常规版用户以能用 GitHub 为主，GitHub 及其转发站都失败才降到 Gitee；CN 版反过来。
  *
  * <p><b>探测的职责是「跳过」，不是「重排」</b>。常规版在没有代理的网络下 GitHub 直连
  * 往往不通，且失败形态常是「传一点然后停滞」而不是立刻报错——探测不通过就跳过它，
  * 直接试下一个，不让用户去等它超时。
  *
  * <p><b>探测用真实的小文件请求，不用 TCP 握手</b>：握手成功不代表能传数据（同一台设备上
- * `github.com:443` 握手通，实际下载 0 字节）。探测 URL 取各源上几 KB 的文件，完整读完
- * 才算可用，结果缓存 [PROBE_CACHE_MS]。
+ * `github.com:443` 握手通，实际下载 0 字节）。探测 URL 取各源上几 KB 的文件，读到首字节
+ * 即算可达（衡量的是「响应头拿得到」，不是吞吐——吞吐由下载时的 [StallWatch] 兜底），
+ * 结果缓存 [PROBE_CACHE_MS]。
  *
- * <p><b>Gitee 恒在候选里</b>，不因单次探测失败被剔除：它是最稳定的源，作为最后一道兜底。
+ * <p><b>Gitee 恒在候选里</b>，不因单次探测失败被剔除：它是最稳定的源，常规版作为最后一道
+ * 兜底、CN 版作为第一顺位。
+ *
+ * <p><b>停滞/过慢判定</b>由共用的 [StallWatch] 完成（单窗滴速立即放弃 + 连续三窗过慢
+ * 45 秒放弃），原因见那边的说明。判定只发生在「读到数据」时；完全静默的连接仍由
+ * 各自的读超时兜底。
  *
  * <p><b>为什么渠道是运行时注入而不是读 BuildConfig</b>：`CN_MIRROR` 只在 `core/app` 的
  * BuildConfig 里，本模块（`core/common`）看不到。由 [com.tom.rv2ide.app.IDEApplication]
@@ -102,7 +108,7 @@ object MirrorSources {
     cnMirror = value
   }
 
-  /** 当前构建是否为 CN 版（目前不影响下载顺序，见类注释）。 */
+  /** 当前构建是否为 CN 版（CN 版 Gitee 优先，见 [orderedBases]）。 */
   @JvmStatic
   fun prefersGitee(): Boolean = cnMirror
 
@@ -117,8 +123,9 @@ object MirrorSources {
   /**
    * 探测某个源前缀的响应情况，返回耗时（毫秒）；不可用返回 null。结果带缓存。
    *
-   * <p>通过的标准是「小文件完整读完」，不是「连得上」——实机见过 `github.com:443`
-   * 握手成功但实际下载 0 字节。
+   * <p>通过的标准是「小文件返回了首字节」，不是「连得上」——实机见过 `github.com:443`
+   * 握手成功但实际下载 0 字节。它衡量 TTFB 而非吞吐；「首字节之后滴速」的源也会
+   * 通过探测，由下载阶段的 [StallWatch] 换掉。
    *
    * @param probeUrl 该源上一个几 KB 的文件的完整地址
    */
@@ -137,7 +144,7 @@ object MirrorSources {
     }
   }
 
-  /** 真实探测：GET 小文件并完整读完，返回耗时；失败返回 null。 */
+  /** 真实探测：GET 小文件并读到首字节，返回耗时；失败返回 null。 */
   private fun realProbe(probeUrl: String): Long? =
       try {
         val start = System.currentTimeMillis()
@@ -167,17 +174,17 @@ object MirrorSources {
    * <p><b>顺序由渠道决定</b>（产品规则，不按实测速度调整）：
    *
    * - **常规版**：GitHub 直连 → GitHub 转发站 → Gitee
-   * - **CN 版**：Gitee → GitHub 转发站 → GitHub 直连
+   * - **CN 版**：Gitee → GitHub 直连 → GitHub 转发站
    *
    * <p><b>探测的作用是跳过不通的源，而不是重排顺序</b>。常规版在没有代理的网络下
    * GitHub 直连往往不通；探测不通过就跳过它，直接试下一个，不让用户去等它超时。
    * 探测不通过的源不进候选：它的失败形态常是「传一点然后停滞」。
    *
-   * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，作为最后一道兜底。
+   * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，作为最后一道兜底
+   * （CN 版则是第一顺位）。
    */
   @JvmStatic
   fun orderedBases(): List<String> {
-    val preferred = mutableListOf<String>()
     val githubLayer = mutableListOf<String>()
     // 直连在前，转发站按 GITHUB_PROXY_PREFIXES 的顺序
     if (probe(GITHUB_RELEASE_BASE, githubProbeUrl("")) != null) {
@@ -187,9 +194,6 @@ object MirrorSources {
       val base = "$p$GITHUB_RELEASE_BASE"
       if (probe(base, githubProbeUrl(p)) != null) githubLayer += base
     }
-    // Gitee 恒在候选里（最后一道兜底），不因单次探测失败而剔除。
-    // 仍探测一次是为了预热结果，供清单选源等其它调用方使用。
-    probe(GITEE_RELEASE_BASE, GITEE_PROBE_URL)
     val giteeLayer = listOf(GITEE_RELEASE_BASE)
     return if (cnMirror) giteeLayer + githubLayer else githubLayer + giteeLayer
   }
@@ -219,8 +223,11 @@ object MirrorSources {
    *
    * <p>候选按顺序尝试；一个源失败会删除 [dest] 再试下一个源，全部失败时 [dest] 不存在。
    *
+   * <p><b>注意</b>：失败删除会连 [dest] 里之前的内容一起删掉，与「追加写」的语义
+   * 矛盾，因此这里**不支持** append——需要分卷拼接的调用方（JDK/Hermes 等）用
+   * [downloadParts]，它以整包为单位换源。
+   *
    * @param label 日志前缀（如 `[镜像]`、`[Hermes]`），由各调用方保持原有文案
-   * @param append 为 true 时追加写（分卷拼接用），此时 [dest] 之前的内容保留
    */
   @JvmStatic
   fun download(
@@ -228,10 +235,9 @@ object MirrorSources {
       dest: File,
       label: String,
       onOutput: (String) -> Unit,
-      append: Boolean = false,
   ): Boolean {
     for (url in urls) {
-      if (downloadOne(url, dest, label, onOutput, append)) return true
+      if (downloadOne(url, dest, label, onOutput, append = false)) return true
       dest.delete()
     }
     return false
@@ -280,10 +286,9 @@ object MirrorSources {
   /**
    * 单次下载。失败时返回 false，由调用方决定删除与换源。
    *
-   * <p><b>停滞判定</b>：除了读超时，还看「整体是否还在前进」。实机见过转发站不报错、
-   * 每秒只滴几百字节的状态——读超时（每次 read 都有数据返回）永远不会触发，
-   * 95MB 的分卷要挂十几分钟才被放弃。这里在 [STALL_LIMIT_MS] 内累计收到的字节数
-   * 不足 [STALL_MIN_BYTES] 就判定停滞并断开，交给调用方换下一个源。
+   * <p><b>停滞/过慢判定</b>交给 [StallWatch]：滴速（单窗 <200KB）立即放弃；爬行源
+   * （36KB/s 一类，2026-12-11 黑鲨装 JDK 25 实测）由连续三窗过慢（45 秒 <1.8MB）兜住。
+   * 判定只发生在读到数据时，完全静默的连接由 [READ_TIMEOUT_MS] 兜底。
    */
   private fun downloadOne(
       url: String,
@@ -313,8 +318,8 @@ object MirrorSources {
           "$label $fileName · ${sizeText(total)} · 源：$host · 响应 ${start - connectStart}ms")
       var readTotal = 0L
       var lastPercent = -1
-      var windowStart = start
-      var windowBytes = 0L
+      val stall = StallWatch()
+      stall.start()
       val buffer = ByteArray(8192)
       connection.inputStream.use { input ->
         FileOutputStream(dest, append).use { output ->
@@ -323,21 +328,12 @@ object MirrorSources {
             if (n <= 0) break
             output.write(buffer, 0, n)
             readTotal += n
-            windowBytes += n
-            val now = System.currentTimeMillis()
-            if (now - windowStart >= STALL_WINDOW_MS) {
-              if (windowBytes < STALL_MIN_BYTES) {
-                throw IOException(
-                    "下载停滞（${STALL_WINDOW_MS / 1000} 秒内仅收到 ${sizeText(windowBytes)}，源：$host）")
-              }
-              windowStart = now
-              windowBytes = 0
-            }
+            stall.advance(n)?.let { throw IOException("$it，源：$host") }
             if (total > 0) {
               val percent = ((readTotal * 100) / total).toInt()
               if (percent / 10 != lastPercent / 10) {
                 lastPercent = percent
-                val elapsedSec = (now - start).coerceAtLeast(1) / 1000.0
+                val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
                 val speed = readTotal / elapsedSec
                 val remainSec =
                     if (speed > 0) ((total - readTotal) / speed).toLong() else -1L
@@ -349,19 +345,23 @@ object MirrorSources {
           }
         }
       }
-      val ok = dest.isFile && dest.length() > 0L
-      if (ok) {
-        val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
-        onOutput(
-            "$label $fileName 下载完成 · ${sizeText(readTotal)} · 用时 ${durationText(elapsedSec.toLong())} · " +
-                "平均 ${sizeText((readTotal / elapsedSec).toLong())}/s · 源：$host")
-        // 服务器给了大小但没收全：按失败处理，交给调用方换源（内容不完整，校验也不会通过）
-        if (total > 0 && readTotal != total) {
-          onOutput("$label 收到的字节数与服务器声明的不一致（${sizeText(readTotal)} / ${sizeText(total)}）")
-          return false
-        }
+      // 服务器给了大小但没收全：按失败处理，交给调用方换源（内容不完整，校验也不会通过）。
+      // 放在「下载完成」行之前，避免日志先宣布成功又自相矛盾地失败。
+      if (total > 0 && readTotal != total) {
+        onOutput("$label 收到的字节数与服务器声明的不一致（${sizeText(readTotal)} / ${sizeText(total)}，源：$host）")
+        return false
       }
-      ok
+      // 本卷至少收到 1 字节才算成功：追加模式下 dest.length() 恒大于 0（前面卷的内容
+      // 还在），不能作为「这一卷传完了」的证据。
+      if (readTotal <= 0L) {
+        onOutput("$label 本卷未收到任何数据（源：$host）")
+        return false
+      }
+      val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
+      onOutput(
+          "$label $fileName 下载完成 · ${sizeText(readTotal)} · 用时 ${durationText(elapsedSec.toLong())} · " +
+              "平均 ${sizeText((readTotal / elapsedSec).toLong())}/s · 源：$host")
+      true
     } catch (e: Exception) {
       onOutput("$label 下载失败，换下一个源（源：$host）：${e.message}")
       false
@@ -371,7 +371,7 @@ object MirrorSources {
   }
 
   /** 字节数写成用户易读的形式：不足 1MB 用 KB（保留一位小数），否则用 MB/GB。 */
-  private fun sizeText(bytes: Long): String =
+  @JvmStatic fun sizeText(bytes: Long): String =
       when {
         bytes < 0 -> "大小未知"
         bytes < 1024 -> "$bytes B"
@@ -381,12 +381,6 @@ object MirrorSources {
       }
 
   /** 秒数写成「x 分 y 秒」或「y 秒」。 */
-  private fun durationText(seconds: Long): String =
+  @JvmStatic fun durationText(seconds: Long): String =
       if (seconds < 60) "$seconds 秒" else "${seconds / 60} 分 ${seconds % 60} 秒"
-
-  /** 停滞判定：在这个时间窗内收到的字节数低于下限，视为停滞。 */
-  private const val STALL_WINDOW_MS = 15_000L
-
-  /** 约 13KB/s——正常源实测 300KB/s 以上，转发站滴速时只有其百分之一。 */
-  private const val STALL_MIN_BYTES = 200_000L
 }
