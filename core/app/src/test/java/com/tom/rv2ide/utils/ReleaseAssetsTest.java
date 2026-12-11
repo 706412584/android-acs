@@ -226,6 +226,36 @@ public class ReleaseAssetsTest {
     assertNoLeftovers();
   }
 
+  /**
+   * 默认下载源的前缀必须带 tag。
+   *
+   * <p>回归实机问题（2026-12-11）：{@code MirrorSources.orderedBases()} 的前缀只到
+   * {@code /releases/download}，而本类约定前缀包含 tag。直接使用时请求地址缺少
+   * {@code components-v1}，三个源全部 404，CMake 4.5.1 装不上。
+   */
+  @Test
+  public void defaultBasesAlwaysIncludeTheReleaseTag() {
+    MirrorSources.resetProbeCache();
+    MirrorSources.setCnMirror(false); // 常规版：GitHub → 转发站 → Gitee
+    MirrorSources.setProberForTest(url -> url.startsWith("https://") ? 500L : null);
+    try {
+      List<String> bases = ReleaseAssets.defaultBases();
+      assertFalse("至少要有 Gitee 兜底", bases.isEmpty());
+      for (String base : bases) {
+        assertTrue("前缀缺少 tag: " + base, base.endsWith("/releases/download/components-v1"));
+      }
+      assertTrue(
+          "常规版首个是 GitHub 直连: " + bases,
+          bases.get(0).startsWith("https://github.com/"));
+      assertTrue(
+          "常规版 Gitee 应排在最后: " + bases,
+          bases.get(bases.size() - 1).startsWith("https://gitee.com/"));
+    } finally {
+      MirrorSources.setCnMirror(false);
+      MirrorSources.resetProbeCache();
+    }
+  }
+
   @Test
   public void multipartAssetIsJoinedInOrderAndVerified() throws Exception {
     byte[] first = "the first half".getBytes(StandardCharsets.UTF_8);

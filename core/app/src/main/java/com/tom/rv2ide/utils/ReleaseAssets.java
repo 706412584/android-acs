@@ -94,15 +94,30 @@ public final class ReleaseAssets {
       "https://github.com/706412584/android-acs/releases/download/" + RELEASE_TAG;
 
   /**
-   * 各下载源的前缀，按尝试顺序：Gitee 优先，其后是探测可用的 GitHub 源。
-   * 顺序依据与探测方式见 {@link MirrorSources}（实机数据：Gitee 是设备网络上唯一稳定的源）。
+   * 各下载源的前缀，按尝试顺序排列，已拼上 [RELEASE_TAG]。
+   *
+   * <p>顺序与跳过规则见 {@link MirrorSources#orderedBases()}（常规版 GitHub 直连 →
+   * GitHub 转发站 → Gitee，CN 版 Gitee 优先；探测不通的源被跳过）。
+   *
+   * <p>注意 [MirrorSources#orderedBases] 给出的前缀只到 {@code /releases/download}，
+   * 而本类的 base 约定包含 tag——必须在这里补上，否则请求的地址缺少 tag，三个源全部 404
+   * （2026-12-11 实机：CMake 4.5.1 安装时踩到）。
    *
    * <p>每次调用现取而不用 static final 实例：探测结果带缓存，会随网络变化。
    */
   private static ReleaseAssets defaultInstance() {
-    // components-v1 的资产在 android-acs-mirror，即 orderedBases() 给出的 Gitee 默认前缀
-    List<String> bases = new ArrayList<>(MirrorSources.orderedBases());
-    return new ReleaseAssets(bases.toArray(new String[0]));
+    return new ReleaseAssets(defaultBases().toArray(new String[0]));
+  }
+
+  /**
+   * 默认的下载源前缀（已带 tag），按尝试顺序。包内可见：测试钉住「每个前缀都必须带 tag」。
+   */
+  static List<String> defaultBases() {
+    List<String> bases = new ArrayList<>();
+    for (String base : MirrorSources.orderedBases()) {
+      bases.add(base + "/" + RELEASE_TAG);
+    }
+    return bases;
   }
 
   /**
