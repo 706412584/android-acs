@@ -1,9 +1,10 @@
 # repack-package.sh —— Termux 官方 deb → ACS 前缀重打包
 
 把 Termux 官方源（packages-cf.termux.dev）的 aarch64 deb 重打包成 ACS 可安装的版本：
-官方 deb 的安装路径写死 `./data/data/com.termux`，在 ACS（包名 `com.tom.rv2ide`）下
+官方 deb 的安装路径写死 `./data/data/com.termux`，在 ACS（安装身份 `dev.acs.ide`）下
 `dpkg -i` 直接 `Permission denied`。本脚本下载官方 deb → 重写全部路径与维护脚本
-shebang → `dpkg-deb -b` 重打 → 校验零残留。
+shebang → `dpkg-deb -b` 重打 → 校验零残留。目标前缀默认 `dev.acs.ide`（可用
+`DST_PKG_NAME` 环境变量覆盖）。
 
 ## 用法（WSL Ubuntu）
 

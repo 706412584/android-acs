@@ -680,8 +680,30 @@ class FloatingAssistantView(
           askUserQuestionsOnMain(questions)
         }
     )
-    orchestrator.setProjectBindingHandler { conversationId, reason, cancellation ->
-      askProjectBindingOnMain(conversationId, reason, cancellation)
+    // 带 default 方法的 Java 接口不能写成 SAM lambda，用显式 object。
+    orchestrator.setProjectBindingHandler(
+        object : AgentOrchestrator.ProjectBindingHandler {
+          override fun choose(
+              conversationId: String,
+              reason: String,
+              intent: com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent,
+              cancellation: com.tom.rv2ide.ai.protocol.ModelCancellationToken,
+          ): AgentOrchestrator.ProjectBindingHandler.BindingChoice? =
+              askProjectBindingOnMain(conversationId, reason, intent, cancellation)
+        })
+    // create_project 的「创建后打开」出口：宿主同步答复是否受理（编辑器宿主 true），
+    // 未受理（主页/悬浮，默认 false）时工具如实报 opened=false 并提示从主页打开。
+    // 不能无条件 true（审查 M6）：那会让所有宿主都谎报「已打开」。
+    orchestrator.settings.setProjectOpener { projectDir ->
+      // onOpenProjectRequested 是同步返回的：当前宿主能否打开在此刻可知。
+      // 仍包一层 runCatch：宿主实现抛异常时按未受理降级，不把创建成功变失败。
+      try {
+        host.onOpenProjectRequested(projectDir)
+      } catch (e: Exception) {
+        com.tom.rv2ide.ai.tool.api.ErrorLog.record(
+            "agent", "打开新项目失败：${projectDir.absolutePath}", e, null)
+        false
+      }
     }
     // 上下文用量回主线程画圆环。回调来自 agent 循环线程，且每轮都会触发，
     // 因此这里只做一次「写两个字段 + invalidate」。
@@ -721,6 +743,7 @@ class FloatingAssistantView(
     liveViews.remove(orchestrator)
     orchestrator.setContextUsageListener(null)
     orchestrator.setProjectBindingHandler(null)
+    orchestrator.settings.setProjectOpener(null)
   }
 
   /** 从存活视图集合中摘除自己（仅 [dispose] 调用，见 [liveViewSet]）。 */
@@ -2645,6 +2668,12 @@ class FloatingAssistantView(
           // 同 REASONING_DELTA：入队后可能已切到草稿，不能再回填旧会话的卡片。
           if (displayedConversationId != conversationId) return@launch
           if (call?.name == com.tom.rv2ide.ai.tool.api.ToolNames.REQUEST_PROJECT_BINDING && !result.isError) {
+            reloadConversations()
+          }
+          // create_project 成功：会话已绑定新项目（或切到新项目）——刷新抽屉的
+          // 工作区投影与会话列表，否则用户要等下次展开才看到新项目。
+          if (call?.name == com.tom.rv2ide.ai.tool.api.ToolNames.CREATE_PROJECT && !result.isError) {
+            applyWorkspaceProjection(orchestrator.workspaceOf(conversationId))
             reloadConversations()
           }
           // 回填目标卡片。**优先按调用 id 配对**（toolCardIdByCallId）——并行派遣时
@@ -5032,27 +5061,161 @@ class FloatingAssistantView(
   }
 
   /** 工具线程等待选择；仅路由到当前可见且显示目标会话的面板。 */
+  /** 二选一的选项标记：模型意图「新建」时把创建项排在第一位并标注推荐。 */
   private fun askProjectBindingOnMain(
       conversationId: String,
       reason: String,
+      intent: com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent,
       cancellation: com.tom.rv2ide.ai.protocol.ModelCancellationToken,
-  ): File? {
+  ): com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler.BindingChoice? {
     if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return null
     val handler = android.os.Handler(android.os.Looper.getMainLooper())
     val latch = java.util.concurrent.CountDownLatch(1)
     val finished = java.util.concurrent.atomic.AtomicBoolean(false)
-    val result = java.util.concurrent.atomic.AtomicReference<File?>(null)
+    val result =
+        java.util.concurrent.atomic.AtomicReference<
+            com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler.BindingChoice?>(
+            null)
     val cancelUi = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
-    val complete: (File?) -> Unit = { selected ->
+
+    fun complete(
+        choice:
+            com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler.BindingChoice?) {
       if (finished.compareAndSet(false, true)) {
-        result.set(selected)
+        result.set(choice)
         latch.countDown()
       }
     }
+
+    fun proceedWithSelection(target: FloatingAssistantView) {
+      // 用户选了「绑定已有」：走既有项目选择器（最近项目列表）。
+      cancelUi.set(
+          target.showProjectSelection(conversationId, reason) { project ->
+            complete(
+                if (project == null) null
+                else
+                    com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler
+                        .BindingChoice.bound(project))
+          })
+    }
+
+    fun showChoice(target: FloatingAssistantView, guard: com.tom.rv2ide.artificial.agent.host.DialogTimeouts.Guard) {
+      val createLabel = context.getString(com.tom.rv2ide.R.string.acs_assistant_choice_option_create)
+      val bindLabel = context.getString(com.tom.rv2ide.R.string.acs_assistant_choice_option_bind)
+      val subtitle =
+          context.getString(
+              if (intent == com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent.CREATE)
+                  com.tom.rv2ide.R.string.acs_assistant_choice_subtitle_create
+              else com.tom.rv2ide.R.string.acs_assistant_choice_subtitle_auto)
+      // 只读模式下不提供「创建新项目」：create_project 是 WRITE 类工具必被拒，
+      // 给这个选项只会引导模型走一条死路（审查 m12）。
+      if (settings.permissionMode ==
+          com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_READONLY) {
+        proceedWithSelection(target)
+        return
+      }
+      val panel = target.composePanel
+      if (panel != null) {
+        // Compose 路径：复用询问面板（isProjectBinding=true 的同一形态）。
+        val id = "project-choice-" + System.nanoTime()
+        panel.askQuestion(
+            com.tom.rv2ide.artificial.agent.compose.compat.PendingUserQuestion(
+                id = id,
+                questions =
+                    listOf(
+                        com.tom.rv2ide.artificial.agent.compose.compat.QuestionItem(
+                            question = subtitle,
+                            header =
+                                context.getString(
+                                    com.tom.rv2ide.R.string.acs_assistant_choice_title),
+                            options =
+                                listOf(
+                                    com.tom.rv2ide.artificial.agent.compose.compat
+                                        .QuestionOption(
+                                        createLabel,
+                                        context.getString(
+                                            com.tom.rv2ide.R.string
+                                                .acs_assistant_choice_option_create_desc)),
+                                    com.tom.rv2ide.artificial.agent.compose.compat
+                                        .QuestionOption(
+                                        bindLabel,
+                                        context.getString(
+                                            com.tom.rv2ide.R.string
+                                                .acs_assistant_choice_option_bind_desc)))),
+                        ),
+                isProjectBinding = true,
+                confirmLabel =
+                    context.getString(
+                        com.tom.rv2ide.R.string.acs_assistant_choice_confirm),
+            )) { answer ->
+          val selected = answer?.answers?.firstOrNull()?.selected?.singleOrNull()
+          when (selected) {
+            createLabel ->
+                complete(
+                    com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler
+                        .BindingChoice.createRequested())
+            bindLabel -> proceedWithSelection(target)
+            else -> complete(null)
+          }
+        }
+        cancelUi.set { panel.cancelPendingQuestion(id) }
+      } else {
+        // XML 兜底路径：MaterialAlertDialog 单选。
+        // pendingBind：用户点了「绑定已有项目」——本弹窗关闭后由既有选择器接续，
+        // latch 保持等待直到第二段选择完成。**不能**在这里先 complete(DECLINED)
+        // ——complete 会 countDown latch，agent 立刻拿到「拒绝」，第二段的
+        // 选择结果再进来时已是 no-op（绑定静默失效）。
+        var pendingCreate = false
+        var pendingBind = false
+        val dialog =
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                .setTitle(com.tom.rv2ide.R.string.acs_assistant_choice_title)
+                .setMessage(subtitle)
+                .setPositiveButton(createLabel) { _, _ ->
+                  pendingCreate = true
+                  complete(
+                      com.tom.rv2ide.artificial.agent.AgentOrchestrator.ProjectBindingHandler
+                          .BindingChoice.createRequested())
+                }
+                .setNegativeButton(
+                    com.tom.rv2ide.R.string.acs_assistant_choice_option_bind) { _, _ ->
+                      // 不 complete：保持 latch 等待，由接续的选择器收尾
+                      // （其 onResult 会 complete(bound) 或 complete(null)）。
+                      pendingBind = true
+                      handler.post { proceedWithSelection(this) }
+                    }
+                .setNeutralButton(
+                    com.tom.rv2ide.R.string.acs_assistant_keep_unbound) { _, _ -> complete(null) }
+                .create()
+        dialog.setOnDismissListener {
+          if (!pendingCreate && !pendingBind) {
+            // 用户点外部关闭：视为拒绝，不再接续绑定选择器。
+            // pendingBind 时本弹窗的 dismiss 是「进入第二段」的正常路径，不能终结等待。
+            complete(null)
+          }
+        }
+        target.host.prepareDialog(dialog)
+        dialog.show()
+        guard.attach(dialog)
+        cancelUi.set {
+          if (!pendingCreate && !pendingBind) dialog.dismiss()
+        }
+      }
+    }
+
     cancellation.onCancel {
       complete(null)
       handler.post { cancelUi.get()?.invoke() }
     }
+    // 超时守卫（审查 m4）：覆盖整条链（二选一弹窗 + 可能接续的项目选择器）。
+    // 超时即收掉当前 UI 并按「拒绝」唤醒等待方——否则弹窗会一直挂着，
+    // 而本次运行卡到 await 上限。
+    val guard =
+        com.tom.rv2ide.artificial.agent.host.DialogTimeouts.Guard {
+          complete(null)
+          handler.post { cancelUi.get()?.invoke() }
+        }
+        .start()
     handler.post {
       if (!finished.get()) {
         val target = this.takeIf {
@@ -5060,15 +5223,22 @@ class FloatingAssistantView(
         } ?: liveViews[orchestrator]?.firstOrNull {
           it.canSelectProject(conversationId)
         }
-        if (target == null) complete(null)
-        else cancelUi.set(target.showProjectSelection(conversationId, reason, complete))
+        when {
+          target == null -> complete(null)
+          // 旧语义直连：明确要绑定时直接列最近项目，不先问「新建还是绑定」。
+          intent == com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent.BIND ->
+              proceedWithSelection(target)
+          else -> showChoice(target, guard)
+        }
       }
     }
     try {
-      latch.await(com.tom.rv2ide.artificial.agent.host.DialogTimeouts.AWAIT_MS,
+      latch.await(
+          com.tom.rv2ide.artificial.agent.host.DialogTimeouts.AWAIT_MS,
           java.util.concurrent.TimeUnit.MILLISECONDS)
       return result.get().takeUnless { cancellation.isCancelled }
     } finally {
+      guard.cancel()
       complete(null)
       handler.post { cancelUi.get()?.invoke() }
     }

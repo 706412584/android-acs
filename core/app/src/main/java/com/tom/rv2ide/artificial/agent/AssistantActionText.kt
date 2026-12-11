@@ -108,7 +108,7 @@ object AssistantActionText {
    * 从工具参数里取出「给用户看的对象名」。
    *
    * <p>路径压到末两段：完整绝对路径在状态条里放不下，而用户靠文件名就能认出是哪个文件
-   * （`cpp/Renderer.cpp` 比 `/data/data/com.tom.rv2ide/files/home/.../Renderer.cpp` 有效得多）。
+   * （`cpp/Renderer.cpp` 比 `/data/data/dev.acs.ide/files/home/.../Renderer.cpp` 有效得多）。
    *
    * <p><b>命令保留完整内容</b>（不取首个 token）：用户明确要求「显示完整命令动作」。
    * `./gradlew clean --offline` 与 `./gradlew assembleDebug` 对用户是两件事，

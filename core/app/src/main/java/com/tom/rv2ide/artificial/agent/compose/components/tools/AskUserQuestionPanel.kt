@@ -241,7 +241,12 @@ internal fun AskUserQuestionPanel(
               onConfirm(UserQuestionAnswer(answers))
             }) {
           Text(
-              text = if (question.isProjectBinding) stringResource(com.tom.rv2ide.R.string.acs_assistant_bind_confirm) else AskStrings.CONFIRM,
+              // 二选一弹窗（创建/绑定）经 confirmLabel 覆盖默认的「绑定项目」：
+              // 那个模式下的确认语义是「按所选选项继续」，不是绑定动作本身。
+              text = question.confirmLabel
+                  ?: if (question.isProjectBinding)
+                      stringResource(com.tom.rv2ide.R.string.acs_assistant_bind_confirm)
+                  else AskStrings.CONFIRM,
               style = MaterialTheme.typography.labelMedium,
               textAlign = TextAlign.Center)
         }

@@ -69,6 +69,16 @@ object TemplateRegistry {
   fun getTemplateByName(displayName: String): Template? {
     return templates.find { it.displayName == displayName }
   }
+
+  /**
+   * 按 id 取模板（AI 创建项目工具的 template_id 入口）。
+   *
+   * <p>id 即实现类 simpleName（见 [Template.templateId]），与向导的模板判定逻辑同一套
+   * 命名。取 null 表示模板不存在，调用方应报错并引导先 list 模板。
+   */
+  fun getTemplateById(templateId: String): Template? {
+    return templates.find { it.templateId == templateId }
+  }
 }
 
 /**

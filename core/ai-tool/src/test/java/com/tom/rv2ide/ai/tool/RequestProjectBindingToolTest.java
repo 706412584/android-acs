@@ -60,7 +60,7 @@ final class RequestProjectBindingToolTest {
     return new JSONObject().put("reason", reason);
   }
 
-  private static ToolContext context(Binding binding) {
+  private static ToolContext context(ProjectBindingPort binding) {
     return ToolContext.builder().projectBinding(binding).build();
   }
 
@@ -300,5 +300,90 @@ final class RequestProjectBindingToolTest {
     assertEquals("bind", result.getToolCallId());
     assertEquals(project.toString(), context.getHomePath());
     assertEquals(List.of("只读分析源码"), binding.reasons);
+  }
+
+  // ---- intent / decision 扩展 ----
+
+  /** intent 路径的 fake：decision 可注入；不继承 Binding（其字段私有）。 */
+  private static final class DecisionBinding implements ProjectBindingPort {
+    final java.util.List<String> reasons = new ArrayList<>();
+    com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision decision =
+        com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.DECLINED;
+
+    @Override public String getWorkspacePath() {
+      return decision == com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.BOUND
+          ? "/selected/project" : "";
+    }
+
+    @Override public String getSystemPrompt() {
+      return "workspace=" + getWorkspacePath();
+    }
+
+    @Override public boolean requestBinding(String reason) {
+      reasons.add(reason);
+      return decision == com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.BOUND;
+    }
+
+    @Override
+    public com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision requestBinding(
+        String reason, com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent intent)
+        throws Exception {
+      reasons.add(reason);
+      return decision;
+    }
+  }
+
+  @Test
+  void createRequestedDecisionGuidesModelToCreateProject() {
+    DecisionBinding binding = new DecisionBinding();
+    binding.decision = com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.CREATE_REQUESTED;
+    RequestProjectBindingTool tool = new RequestProjectBindingTool();
+
+    ToolResult result = tool.execute(request("用户要新建项目").put("intent", "create"), context(binding));
+
+    assertFalse(result.isError(), result.getContent());
+    assertTrue(result.getContent().contains("list_project_templates"), result.getContent());
+    assertTrue(result.getContent().contains("create_project"), result.getContent());
+    assertEquals("", binding.getWorkspacePath(), "CREATE_REQUESTED 不得改写工作目录");
+    assertFalse(context(binding).allowsTool("file_read"), "仍未绑定，本地工具继续被拒");
+  }
+
+  @Test
+  void defaultRequestStillWorksForLegacyBindings() {
+    // 旧实现（不覆写带 intent 的默认方法）经默认实现走两态语义。
+    Binding binding = new Binding();
+    RequestProjectBindingTool tool = new RequestProjectBindingTool();
+
+    ToolResult result = tool.execute(request("读取源码"), context(binding));
+
+    assertFalse(result.isError());
+    assertTrue(result.getContent().contains("未绑定项目"), result.getContent());
+  }
+
+  @Test
+  void invalidIntentIsRejectedWithoutConsumingRequest() {
+    DecisionBinding binding = new DecisionBinding();
+    RequestProjectBindingTool tool = new RequestProjectBindingTool();
+
+    ToolResult invalid = tool.execute(request("读取源码").put("intent", "destroy"), context(binding));
+    assertTrue(invalid.isError(), invalid.getContent());
+    assertTrue(invalid.getContent().contains("intent"), invalid.getContent());
+    // 必须在 corrected 之前断言：合法调用当然会消耗这次询问机会。
+    assertTrue(binding.reasons.isEmpty(), "非法 intent 不得消耗唯一一次询问机会");
+
+    ToolResult corrected = tool.execute(request("读取源码").put("intent", "bind"), context(binding));
+    assertFalse(corrected.isError(), corrected.getContent());
+    assertEquals(List.of("读取源码"), binding.reasons);
+  }
+
+  @Test
+  void bindCreatedProjectDefaultsToRefusalWhenNotOverridden() {
+    // 钉住默认语义：未覆写的实现必须保持默认拒绝，避免误绑定。
+    DecisionBinding binding = new DecisionBinding();
+    try {
+      assertFalse(binding.bindCreatedProject("/new/project"));
+    } catch (Exception e) {
+      throw new AssertionError("default bindCreatedProject must not throw", e);
+    }
   }
 }

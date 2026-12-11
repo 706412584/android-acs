@@ -50,6 +50,41 @@ interface Template {
   val isCrossPlatform: Boolean
     get() = false
 
+  /**
+   * 模板 id：create_project 工具与模板目录用的稳定标识。
+   *
+   * <p>默认取实现类 simpleName（如 "EmptyActivity"、"McuEsp32Template"）——它与
+   * {@link AtcWizardDialog} 现有的模板判定逻辑（按 simpleName 匹配）同一套名字，
+   * 不引入第二套命名。需要别名时再覆写。
+   */
+  val templateId: String
+    get() = this.javaClass.simpleName
+
+  /**
+   * 模板大类（AI 创建项目工具用）：
+   * "android"（Gradle Android 工程）/ "firmware"（单片机纯 C 工程）/ "other"。
+   *
+   * <p>firmware 模板不生成 Gradle 工程：不需要 package_name，语言字段不适用。
+   */
+  val templateKind: String
+    get() = "android"
+
+  /** 模板支持的源码语言（"kotlin" / "java"）。空列表表示语言不适用（固件）。 */
+  val supportedLanguages: List<String>
+    get() = listOf("kotlin", "java")
+
+  /** 是否需要 package_name（android 模板 true，固件模板 false）。 */
+  val needsPackageName: Boolean
+    get() = templateKind != "firmware"
+
+  /** 是否需要 NDK（原生 C++ 模板）。 */
+  val needsNdk: Boolean
+    get() = false
+
+  /** 是否强制保存在 ACS 主目录（GameActivity 的既有约束）。 */
+  val requiresAcsHomeProjectsDir: Boolean
+    get() = false
+
   val templateType: TemplateType
 
   /**

@@ -55,7 +55,7 @@ public final class AssistantActionTextTest {
     String target =
         AssistantActionText.INSTANCE.targetOf(
             "file_edit",
-            "{\"file_path\":\"/data/data/com.tom.rv2ide/files/home/ACSProjects/MyGameActivity/app/src/main/cpp/Renderer.h\"}");
+            "{\"file_path\":\"/data/data/dev.acs.ide/files/home/ACSProjects/MyGameActivity/app/src/main/cpp/Renderer.h\"}");
 
     assertEquals("cpp/Renderer.h", target);
   }
@@ -73,7 +73,7 @@ public final class AssistantActionTextTest {
   public void shellCommandKeepsItsFullText() {
     // 用户明确要求「显示完整命令动作」：`./gradlew clean` 与 `./gradlew assembleDebug`
     // 是两件事，只显示首个 token 等于什么都没说。
-    String command = "cd /data/data/com.tom.rv2ide/files/home/ACSProjects/MyGameActivity && ./gradlew clean";
+    String command = "cd /data/data/dev.acs.ide/files/home/ACSProjects/MyGameActivity && ./gradlew clean";
     String target = AssistantActionText.INSTANCE.targetOf("shell_execute", "{\"command\":\"" + command + "\"}");
 
     assertEquals(command, target);

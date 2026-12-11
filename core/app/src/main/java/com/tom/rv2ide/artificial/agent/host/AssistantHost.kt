@@ -136,6 +136,17 @@ interface AssistantHost {
   }
 
   /**
+   * 请求宿主**打开一个项目**（create_project 成功后的收尾）。
+   *
+   * <p>与 [onOpenFileRequested] 的区别：文件打开切编辑器标签，项目打开走
+   * MainActivity.openProject 的会话语义（新会话/切标签、编辑器 Activity 单实例）。
+   * 默认 false：主页/真全屏/悬浮宿主没有这条链路，工具自动降级为「只绑定不打开」。
+   *
+   * @return true 表示宿主已发起打开
+   */
+  fun onOpenProjectRequested(projectDir: java.io.File): Boolean = false
+
+  /**
    * 请求宿主切到指定 id 的侧栏标签页（顶栏工作台入口：Git / 终端）。
    *
    * <p><b>为什么按 id 而不是按页类型</b>：侧栏页由 `ActionItem` 注册表管理

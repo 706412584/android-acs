@@ -74,6 +74,7 @@ import kotlinx.coroutines.withContext
  */
 class ReactNative : Template {
   override val displayName = "React Native"
+  override val supportedLanguages = listOf("kotlin")
   override val description =
       "跨平台：用 JavaScript / TypeScript 写界面，同一套代码可出 Android 与 iOS。" +
           "编辑器内置 TS 补全；首次使用需在终端执行 npm install"

@@ -36,7 +36,7 @@ arm64 的 4.1.2 来自 ACS 自带的仓库。所以本机上**能用的 CMake �
 判断某个版本能不能跑：
 
 ```sh
-/data/data/com.tom.rv2ide/files/home/android-sdk/cmake/<版本>/bin/cmake --version
+/data/data/dev.acs.ide/files/home/android-sdk/cmake/<版本>/bin/cmake --version
 ```
 
 能正常输出版本号才可用。只看目录名或版本号高低会选错。

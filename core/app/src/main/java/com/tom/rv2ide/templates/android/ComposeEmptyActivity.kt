@@ -41,6 +41,9 @@ import com.tom.rv2ide.templates.preferences.Options
 
 class ComposeEmptyActivity : Template {
   override val displayName = "Compose Activity"
+  // 本模板强制 Kotlin（见 TemplateProjectCreator.resolveLanguage）——
+  // 元数据如实报单语言，让模型在参数阶段就拿对，而不是静默改写。
+  override val supportedLanguages = listOf("kotlin")
   override val description = "Jetpack Compose 声明式 UI 入门：单 Activity + Compose 界面，纯 Kotlin 写界面"
   override val templateType = Template.TemplateType.ACTIVITY
 

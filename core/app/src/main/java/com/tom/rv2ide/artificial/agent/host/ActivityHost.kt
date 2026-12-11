@@ -83,6 +83,14 @@ class ActivityHost(
      * 其余宿主传 null 时点击静默忽略（与 [onOpenFile] 同一套降级约定）。
      */
     override val onOpenSidebarPage: ((String) -> Unit)? = null,
+    /**
+     * 打开一个项目的出口（create_project 创建后的收尾）。
+     *
+     * <p>可空——只有**编辑器**宿主有这条链路（经 MainActivity.openProject 的
+     * 会话语义切项目）。返回 true/false 表示宿主是否受理（默认 null → false，
+     * 工具降级为「只绑定会话不打开」）。
+     */
+    private val onOpenProject: ((java.io.File) -> Boolean)? = null,
 ) : AssistantHost {
 
   override fun canShowProjectSelection(): Boolean =
@@ -91,6 +99,9 @@ class ActivityHost(
               ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
 
   override fun widthPx(): Int = container.resources.displayMetrics.widthPixels
+
+  override fun onOpenProjectRequested(projectDir: java.io.File): Boolean =
+      onOpenProject?.invoke(projectDir) ?: false
 
   override fun onOpenFileRequested(file: java.io.File) {
     onOpenFile?.invoke(file)

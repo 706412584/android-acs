@@ -81,4 +81,14 @@ public final class RunToolSettings implements ToolSettingsPort {
   @Override public List<String> askUserQuestion(List<Question> questions) {
     return delegate.askUserQuestion(questions);
   }
+
+  /**
+   * 必须显式转发：不覆写时落到接口默认 {@code false}，宿主注入的
+   * {@code ProjectOpener} 会被这个包装层吞掉（create_project 的
+   * open_in_editor 永远失败）。本包装层的既有约定就是逐方法委托，
+   * 新增 default 方法时同样要在这里补一行。
+   */
+  @Override public boolean openProjectInEditor(java.io.File projectDir) {
+    return delegate.openProjectInEditor(projectDir);
+  }
 }

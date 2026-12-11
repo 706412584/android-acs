@@ -227,7 +227,7 @@ class ConversationListAdapter(
      * 取路径最后一段作为项目名。
      *
      * <p>只显示 basename 而不是完整路径：抽屉只有 240dp 宽，完整路径（
-     * `/data/data/com.tom.rv2ide/files/home/ACSProjects/MyGameActivity`）
+     * `/data/data/dev.acs.ide/files/home/ACSProjects/MyGameActivity`）
      * 会把这一行撑成一串省略号。完整路径放在标题栏的 tooltip 里。
      *
      * <p>末尾有分隔符时先剥掉，否则 `.../MyGameActivity/` 会取到空串。

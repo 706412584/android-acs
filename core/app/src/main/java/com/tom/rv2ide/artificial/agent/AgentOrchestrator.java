@@ -253,9 +253,70 @@ public final class AgentOrchestrator {
   /** 当前工作区根目录，由 {@link #setWorkspace} 设置。 */
   private File workspace;
 
+  /**
+   * 宿主的项目选择回调。
+   *
+   * <p>返回值从 {@code File}（null=拒绝）升级为「用户决定」：用户可能选「新建项目」——
+   * 这不是绑定也不是拒绝。旧实现方只覆写 {@link #chooseProject} 时行为退化为两态
+   * （null=DECLINED，非 null=BOUND），与既有语义完全兼容。
+   */
   public interface ProjectBindingHandler {
-    File chooseProject(String conversationId, String reason, ModelCancellationToken cancellation)
-        throws Exception;
+
+    /** 用户在弹窗里的决定。 */
+    final class BindingChoice {
+      public static final BindingChoice DECLINED = new BindingChoice(null, false);
+      final File project;
+      /** 与「拒绝」区分的「用户要新建项目」标记（不靠哨兵 File，见审查 m6）。 */
+      final boolean create;
+
+      BindingChoice(File project, boolean create) {
+        this.project = project;
+        this.create = create;
+      }
+
+      public static BindingChoice bound(File project) {
+        return new BindingChoice(project, false);
+      }
+
+      public static BindingChoice createRequested() {
+        return new BindingChoice(null, true);
+      }
+
+      public boolean isCreateRequested() {
+        return create;
+      }
+
+      public File projectOrNull() {
+        return create ? null : project;
+      }
+    }
+
+    /**
+     * 新入口（唯一抽象语义）：按意图询问，返回用户的完整决定
+     * （绑定哪个 / 拒绝 / 要新建）。实现方覆写它即可。
+     *
+     * <p>默认实现抛异常而不是回环调 {@link #chooseProject}——两个 default 方法
+     * 互相转发时，两边都不覆写的实现会无限递归（StackOverflowError），
+     * 显式失败比栈溢出好定位（审查 m7）。
+     */
+    default BindingChoice choose(String conversationId, String reason,
+        com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent intent,
+        ModelCancellationToken cancellation) throws Exception {
+      // 单一实现入口：宿主覆写 choose。保留本方法体仅为接口默认，
+      // 实际实现（FloatingAssistantView）总是显式覆写。
+      File selected = chooseProject(conversationId, reason, cancellation);
+      return selected == null ? BindingChoice.DECLINED : BindingChoice.bound(selected);
+    }
+
+    /**
+     * 旧两态入口（兼容保留）：返回 null 视为拒绝。
+     * 默认实现经新入口走，未覆写任何一边时抛异常（防递归）。
+     */
+    default File chooseProject(String conversationId, String reason,
+        ModelCancellationToken cancellation) throws Exception {
+      throw new UnsupportedOperationException(
+          "宿主必须实现 ProjectBindingHandler.choose（或 chooseProject）之一");
+    }
   }
 
   private volatile ProjectBindingHandler projectBindingHandler;
@@ -307,16 +368,64 @@ public final class AgentOrchestrator {
     @Override public String getWorkspacePath() { return path; }
 
     @Override public boolean requestBinding(String reason) throws Exception {
+      return requestBinding(reason,
+          com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent.AUTO)
+          == com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.BOUND;
+    }
+
+    @Override
+    public com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision requestBinding(
+        String reason, com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingIntent intent)
+        throws Exception {
       ProjectBindingHandler handler = projectBindingHandler;
-      if (handler == null || cancellation.isCancelled()) return false;
-      File selected = handler.chooseProject(conversationId, reason, cancellation);
-      if (selected == null) return false;
+      if (handler == null || cancellation.isCancelled()) {
+        return com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.DECLINED;
+      }
+      ProjectBindingHandler.BindingChoice choice =
+          handler.choose(conversationId, reason, intent, cancellation);
+      if (choice == null || choice.isCreateRequested()) {
+        return choice != null && choice.isCreateRequested()
+            ? com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.CREATE_REQUESTED
+            : com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.DECLINED;
+      }
+      File selected = choice.projectOrNull();
+      if (selected == null) {
+        return com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.DECLINED;
+      }
       String selectedPath = selectableProjectPath(selected);
       synchronized (cancellation) {
         if (cancellation.isCancelled()
-            || activeCancellations.get(conversationId) != cancellation) return false;
+            || activeCancellations.get(conversationId) != cancellation) {
+          return com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.DECLINED;
+        }
         ConversationSummary summary =
             conversationStore.bindWorkspace(conversationId, "", selectedPath);
+        path = summary.getCwd();
+        systemPrompt = promptFactory.get();
+      }
+      return com.tom.rv2ide.ai.tool.ProjectBindingPort.BindingDecision.BOUND;
+    }
+
+    @Override public boolean bindCreatedProject(String projectPath) throws Exception {
+      if (projectPath == null || projectPath.trim().isEmpty()) return false;
+      File project = new File(projectPath);
+      if (!project.isDirectory() || project.getParentFile() == null) {
+        return false;
+      }
+      // 期望 cwd 是当前绑定（可能为空 = 未绑定）；已绑定旧项目时是「切到新项目」。
+      String expectedCwd = cwdOf(conversationId);
+      if (expectedCwd == null) {
+        return false; // 会话不存在——绑定无从谈起。
+      }
+      String canonical = project.getCanonicalPath();
+      synchronized (cancellation) {
+        if (cancellation.isCancelled()
+            || activeCancellations.get(conversationId) != cancellation) {
+          return false;
+        }
+        // 新项目刚创建，不在「最近项目」里是正常的——不经过 selectableProjectPath。
+        ConversationSummary summary =
+            conversationStore.bindWorkspace(conversationId, expectedCwd, canonical);
         path = summary.getCwd();
         systemPrompt = promptFactory.get();
       }
@@ -2119,6 +2228,12 @@ public final class AgentOrchestrator {
     // 用户作答后唤醒 agent 循环继续执行。
     registry.register(new com.tom.rv2ide.ai.tool.AskUserQuestionTool());
     registry.register(new com.tom.rv2ide.ai.tool.RequestProjectBindingTool());
+    // 项目创建（与向导同一条模板链路）：查模板只读、创建需确认。创建成功后把会话
+    // 绑定到新项目——这正是「未绑定会话通过创建获得项目」的合法路径。
+    com.tom.rv2ide.ai.tool.ProjectCreationPort creationPort =
+        new com.tom.rv2ide.artificial.agent.tool.TemplateProjectCreationPort(appContext);
+    registry.register(new com.tom.rv2ide.ai.tool.ListProjectTemplatesTool(creationPort));
+    registry.register(new com.tom.rv2ide.ai.tool.CreateProjectTool(creationPort));
 
     // shell 执行（后端由配置决定：Termux 或 Shizuku）。
     //
@@ -3125,8 +3240,14 @@ public final class AgentOrchestrator {
       if (!chatMode.allowsTools()) return prompt;
       if (path.isEmpty()) {
         return prompt + "\n\n当前会话未绑定项目。普通聊天、知识问答无需项目。"
-            + "需要读取、修改或构建工程时，可调用 request_project_binding 请求用户选择项目。"
-            + "用户可以拒绝或关闭；同一任务不要重复申请，不得猜测目录或使用最近项目。";
+            + "需要项目时调用 request_project_binding：\n"
+            + "- 用户明确想新建项目（如「帮我建一个…」「从头做一个…」）→ 传 intent=create，"
+            + "用户确认新建后走 list_project_templates → create_project；\n"
+            + "- 只是需要读取/修改/构建工程、新建还是已有不确定 → intent=auto，"
+            + "由用户在弹窗里选「创建新项目 / 绑定已有项目」；\n"
+            + "用户可以拒绝或关闭；同一任务不要重复申请，不得猜测目录或使用最近项目。\n"
+            + "create_project 缺项目名/包名时用 ask_user_question 询问用户，不要编造。"
+            + "创建成功后会话自动绑定新项目，可直接继续后续工作。";
       }
       String memories = memoryStore.renderForPrompt(userRequest, MAX_MEMORIES_PER_RUN);
       if (!memories.isEmpty()) prompt += "\n\n[ 已知信息 ]\n" + memories;
@@ -3836,6 +3957,17 @@ public final class AgentOrchestrator {
       // 读取失败不授权任何工作区。
     }
     return null;
+  }
+
+  /**
+   * 指定会话当前绑定的项目目录；未绑定/读取失败返回 null。
+   *
+   * <p>给 UI 在 create_project 成功后刷新工作区投影用（不能拿视图自己的
+   * `workspace` 字段——它只在会话切换时更新，工具中途改绑它不知道）。
+   */
+  public java.io.File workspaceOf(String conversationId) {
+    String cwd = cwdOf(conversationId);
+    return cwd == null || cwd.isEmpty() ? null : new java.io.File(cwd);
   }
 
   private com.tom.rv2ide.ai.tool.DiffRecorder newDiffRecorder() {

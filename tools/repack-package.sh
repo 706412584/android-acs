@@ -29,7 +29,9 @@ set -euo pipefail
 
 REPO="https://packages-cf.termux.dev/apt/termux-main"
 SRC_PKG_NAME="com.termux"
-DST_PKG_NAME="com.tom.rv2ide"
+# 目标前缀 = 新版安装身份（dev.acs.ide，见 BuildConfig.applicationId）。
+# 旧版（com.tom.rv2ide）的 deb 不要再用本脚本产出——两个 App 是不同的沙盒。
+DST_PKG_NAME="${DST_PKG_NAME:-dev.acs.ide}"
 OUT_DIR="${OUT_DIR:-./repacked}"
 ARCH="${ARCH:-aarch64}"
 VERSION=""

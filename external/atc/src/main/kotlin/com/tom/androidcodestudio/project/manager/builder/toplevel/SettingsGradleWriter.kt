@@ -173,7 +173,15 @@ class SettingsGradleConfigBuilder {
 
   fun dependencyResolution(body: String) = apply { this.dependencyResolutionBody = body }
 
-  fun rootProjectName(name: String) = apply { this.rootProjectName = name }
+  fun rootProjectName(name: String) = apply {
+    // 纵深防御：rootProject.name 会原样进 settings.gradle(.kts) 的字符串字面量，
+    // 引号/反斜杠/换行能跳出字符串注入任意脚本。合法的项目目录名（字母数字下划线）
+    // 不会命中这些字符；命中即拒绝，而不是转义后生成一个怪名字的工程。
+    require(!name.contains('"') && !name.contains('\\') && !name.contains('\n') && !name.contains('\r') && !name.contains('$')) {
+      "Root project name contains characters not allowed in a Gradle string literal: $name"
+    }
+    this.rootProjectName = name
+  }
 
   fun include(vararg modules: String) = apply { this.includes.addAll(modules) }
 

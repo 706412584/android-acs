@@ -66,6 +66,7 @@ import kotlinx.coroutines.withContext
  */
 class Flutter : Template {
   override val displayName = "Flutter"
+  override val supportedLanguages = listOf("kotlin")
   override val description =
       "跨平台：一份 Dart 代码出 Android、iOS、网页。编辑器内置 Dart 补全；" +
           "装了 Flutter SDK 可在手机上本地出 APK，也可云端出包"

@@ -21,19 +21,19 @@ command -v node    → 找不到
 
 - 不能假设 `$PREFIX`、`$HOME`、`$LD_LIBRARY_PATH` 已存在
 - 要用 Termux 里的程序，必须写**绝对路径**或自己先 export
-- Termux 前缀固定为 `/data/data/com.tom.rv2ide/files/usr`
+- Termux 前缀固定为 `/data/data/dev.acs.ide/files/usr`
 
 想用 Termux 环境时，命令开头加上：
 
 ```sh
-export PREFIX=/data/data/com.tom.rv2ide/files/usr
+export PREFIX=/data/data/dev.acs.ide/files/usr
 export PATH="$PREFIX/bin:$PATH"
 export LD_LIBRARY_PATH="$PREFIX/lib"
 ```
 
 ## 项目位置
 
-用户项目在 `/data/data/com.tom.rv2ide/files/home/ACSProjects/<项目名>/`。
+用户项目在 `/data/data/dev.acs.ide/files/home/ACSProjects/<项目名>/`。
 这是 app 私有目录，不是 `/sdcard`。
 
 ## 可用的 shell 后端

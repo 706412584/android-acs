@@ -100,6 +100,20 @@ public final class ToolNames {
     public static final String ASK_USER_QUESTION = "ask_user_question";
     public static final String REQUEST_PROJECT_BINDING = "request_project_binding";
     /**
+     * 列出创建项目向导支持的全部模板（含非 Android 模板）及其元数据。
+     *
+     * <p>与 {@link #CREATE_PROJECT} 配对：模型先经本工具拿到 template_id 与每个模板
+     * 需要哪些参数，再发起创建。清单唯一来源是应用内的模板注册表，不维护第二份。
+     */
+    public static final String LIST_PROJECT_TEMPLATES = "list_project_templates";
+    /**
+     * 用现有模板创建项目（复用创建项目向导的同一套生成链路）。
+     *
+     * <p>写类工具：需用户确认。成功后可把当前会话绑定到新项目（默认绑定），
+     * 后续 file_read / gradle_build 等直接作用于新项目。
+     */
+    public static final String CREATE_PROJECT = "create_project";
+    /**
      * 按需加载工具的发现入口：在延迟加载目录（当前是 MCP 工具）里按关键词检索，
      * 命中后把这些工具的完整定义放进后续每轮请求的 tools 数组。
      *

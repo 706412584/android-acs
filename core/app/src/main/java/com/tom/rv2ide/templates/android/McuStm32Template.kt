@@ -37,6 +37,8 @@ class McuStm32Template : Template {
       "STM32 单片机 C 固件工程（向量表 + blink，F4 系列）。烧录走 UART " +
           "bootloader——AI 助手 mcu_stm32 工具，手机经串口板直连"
   override val templateType = Template.TemplateType.OTHER
+  override val templateKind = "firmware"
+  override val supportedLanguages = emptyList<String>()
 
   override suspend fun create(
       context: Context,

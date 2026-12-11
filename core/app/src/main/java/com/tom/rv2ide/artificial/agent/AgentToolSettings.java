@@ -23,6 +23,7 @@ import com.tom.rv2ide.ai.tool.DangerousToolDecision;
 import com.tom.rv2ide.ai.tool.RunApprovedRuleStore;
 import com.tom.rv2ide.ai.tool.ToolPermissionRule;
 import com.tom.rv2ide.ai.tool.ToolSettingsPort;
+import java.io.File;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -246,6 +247,29 @@ public final class AgentToolSettings implements ToolSettingsPort {
       return null;
     }
     return a.ask(questions);
+  }
+
+  /**
+   * 「创建项目后在编辑器打开」的宿主出口。与 confirmer/asker 同一条注入链：UI 宿主
+   * 装配时挂上，工具层经 {@link ToolSettingsPort#openProjectInEditor(File)} 消费。
+   * null = 宿主不支持，工具自动降级为「只绑定不打开」。
+   */
+  @FunctionalInterface
+  public interface ProjectOpener {
+    boolean openProject(File projectDir);
+  }
+
+  private volatile ProjectOpener projectOpener;
+
+  /** 传 null 清除（视图让出回调时用，与 setProjectBindingHandler(null) 同一约定）。 */
+  public void setProjectOpener(ProjectOpener opener) {
+    this.projectOpener = opener;
+  }
+
+  @Override
+  public boolean openProjectInEditor(File projectDir) {
+    ProjectOpener opener = projectOpener;
+    return opener != null && projectDir != null && opener.openProject(projectDir);
   }
 
   /** 一次新的 agent 运行开始时调用，重置跨会话的确认记忆。 */

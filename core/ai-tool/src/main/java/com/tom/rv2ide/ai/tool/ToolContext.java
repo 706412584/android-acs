@@ -237,7 +237,13 @@ public final class ToolContext {
     return projectBinding;
   }
 
-  /** 未绑定时采用明确白名单，新增工具默认不能访问本地或唤醒其他会话。 */
+  /**
+   * 未绑定时采用明确白名单，新增工具默认不能访问本地或唤醒其他会话。
+   *
+   * <p>create_project / list_project_templates 在白名单里：创建项目的起点正是未绑定
+   * 会话（「帮我建个项目」），成功后由工具把会话绑上去——这正是绕过「先绑定才能干活」
+   * 的合法路径，不是逃逸。
+   */
   public boolean allowsTool(String name) {
     String canonical = ToolRegistry.canonicalName(name);
     if (!settings.allowsTool(canonical)) return false;
@@ -247,7 +253,9 @@ public final class ToolContext {
         || com.tom.rv2ide.ai.tool.api.ToolNames.WEB_SEARCH.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.WEB_FETCH.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.TODO_UPDATE.equals(canonical)
-        || com.tom.rv2ide.ai.tool.api.ToolNames.CONVERSATION_READ.equals(canonical);
+        || com.tom.rv2ide.ai.tool.api.ToolNames.CONVERSATION_READ.equals(canonical)
+        || com.tom.rv2ide.ai.tool.api.ToolNames.LIST_PROJECT_TEMPLATES.equals(canonical)
+        || com.tom.rv2ide.ai.tool.api.ToolNames.CREATE_PROJECT.equals(canonical);
   }
 
   /** 编辑器当前打开的项目根目录；未打开项目时为空串。 */

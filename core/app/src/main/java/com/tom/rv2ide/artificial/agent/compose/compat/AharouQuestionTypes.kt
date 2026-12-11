@@ -44,6 +44,13 @@ data class PendingUserQuestion(
     /** 本次要问用户的 1-4 个问题。 */
     val questions: List<QuestionItem>,
     val isProjectBinding: Boolean = false,
+    /**
+     * 底部确认按钮文案覆盖；null 走默认（项目绑定模式 = 「绑定项目」，普通 = 「确认」）。
+     *
+     * <p>给「创建新项目 / 绑定已有项目」二选一弹窗用：那不是绑定动作，
+     * 按钮写死「绑定项目」会让用户以为点确认就是去绑定。
+     */
+    val confirmLabel: String? = null,
 )
 
 /**

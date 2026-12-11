@@ -42,6 +42,8 @@ class McuEsp32Template : Template {
       "ESP32 单片机 C 固件工程（blink 起步）。编译需 espressif 工具链，" +
           "烧录/备份/串口由 AI 助手的 mcu_* 工具完成——手机直连开发板，无需 PC"
   override val templateType = Template.TemplateType.OTHER
+  override val templateKind = "firmware"
+  override val supportedLanguages = emptyList<String>()
 
   override suspend fun create(
       context: Context,

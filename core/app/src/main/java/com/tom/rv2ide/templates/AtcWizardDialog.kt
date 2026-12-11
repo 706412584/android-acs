@@ -2,12 +2,10 @@ package com.tom.rv2ide.templates
 
 import android.app.Dialog
 import android.content.Context
-import android.content.res.AssetManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment as AndroidEnvironment
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -34,17 +32,13 @@ import com.tom.rv2ide.activities.IDEConfigurations
 import com.tom.rv2ide.databinding.DialogAtcWizardBinding
 import com.tom.rv2ide.handlers.system.installer.CMakeOptionalInstaller
 import com.tom.rv2ide.handlers.system.installer.SdkManagerInstaller
-import com.tom.rv2ide.preferences.internal.BuildPreferences
-import com.tom.rv2ide.services.builder.SlimBuildFiles
 import com.tom.rv2ide.templates.android.Template
-import com.tom.rv2ide.templates.android.TemplateOptions
 import com.tom.rv2ide.templates.android.TemplateRegistry
 import com.tom.rv2ide.templates.android.etc.NativeCpp.Check
 import com.tom.rv2ide.templates.preferences.Options
 import com.tom.rv2ide.templates.preferences.WizardPreferences
 import com.tom.rv2ide.utils.Environment
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -559,7 +553,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     val displayName = binding.appDisplayNameInput.text.toString()
     val pkg = binding.packageNameInput.text.toString()
 
-    var lang =
+    val lang =
         if (binding.languageInput.text?.toString()?.lowercase()?.startsWith("java") == true)
             LanguageType.JAVA
         else LanguageType.KOTLIN
@@ -576,140 +570,45 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       return
     }
 
-    if (selectedTemplate == null) return
+    val template = selectedTemplate ?: return
     val created = try {
       projectDir.mkdirs()
     } catch (_: SecurityException) {
       false
     }
-    if (!created) {
+    if (!created && !projectDir.exists()) {
       validateInputs()
-      if (!projectDir.exists()) {
-        binding.projectNameLayout.error = getString(R.string.atc_directory_create_failed)
-      }
+      binding.projectNameLayout.error = getString(R.string.atc_directory_create_failed)
       return
     }
 
-    WizardPreferences.setLastSaveLocation(ctx, savePath)
-    WizardPreferences.addRecentProject(ctx, projectDir.absolutePath)
-
-    selectedTemplate?.let { t ->
-      if (t.javaClass.simpleName.contains("Compose", ignoreCase = true)) {
-        lang = LanguageType.KOTLIN
-      } else if (t.javaClass.simpleName in setOf("ReactNative", "Flutter")) {
-        // React Native / Flutter 的 Android 壳源码（MainActivity 等）都是
-        // Kotlin，无论下拉显示什么都按 Kotlin 建。
-        lang = LanguageType.KOTLIN
-      } else if (t.javaClass.simpleName == "QuickDevelop") {
-        // Quick Develop 的组件封装只生成 Java 源码，无论下拉显示什么都按 Java 建。
-        lang = LanguageType.JAVA
-      }
-
-      // 传**包装 listener**而不是原始 listener：模板内部用的是 `listener?.xxx`，
-      // 原始 listener 为 null 时回调直接消失（失败静默）。包装后始终非 null，
-      // 结果一律经 notifyResult 走「转发 or 自弹 Flashbar」的判定。
-      val bridge =
-          object : AtcInterface.TemplateCreationListener {
-            override fun onTemplateSelected(templateName: String) {
-              listener?.onTemplateSelected(templateName)
-            }
-
-            override fun onCreationCancelled() {
-              listener?.onCreationCancelled()
-            }
-
-            override fun onTemplateCreated(success: Boolean, message: String) {
-              notifyResult(success, message)
-            }
-
-            override fun onTemplateCreated(
-                success: Boolean,
-                message: String,
-                projectDir: File?,
-            ) {
-              // 先完成 wrapper 换源再打开项目，避免初始化抢在改写前使用原地址。
-              if (success && projectDir != null) {
-                // 精简打包配置与 wrapper 换源都做完才打开项目。
-                // 对话框在开始创建时就 dismiss 了，回调到达时 fragment 已经脱离、
-                // context 为 null，所以 AssetManager 要在点击时先取好。
-                val assets = ctx.assets
-                CoroutineScope(Dispatchers.IO).launch {
-                  exportSlimConfig(projectDir, assets)
-                  withContext(Dispatchers.Main) {
-                    applyGradleMirror(projectDir) { notifyResult(success, message, projectDir) }
-                  }
-                }
-              } else {
-                notifyResult(success, message, projectDir)
-              }
-            }
-          }
-
-      CoroutineScope(Dispatchers.Main).launch {
-        try {
-          t.create(
-              ctx,
-              bridge,
-              TemplateOptions(
-                  proj, pkg, lang, sdkApi, Options.OPT_USE_GRADLE_KTS, File(savePath), displayName,
-                  cmakeVersion = cmakeVersion,
-              ),
-          )
-        } catch (e: Exception) {
-          notifyResult(false, "Error: ${e.message}")
-        }
-      }
-    } ?: listener?.onCreationCancelled()
+    // 生成本体交给共享服务（AI 助手的 create_project 工具走同一条链路）：
+    // 语言强制规则、失败清理、精简打包配置与 wrapper 换源都在那边。
+    // 这里只做 UI 特有的事——转发结果给向导 listener。
+    TemplateProjectCreator.create(
+        ctx,
+        TemplateProjectCreator.Request(
+            template = template,
+            projectName = proj,
+            packageName = pkg,
+            displayName = displayName,
+            language = lang,
+            minSdk = sdkApi,
+            useKts = Options.OPT_USE_GRADLE_KTS,
+            saveLocation = File(savePath),
+            cmakeVersion = cmakeVersion,
+        ),
+    ) { success, message, dir ->
+      // 向导 listener 的两个回调形态：带目录给有 projectDir 重载的调用方
+      // （MainActivity.openProject 链路），否则走旧签名。
+      if (dir != null) notifyResult(success, message, dir)
+      else notifyResult(success, message)
+    }
 
     dismiss()
   }
 
-  /**
-   * 按设置为原生 Android 模板导出精简打包配置。失败只记日志：工程已经建好，不该因为一个
-   * 可选配置把创建判成失败。
-   */
-  private fun exportSlimConfig(projectDir: File, assets: AssetManager) {
-    if (!BuildPreferences.slimTemplateExport || selectedTemplate?.isCrossPlatform != false) {
-      return
-    }
-    try {
-      SlimTemplateExport.write(projectDir) { name ->
-        assets.open("${SlimBuildFiles.ASSET_DIR}/$name")
-      }
-      Log.i(TAG, "已为 ${projectDir.name} 导出精简打包配置")
-    } catch (e: Exception) {
-      Log.w(TAG, "导出精简打包配置失败：${projectDir.name}", e)
-    }
-  }
-
-  /** 后台换源结束后才回调打开项目；探测或改写失败也照常回调。 */
-  private fun applyGradleMirror(projectDir: File, onComplete: () -> Unit) {
-    // 用户显式选的优先；没选过用默认（国内镜像）。
-    // 注意默认值不是硬编码限制——pickReachable 会预检并依次试其它候选。
-    val preferred =
-        BuildPreferences.gradleMirrorId.takeIf { it.isNotBlank() } ?: GradleMirror.defaultMirrorId()
-    CoroutineScope(Dispatchers.IO).launch {
-      try {
-        // 从工程当前 wrapper 里读出 Gradle 版本，据此探测（不同版本可用性可能不同）。
-        val version =
-            GradleMirror.readGradleVersion(projectDir)
-                ?: run {
-                  Log.d(TAG, "工程里读不到 Gradle 版本，跳过镜像改写：${projectDir.name}")
-                  return@launch
-                }
-        val mirror =
-            GradleMirror.pickReachable(version, preferred)
-                ?: run {
-                  Log.w(TAG, "所有 Gradle 镜像都不可达，保持模板原有 distributionUrl")
-                  return@launch
-                }
-        GradleMirror.rewriteWrapper(projectDir, mirror)
-        Log.i(TAG, "已为 ${projectDir.name} 选用 Gradle 镜像：${mirror.label}")
-      } finally {
-        withContext(Dispatchers.Main) { onComplete() }
-      }
-    }
-  }
+  // 精简打包配置与 Gradle 镜像换源已搬入 TemplateProjectCreator（AI 工具共用）。
 
   private fun requireAcsHomeProjectsDir() {
     showAlert(

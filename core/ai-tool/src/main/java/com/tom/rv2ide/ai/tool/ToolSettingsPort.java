@@ -196,6 +196,16 @@ public interface ToolSettingsPort {
   }
 
   /**
+   * 在编辑器打开指定项目（create_project 成功后的收尾出口）。
+   *
+   * <p>默认 false：宿主没实现（主页/悬浮/无编辑器场景）时，创建工具自动降级为
+   * 「只绑定会话不打开」。
+   */
+  default boolean openProjectInEditor(java.io.File projectDir) {
+    return false;
+  }
+
+  /**
    * 一道选择题。
    *
    * <p>放在端口层而非工具层：实现方（app 的弹窗）要用它渲染，工具层只负责解析 JSON。

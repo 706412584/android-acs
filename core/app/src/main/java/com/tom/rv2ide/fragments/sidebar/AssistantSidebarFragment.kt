@@ -95,6 +95,17 @@ class AssistantSidebarFragment : Fragment() {
               val sidebar = parentFragment as? com.tom.rv2ide.fragments.sidebar.EditorSidebarFragment
               sidebar?.selectPage(pageId)
             },
+            // AI 创建项目后的「打开新项目」出口：编辑器宿主受理（走 MainActivity
+            // 的会话语义）。拿不到宿主时返回 false，工具降级为只绑定。
+            onOpenProject = { projectDir ->
+              val main = activity as? com.tom.rv2ide.activities.MainActivity
+              if (main == null) {
+                false
+              } else {
+                main.openProject(projectDir)
+                true
+              }
+            },
         )
     val assistantView =
         FloatingAssistantView(

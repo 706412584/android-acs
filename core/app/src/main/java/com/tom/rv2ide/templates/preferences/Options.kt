@@ -141,4 +141,59 @@ object Options {
    */
   @JvmStatic
   fun normalizeBuildToolsVersion(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
+
+  /**
+   * 全部可变选项的值快照（AI 创建前取、创建后恢复——见 TemplateProjectCreationPort）。
+   *
+   * <p><b>为什么需要</b>：AI 的 create_project 会按请求改写全局 Options
+   * （useKts/minSdk/NDK/CMake），改完不恢复会改变用户下次打开向导时的默认值
+   * （向导开屏读这些字段初始化开关）。
+   */
+  class Snapshot(
+      val useGradleKts: Boolean,
+      val isNoActivity: Boolean,
+      val isNativeCpp: Boolean,
+      val isNativeGameActivity: Boolean,
+      val buildSystemUseCmake: Boolean,
+      val nativeLanguage: String,
+      val selectedNdkVersion: String?,
+      val cmakeVersion: String?,
+      val buildToolsVersion: String?,
+      val compileSdk: Int,
+      val compileSdkMinor: Int?,
+      val minSdk: Int,
+  )
+
+  @JvmStatic
+  fun snapshot(): Snapshot =
+      Snapshot(
+          OPT_USE_GRADLE_KTS,
+          OPT_IS_NO_ACTIVITY,
+          OPT_IS_NATIVE_CPP,
+          OPT_IS_NATIVE_GAME_ACTIVITY,
+          OPT_BUILD_SYSTEM_USE_CMAKE,
+          OPT_NATIVE_LANGUAGE,
+          OPT_SELECTED_NDK_VERSION,
+          OPT_CMAKE_VERSION,
+          OPT_BUILD_TOOLS_VERSION,
+          OPT_COMPILE_SDK,
+          OPT_COMPILE_SDK_MINOR,
+          OPT_MIN_SDK,
+      )
+
+  @JvmStatic
+  fun restore(s: Snapshot) {
+    OPT_USE_GRADLE_KTS = s.useGradleKts
+    OPT_IS_NO_ACTIVITY = s.isNoActivity
+    OPT_IS_NATIVE_CPP = s.isNativeCpp
+    OPT_IS_NATIVE_GAME_ACTIVITY = s.isNativeGameActivity
+    OPT_BUILD_SYSTEM_USE_CMAKE = s.buildSystemUseCmake
+    OPT_NATIVE_LANGUAGE = s.nativeLanguage
+    OPT_SELECTED_NDK_VERSION = s.selectedNdkVersion
+    OPT_CMAKE_VERSION = s.cmakeVersion
+    OPT_BUILD_TOOLS_VERSION = s.buildToolsVersion
+    OPT_COMPILE_SDK = s.compileSdk
+    OPT_COMPILE_SDK_MINOR = s.compileSdkMinor
+    OPT_MIN_SDK = s.minSdk
+  }
 }
