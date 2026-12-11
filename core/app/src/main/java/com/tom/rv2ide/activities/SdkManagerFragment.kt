@@ -196,9 +196,11 @@ class SdkManagerFragment : Fragment() {
     }
     val latestInstalled = installed.lastOrNull { component.id != "cmake" || it != optional }
     // 平台是不同项目的并列编译目标；其他组件保留原来的「高于已装版本」筛选。
+    // 预发布后缀（36-ext18 / 38.0-beta1）要先剥掉再取主版本，否则 substringBefore('.')
+    // 对无小数点的后缀版本返回原串，toIntOrNull()=null → 0，会被 API 下限误杀。
     val toInstall = when {
       component.id == "platforms" -> all.filter {
-        (it.substringBefore('.').toIntOrNull() ?: 0) >= MIN_USEFUL_PLATFORM_API
+        (it.substringBefore('.').substringBefore('-').toIntOrNull() ?: 0) >= MIN_USEFUL_PLATFORM_API
       }
       latestInstalled == null -> all
       else -> all.filter { sdkVersionGreaterThan(it, latestInstalled) }

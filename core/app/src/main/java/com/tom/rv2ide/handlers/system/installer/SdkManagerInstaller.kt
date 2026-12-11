@@ -412,11 +412,14 @@ class SdkManagerInstaller {
       return null
     }
     val text = lines.joinToString("\n")
-    fun versions(prefix: String, idPattern: String): List<String> =
-        Regex("$prefix;($idPattern)")
+    // 预发布后缀必须整体保留：`38.0-beta1`、`36-ext18`、`38.0.0-rc1` 都是仓库里
+    // 真实可装的包（19.0 实测不带 --channel 即可安装）。截掉后缀会拼出不存在的包名。
+    // suffix 组匹配 `-beta1` / `-ext14` / `-rc1`；platforms 的 `android-` 前缀另由
+    // [parsePlatformPackages] 处理（它的版本在 `;` 后还隔着前缀）。
+    fun versions(prefix: String, idPattern: String, extra: Regex? = null): List<String> =
+        Regex("$prefix;($idPattern${extra?.pattern ?: ""})")
             .findAll(text)
             .map { it.groupValues[1] }
-            .filterNot { it.contains("rc") }
             .distinct()
             .sortedWith(versionComparator)
             .toList()
@@ -454,7 +457,8 @@ class SdkManagerInstaller {
         }
 
     return AvailableSdk(
-        buildTools = versions("build-tools", """[0-9][0-9.]*"""),
+        buildTools = versions("build-tools", """[0-9][0-9.]*""",
+            extra = Regex("""-[a-z]+[0-9]*""")),
         platforms = platforms,
         // NDK / CMake 同样由 sdkmanager 管理（实测可列到 ndk;26.x、cmake;4.1.2），
         // 因此把它们也收进同一个界面，替代 IDE 配置里那套走镜像的安装。
@@ -702,10 +706,14 @@ class SdkManagerInstaller {
 /**
  * 按数字段比较版本号：`"9"` > `"10"` 这类字符串排序错误由此避免，
  * `"37.2"` 也能与 `"36"` 正确比较（逐段补齐后比）。
+ *
+ * <p><b>预发布排后</b>：`-beta1` / `-rc1` / `-ext14` 这类后缀版本视为比同号正式版
+ * 更新（38.0-beta1 > 38.0 > 37.2），但数字段不同时仍按数字排（37.2 < 38.0-beta1）。
+ * 解析失败的后缀段按 0 参与比较，保证不抛异常、顺序稳定。
  */
 private val versionStringComparator = Comparator<String> { a, b ->
-  val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
-  val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
+  val pa = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
+  val pb = b.split('.', '-').map { it.toIntOrNull() ?: 0 }
   for (i in 0 until maxOf(pa.size, pb.size)) {
     val c = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
     if (c != 0) return@Comparator c
@@ -723,21 +731,22 @@ private val versionStringComparator = Comparator<String> { a, b ->
  * 一个 chip，而安装时拼出的包名 `platforms;android-37` 在仓库里根本不存在
  * ——用户点它必然失败（实测反馈「只有 33-36，装不了 37」）。
  *
- * <p><b>为什么去掉前缀后再排序</b>：[versionStringComparator] 按 `split('.')` 逐段比较数字。
- * `"android-37.2"` 会被拆成 `["android-37","2"]`，首段 `toIntOrNull()` 得 null→0，
- * 于是所有平台都退化成「只比 minor」、顺序全乱。去掉前缀后 `"37.2"` 拆成 `[37,2]`、
- * `"36"` 拆成 `[36]`，比较才正确。
+ * <p><b>预发布 / 扩展后缀必须完整保留</b>：仓库里 `platforms;android-38.0-beta1`、
+ * `android-35-ext14` 是真实可装的包（stable 通道，19.0 实测不带 `--channel`
+ * 即可安装，2026-12-12 黑鲨）。早先把 `38.0-beta1` 截成 `38.0` 造出过幽灵 chip：
+ * UI 显示「API 38.0」，点安装拼出的 `platforms;android-38.0` 在仓库里不存在，
+ * 必报 `Failed to find package`。因此后缀 `(?:-[a-z]+[0-9]+)?` 是捕获组的一部分，
+ * 包名能原样重建。
  *
- * <p>也**不能**用 `sortedBy { it.toIntOrNull() ?: 0 }`——`"37.2".toIntOrNull()` 是
- * null，会被一律当成 0 排到最前。
+ * <p><b>排除 canary 快照</b>：`platforms;android-canary-20261104` 不是数字版本形态，
+ * 正则天然不匹配，无需显式过滤。
  *
  * <p>抽成顶层函数是为可单测（[SdkManagerInstaller] 需要 Context / 进程，JVM 单测跑不了）。
  */
 internal fun parsePlatformPackages(text: String): List<String> {
-  return Regex("platforms;(android-[0-9]+(?:\\.[0-9]+)?)")
+  return Regex("platforms;(android-[0-9]+(?:\\.[0-9]+)?(?:-[a-z]+[0-9]+)?)")
       .findAll(text)
       .map { it.groupValues[1] }
-      .filterNot { it.contains("rc") }
       .map { it.removePrefix("android-") }
       .distinct()
       .sortedWith(versionStringComparator)
@@ -758,10 +767,15 @@ internal fun parsePlatformPackages(text: String): List<String> {
  * `<channelRef ref="channel-0"/>` 是 stable，但我们**不按通道过滤**：
  * `--list` 本来就不区分，过滤反而会让预览版从列表里莫名消失。
  *
+ * <p><b>后缀保留同 [parsePlatformPackages]</b>：`android-38.0-beta1` 这类预发布
+ * 完整进入结果（stable 通道、真实可装），canary 快照（`android-canary-…`）
+ * 被数字锚点天然排除。
+ *
  * @return 解析结果；网络失败 / 响应异常时返回 null（调用方回退到 sdkmanager 的结果）
  */
 internal fun parseRepositoryXml(xml: String): List<String> {
-  return Regex("""path="platforms;(android-[0-9]+(?:\.[0-9]+)?)"""")
+  // 后缀组后是闭合引号：包名结束即属性值结束，天然词边界（canary 等非数字形态不匹配）。
+  return Regex("path=\"platforms;(android-[0-9]+(?:\\.[0-9]+)?(?:-[a-z]+[0-9]+)?)\"")
       .findAll(xml)
       .map { it.groupValues[1] }
       .map { it.removePrefix("android-") }
@@ -782,12 +796,14 @@ internal fun parseRepositoryXml(xml: String): List<String> {
  * <p>不按 host-arch 过滤：`--list` 的既有行为就是不过滤（它列出了 x86 host 的
  * 29.0.14206865），保持一致；安装时的镜像兜底（`ACS_FALLBACK_COMPONENTS`）
  * 只对 arm64 设备有包，其他架构点装会失败并如实报错。
+ *
+ * <p><b>词边界同 [parsePlatformPackages]</b>：`ndk;29.0.13846066rc1` 这类无连字符
+ * 预发布必须整体不匹配，不能截出 `29.0.13846066` 冒充稳定版。
  */
 internal fun parseNdkVersionsFromRepositoryXml(xml: String): List<String> {
-  return Regex("""path="ndk;([0-9]+(?:\.[0-9]+)*)"""")
+  return Regex("path=\"ndk;([0-9]+(?:\\.[0-9]+)*)\"")
       .findAll(xml)
       .map { it.groupValues[1] }
-      .filterNot { it.contains("rc") }
       .distinct()
       .sortedWith(versionStringComparator)
       .toList()
