@@ -113,6 +113,18 @@ public final class SdkInstallTool extends BaseTool {
     }
 
     StringBuilder tail = new StringBuilder();
+    // 与 SdkManagerFragment.startInstall 一致：安装前确保 cmdline-tools ≥ 19
+    // （存量设备的 2.0 解析器装不了 36.1+/37.x/38 的包名）。幂等，失败不阻断。
+    try {
+      SdkManagerInstaller.upgradeCmdlineToolsIfNeeded(
+          line -> {
+            tail.append(line).append('\n');
+            return kotlin.Unit.INSTANCE;
+          });
+    } catch (RuntimeException e) {
+      // 升级失败沿用旧版：装旧包名仍可用，错误会在随后的 install 里如实暴露。
+      tail.append("[cmdline-tools] 升级检查失败：").append(e.getMessage()).append('\n');
+    }
     boolean installed;
     try {
       installed =

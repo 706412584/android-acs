@@ -82,11 +82,47 @@ class SdkManagerFragment : Fragment() {
     binding.fixPermsButton.setOnClickListener { fixPermissions() }
     buildRows()
     refreshStatusAndRows()
+    maybeUpgradeCmdlineToolsInBackground()
     if (SdkManagerInstaller.unavailableReason() == null) {
       loadAvailable()
     } else {
       listLoaded = true
       refreshRows()
+    }
+  }
+
+  /**
+   * 存量设备的 cmdline-tools 2.0 后台升级到 19.0（见
+   * [SdkManagerInstaller.upgradeCmdlineToolsIfNeeded]）。
+   *
+   * <p><b>为什么是 fire-and-forget 而不是嵌在 runSdkManager 里</b>：升级要下载
+   * 60MB，嵌进每次 sdkmanager 调用会把 `--list`（秒级）拖成分部级等待，且挂到
+   * viewLifecycleScope 的协程在页面重建时被取消、runCatching 把取消异常吞掉——
+   * 升级就静默中断（黑鲨实测）。挂在 activity 生命周期上让它跑完；完成后刷新行
+   * 数据；进度进操作日志。
+   */
+  private fun maybeUpgradeCmdlineToolsInBackground() {
+    host.lifecycleScope.launch(Dispatchers.IO) {
+      // 手写 try/catch 而不是 runCatching：协程取消（Activity 销毁）必须继续传播，
+      // 吞掉它会把升级线程留在池里半死不活（runCatching 捕 CancellationException 的坑）。
+      // 升级在 IO 线程跑（60MB 下载 + 解包）；进度回 UI 用 Handler 切主线程——
+      // 升级函数的回调是普通 (String)->Unit，不能用 withContext。
+      val main = android.os.Handler(android.os.Looper.getMainLooper())
+      val upgraded = try {
+        SdkManagerInstaller.upgradeCmdlineToolsIfNeeded { line ->
+          main.post { output?.append(line) }
+        }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        android.util.Log.w("SdkManagerInstaller", "cmdline-tools upgrade failed", e)
+        main.post { output?.append("[cmdline-tools] 升级异常：${e.message}") }
+        null
+      }
+      if (upgraded != null) {
+        // 19.0 就位后刷新状态行与已装列表。
+        withContext(Dispatchers.Main) { refreshStatusAndRows() }
+      }
     }
   }
 
@@ -310,6 +346,12 @@ class SdkManagerFragment : Fragment() {
       if (isOptionalCMake(component, version)) {
         CMakeOptionalInstaller.install(context, log::append)
       } else {
+        // 安装前确保 cmdline-tools ≥ 19：用户点安装时的等待可接受，且保证本次安装
+        // 就用上新解析器（存量设备的 2.0 装不了 36.1+/37.x/38 的包名）。幂等——
+        // 已是 19+ 或 19.0 目录已就位时立即返回，不重复下载。
+        withContext(Dispatchers.IO) {
+          runCatching { SdkManagerInstaller.upgradeCmdlineToolsIfNeeded(log::append) }
+        }
         val ok = withContext(Dispatchers.IO) { installer.install(fullId, log::append) }
         if (!ok && component.id in ACS_FALLBACK_COMPONENTS) {
           log.append("[sdkmanager 失败，改用镜像]")

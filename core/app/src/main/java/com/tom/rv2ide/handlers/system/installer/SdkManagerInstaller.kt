@@ -88,6 +88,170 @@ class SdkManagerInstaller {
         name.substringBefore('.').substringBefore('-').toIntOrNull() ?: 1
 
     /**
+     * cmdline-tools 19-slim 包（自编镜像分发）的镜像元信息。
+     *
+     * <p>官方 19.0（13114758）重打包：纯 sh+Java（无 native 二进制），解析器认识
+     * `platforms;android-37.x` / `build-tools;38`（2.0 只认到 android-36 的整数包名）。
+     * 剔除了移动端不用的 lint（含 lint-psi）以压过 Gitee 单文件 100MB 上限。旧 2.0 的
+     * sdkmanager 装不上这些新包——实机报 `Failed to find package`（2026-12-11 黑鲨）。
+     */
+    private const val CMDLINE_TOOLS_19_TAG = "tools-v1"
+
+    private const val CMDLINE_TOOLS_19_ASSET = "cmdline-tools-19-slim.tar.xz"
+
+    /**
+     * 选中的 cmdline-tools 的版本号（来自其 `source.properties` 的 `Pkg.Revision`）。
+     *
+     * <p>以属性文件为准而不是目录名：`latest/` 里的内容是几就是几（历史上 latest 被
+     * 各种来源覆盖过）。读不到（没有属性文件/格式异常）返回 null。
+     */
+    @JvmStatic
+    fun selectedCmdlineToolsVersion(): Int? {
+      val dir = cmdlineToolsDir() ?: return null
+      val props = File(dir, "source.properties")
+      if (!props.isFile) return null
+      return try {
+        props.useLines { lines ->
+          lines.firstOrNull { it.startsWith("Pkg.Revision=") }
+              ?.substringAfter('=')
+              ?.substringBefore('.')
+              ?.trim()
+              ?.toIntOrNull()
+        }
+      } catch (_: Exception) {
+        null
+      }
+    }
+
+    /**
+     * 存量设备的 cmdline-tools 2.0 自动升级到 19.0。
+     *
+     * <p><b>为什么需要</b>：2.0 的仓库解析器不认识 `api-level="37.2"` 浮点包名，装不了
+     * platforms 36.1+/37.x 与 build-tools 37+（`Failed to find package`）。新设备首装
+     * 走 manifest 已拿 19.0-slim；存量设备还躺在 2.0。
+     *
+     * <p><b>策略</b>：检测 [selectedCmdlineToolsVersion] < 19 时，从镜像（MirrorSources
+     * 三源：GitHub → 转发站 → Gitee）下载 19-slim 包，解包到 `cmdline-tools/19.0/`。
+     * **不动 `latest/`**：旧目录保持原样，[cmdlineToolsDir] 的「版本号取最高」逻辑自动
+     * 选中 19.0；失败也不破坏现状。已是 19+ 则直接跳过（幂等）。
+     *
+     * <p>升级失败**不阻断**调用方：sdkmanager 2.0 对旧包仍可用，新包安装会失败但那是
+     * 用户可见的（换源重试的入口仍是本方法——下次调用会重试升级）。
+     *
+     * @param onOutput 进度日志（供 UI 操作日志/终端显示）
+     * @return 升级完成后 cmdline-tools 目录；未升级（已够新或失败）返回 null
+     */
+    @JvmStatic
+    fun upgradeCmdlineToolsIfNeeded(onOutput: ((String) -> Unit)? = null): File? {
+      val current = selectedCmdlineToolsVersion()
+      Log.i(TAG, "cmdline-tools upgrade check: selected=$current dir=${cmdlineToolsDir()?.name}")
+      if (current != null && current >= 19) return null
+
+      val root = File(Environment.ANDROID_HOME, "cmdline-tools")
+      val target = File(root, "19.0")
+      // 已有 19.0 目录（上次升级成功但 source.properties 瞬时读失败等情形）——幂等返回。
+      if (File(target, "bin/sdkmanager").isFile) {
+        onOutput?.invoke("[cmdline-tools] 19.0 已就位，无需升级。")
+        return target
+      }
+
+      val log = onOutput ?: {}
+      log(
+          if (current == null)
+            "[cmdline-tools] 当前版本未知，尝试安装 19.0（旧解析器装不了 android-37.x / build-tools 38）…"
+          else
+            "[cmdline-tools] 当前是 $current.0（装不了 android-37.x / build-tools 38），自动升级到 19.0…")
+
+      // 下载到 cache（mirror 下载器自带三源回退 + 停滞检测 + 逐源日志）。
+      val archive = File(Environment.HOME, "acs/cmdline-tools-19-slim.tar.xz")
+      archive.parentFile?.mkdirs()
+      archive.delete()
+      val urls =
+          com.tom.rv2ide.utils.MirrorSources.candidates(CMDLINE_TOOLS_19_TAG, CMDLINE_TOOLS_19_ASSET)
+      val ok =
+          try {
+            com.tom.rv2ide.utils.MirrorSources.download(urls, archive, "[cmdline-tools]", log)
+          } catch (e: Exception) {
+            log("[cmdline-tools] 下载异常：${e.message}")
+            false
+          }
+      if (!ok || !archive.isFile) {
+        archive.delete()
+        log("[cmdline-tools] 19.0 下载失败，本次沿用旧版（下次操作会重试升级）。")
+        return null
+      }
+
+      // 解包到临时目录，成功后原子地放进 cmdline-tools/。
+      val staging = File(Environment.HOME, "acs/cmdline-tools-19-staging")
+      staging.deleteRecursively()
+      if (!staging.mkdirs()) {
+        archive.delete()
+        log("[cmdline-tools] 无法创建解包目录：${staging.absolutePath}")
+        return null
+      }
+      return try {
+        // tar.xz：prefix 的 tar 处理（与 IPackageInstaller.extractXzArchive 同一套环境）。
+        val tar = File(Environment.BIN_DIR, "tar")
+        val pb = ProcessBuilder(tar.absolutePath, "xJf", archive.absolutePath, "-C", staging.absolutePath)
+        pb.environment().apply {
+          put("HOME", Environment.HOME.absolutePath)
+          put("PREFIX", Environment.PREFIX.absolutePath)
+          put("PATH", "${Environment.BIN_DIR.absolutePath}:/system/bin")
+          put("LD_LIBRARY_PATH", Environment.LIB_DIR.absolutePath)
+          put("TMPDIR", Environment.TMP_DIR.absolutePath)
+        }
+        pb.redirectErrorStream(true)
+        val process = pb.start()
+        val out = StringBuilder()
+        process.inputStream.bufferedReader().forEachLine { out.append(it).append('\n') }
+        val exited = process.waitFor(5 * 60 * 1000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!exited || process.exitValue() != 0) {
+          log("[cmdline-tools] 解包失败：${out.toString().take(300)}")
+          staging.deleteRecursively()
+          archive.delete()
+          return null
+        }
+        // 包内布局是 cmdline-tools/latest/…——挪成 cmdline-tools/19.0/。
+        val inner = File(staging, "cmdline-tools/latest")
+        if (!File(inner, "bin/sdkmanager").isFile) {
+          log("[cmdline-tools] 包内容不符合预期（缺 bin/sdkmanager）。")
+          staging.deleteRecursively()
+          archive.delete()
+          return null
+        }
+        if (!root.isDirectory && !root.mkdirs()) {
+          log("[cmdline-tools] 无法创建 ${root.absolutePath}")
+          staging.deleteRecursively()
+          archive.delete()
+          return null
+        }
+        val moved = inner.renameTo(target)
+        if (!moved) {
+          // 跨设备 rename 失败（不同挂载点）：退回复制。
+          try {
+            inner.copyRecursively(target)
+          } catch (e: Exception) {
+            log("[cmdline-tools] 移动失败：${e.message}")
+            target.deleteRecursively()
+            staging.deleteRecursively()
+            archive.delete()
+            return null
+          }
+        }
+        staging.deleteRecursively()
+        archive.delete()
+        log("[cmdline-tools] 19.0 就位：${target.absolutePath}")
+        target
+      } catch (e: Exception) {
+        Log.e(TAG, "cmdline-tools upgrade failed", e)
+        log("[cmdline-tools] 升级异常：${e.message}")
+        staging.deleteRecursively()
+        archive.delete()
+        null
+      }
+    }
+
+    /**
      * sdkmanager 是否**可用**（存在 + 本进程可读可执行）。
      *
      * <p><b>为什么不能只看 `exists()`</b>：`File.exists()` 在父目录不可穿越时也返回 false，
