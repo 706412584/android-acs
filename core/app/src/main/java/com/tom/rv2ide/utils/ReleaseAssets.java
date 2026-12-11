@@ -269,6 +269,9 @@ public final class ReleaseAssets {
     IOException last = null;
     for (String base : bases) {
       File part = new File(workDir, asset.fileName + ".part");
+      // 每次尝试都记一条：成功的那次也要留下「用的是哪个源」，否则日志里只有失败换源的记录，
+      // 无法正面确认组件是从哪里下载的（实机验证 CMake 4.5.1 时因此只能靠推断）。
+      LOG.info("Downloading {} from {}", asset.fileName, base);
       try {
         if (asset.isMultipart()) {
           copyParts(base, asset, part, progress, cancelled);
@@ -280,6 +283,7 @@ public final class ReleaseAssets {
           throw new IOException(
               asset.fileName + " 校验失败：sha256 应为 " + asset.sha256 + "，实际 " + actual);
         }
+        LOG.info("Downloaded {} from {} ({} bytes, sha256 verified)", asset.fileName, base, part.length());
         return part;
       } catch (InterruptedIOException e) {
         // 用户取消：换地址也没用。

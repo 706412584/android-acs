@@ -294,6 +294,9 @@ object MirrorSources {
   ): Boolean {
     var connection: HttpURLConnection? = null
     val host = hostOf(url)
+    // 开始就写明源：成功的那次也要留下记录，否则日志里只有失败换源的行，
+    // 无法正面确认文件是从哪个源下载的。
+    onOutput("$label 连接 $host …")
     return try {
       connection = URL(url).openConnection() as HttpURLConnection
       connection.connectTimeout = CONNECT_TIMEOUT_MS
