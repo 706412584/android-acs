@@ -252,14 +252,14 @@ class CodeGraphManager(private val context: Context) {
         }
 
         // apt 失败且镜像可用：降级 Gitee。apt 的原始输出一并转发，用户能看到两条路径。
-        onOutput("apt 安装失败，改用 Gitee 镜像…")
+        onOutput("apt 安装失败，改用镜像…")
         apt.combined().lineSequence().take(5).forEach { onOutput(it) }
         val mirrorOk = NodeMirror.install(onOutput)
         if (!mirrorOk) {
           return@withContext CommandResult(
-              apt.exitCode, apt.stdout, apt.stderr + "\n[镜像] Gitee 兜底失败", apt.timedOut)
+              apt.exitCode, apt.stdout, apt.stderr + "\n[镜像] 兜底失败", apt.timedOut)
         }
-        CommandResult(0, apt.stdout + "\n[镜像] nodejs 链已通过 Gitee 安装", "", false)
+        CommandResult(0, apt.stdout + "\n[镜像] nodejs 链已通过镜像安装", "", false)
       }
 
   /**

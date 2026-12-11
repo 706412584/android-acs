@@ -2025,7 +2025,7 @@ This AI agent is designed to assist you in developing Android applications direc
   <string name="aapt2_reason_36_missing">selected 36.0.0 is not downloaded; using the bundled 37.0.0</string>
   <string name="aapt2_reason_36_unusable">selected 36.0.0 does not run on this device; using the bundled 37.0.0</string>
   <string name="aapt2_download_title">Download aapt2 36.0.0</string>
-  <string name="aapt2_download_message">Downloading from Gitee (about 6 MB); falls back to GitHub on failure.</string>
+  <string name="aapt2_download_message">Downloading from a mirror (about 6 MB); the source is picked automatically with fallback.</string>
   <string name="aapt2_download_ok">Downloaded and using aapt2 %1$s</string>
   <string name="aapt2_download_failed_title">Download failed</string>
   <string name="signing_import_ok">Imported “%1$s”</string>

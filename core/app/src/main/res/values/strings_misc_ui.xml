@@ -142,10 +142,10 @@
   <string name="tools_rg_meta">Speeds up the AI assistant\'s content search on large projects.</string>
   <string name="tools_flutter_title" translatable="false">Flutter SDK 3.51</string>
   <string name="tools_flutter_meta">TermuxVoid prebuilt (bionic native). Build Flutter projects on device, with debug and release (all-ABI AOT) APKs. Downloads 122 MB, expands to about 1.3 GB; 2 GB of free space recommended.</string>
-  <string name="tools_flutter_confirm">Downloads two parts (122 MB total) from the Gitee mirror, verifies SHA-256, and extracts to the Termux prefix. Needs network.</string>
+  <string name="tools_flutter_confirm">Downloads two parts (122 MB total) from a mirror, verifies SHA-256, and extracts to the Termux prefix. Needs network.</string>
   <string name="tools_hermes_title" translatable="false">Hermes toolchain (RN 0.81)</string>
   <string name="tools_hermes_meta">arm64 hermesc for React Native release builds on device. Required only for RN projects; installs to the Termux prefix (about 2.3 MB).</string>
-  <string name="tools_hermes_confirm">Downloads the arm64 hermesc binary (about 2.3 MB) from the Gitee mirror, verifies SHA-256, and installs it for the RN version used by your project. Needs network.</string>
+  <string name="tools_hermes_confirm">Downloads the arm64 hermesc binary (about 2.3 MB) from a mirror, verifies SHA-256, and installs it for the RN version used by your project. Needs network.</string>
   <string name="missing_tool_install" translatable="false">Install</string>
   <string name="missing_tool_installing">Installing %1$s…</string>
   <string name="missing_tool_installed">%1$s installed</string>
@@ -153,7 +153,7 @@
   <string name="tools_installed">Installed</string>
   <string name="tools_installed_badge" translatable="false">READY</string>
   <string name="tools_unavailable_arch">Only available on arm64 devices.</string>
-  <string name="tools_install_confirm">Download from the Gitee mirror and install (needs network).</string>
+  <string name="tools_install_confirm">Download from a mirror and install (needs network).</string>
   <string name="tools_installing">Installing %s…</string>
   <string name="tools_install_ok">Installed %s</string>
   <string name="tools_install_failed">Failed to install %s</string>
@@ -179,8 +179,8 @@
   <string name="build_env_jdk_none_other">No other JDK versions are installed.</string>
   <string name="build_env_jdk_none_available">No other JDK versions are available.</string>
   <string name="build_env_jdk_loading">Checking JDK versions…</string>
-  <string name="build_env_jdk_mirror">OpenJDK · Gitee mirror</string>
-  <string name="build_env_jdk_mirror_confirm">Download this JDK from the Gitee mirror. Installing it does not change the selected JDK.</string>
+  <string name="build_env_jdk_mirror">OpenJDK · mirror download</string>
+  <string name="build_env_jdk_mirror_confirm">Download this JDK from a mirror (the source is picked automatically). Installing it does not change the selected JDK.</string>
   <string name="build_env_jdk_version" translatable="false">OpenJDK %1$s</string>
   <string name="build_env_jdk_install_hint">Installing a JDK does not switch the selected version.</string>
   <plurals name="build_env_version_count">

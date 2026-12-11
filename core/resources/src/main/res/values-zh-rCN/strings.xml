@@ -1972,7 +1972,7 @@
   <string name="aapt2_reason_36_missing">选中的 36.0.0 尚未下载，改用随包的 37.0.0</string>
   <string name="aapt2_reason_36_unusable">选中的 36.0.0 在这台设备上无法运行，改用随包的 37.0.0</string>
   <string name="aapt2_download_title">下载 aapt2 36.0.0</string>
-  <string name="aapt2_download_message">正在从 Gitee 下载（约 6 MB），失败时会自动改用 GitHub。</string>
+  <string name="aapt2_download_message">正在从镜像下载（约 6 MB），下载源自动选择，失败时自动换源。</string>
   <string name="aapt2_download_ok">已下载并使用 aapt2 %1$s</string>
   <string name="aapt2_download_failed_title">下载失败</string>
   <string name="signing_import_ok">已导入「%1$s」</string>

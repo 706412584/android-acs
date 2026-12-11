@@ -224,8 +224,8 @@ class JdkInstaller {
     // apt 源（国内 GitLab）不可达/失败时，改用 Gitee 镜像的 deb。
     if (JdkMirror.isAvailable(javaVersion)) {
       onOutput(
-          if (ok) "[错误] apt 报告成功，但 ${jvmDir(javaVersion)?.absolutePath} 未出现；改用 Gitee 镜像…"
-          else "apt 安装失败，改用 Gitee 镜像…")
+          if (ok) "[错误] apt 报告成功，但 ${jvmDir(javaVersion)?.absolutePath} 未出现；改用镜像…"
+          else "apt 安装失败，改用镜像…")
       if (JdkMirror.install(javaVersion, onOutput)) return true
     }
 

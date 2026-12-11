@@ -312,7 +312,7 @@ class SdkManagerFragment : Fragment() {
       } else {
         val ok = withContext(Dispatchers.IO) { installer.install(fullId, log::append) }
         if (!ok && component.id in ACS_FALLBACK_COMPONENTS) {
-          log.append("[sdkmanager 失败，改用 Gitee 镜像]")
+          log.append("[sdkmanager 失败，改用镜像]")
           withContext(Dispatchers.IO) {
             AcsSdkPackageInstaller.install(context, component.id, version, log::append)
           }

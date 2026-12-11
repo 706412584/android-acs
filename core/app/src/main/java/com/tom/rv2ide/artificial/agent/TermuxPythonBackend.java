@@ -42,7 +42,7 @@ public final class TermuxPythonBackend implements PythonBackend {
   @Override
   public String unavailableHint() {
     return "Python 未安装。请在「构建环境 → 工具链」标签安装 Python 3.14"
-        + "（约 8MB，从 Gitee 镜像下载），或让用户在构建环境页操作。"
+        + "（约 8MB，从镜像下载），或让用户在构建环境页操作。"
         + "在它装好前，临时方案：shell_execute 里也没有可用的 python。";
   }
 
