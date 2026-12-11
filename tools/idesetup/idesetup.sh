@@ -618,8 +618,28 @@ if [ -f "$CT" ] && [ ! -d "$install_dir/android-sdk/platforms/android-36" ]; the
   # sdkmanager ships with a `#!/usr/bin/env sh` shebang, which does not exist on
   # Android. Point it at this prefix's bash before invoking.
   sed -i "1s|.*|#!/data/data/dev.acs.ide/files/usr/bin/bash|" "$CT" 2>/dev/null || true
-  (yes | "$CT" "platforms;android-36" >/dev/null 2>&1) || print_info "platform android-36 install skipped (can install later via SDK manager)"
-  ls "$install_dir/android-sdk/platforms/" 2>/dev/null
+  # sdkmanager 是 Java 程序：不设 JAVA_HOME 起不来；不设 TMPDIR 时 JVM 往只读的
+  # /tmp 写临时文件而失败（manifest 拉取残缺、列表缺 36.1+/37.x，2026-12-11 黑鲨
+  # 实测）。用 prefix 里已装的 JDK 与 tmp 目录。
+  ACS_PREFIX="${PREFIX:-/data/data/dev.acs.ide/files/usr}"
+  ACS_JAVA_HOME="$ACS_PREFIX/lib/jvm/java-17-openjdk"
+  if [ ! -d "$ACS_JAVA_HOME" ] && command -v java >/dev/null 2>&1; then
+    ACS_JAVA_HOME="$(cd "$(dirname "$(command -v java)")/.." && pwd)"
+  fi
+  if [ -d "$ACS_JAVA_HOME" ]; then
+    mkdir -p "$ACS_PREFIX/tmp"
+    ACS_SAVED_PATH="$PATH"; ACS_SAVED_JH="${JAVA_HOME:-}"; ACS_SAVED_TMP="${TMPDIR:-}"
+    export JAVA_HOME="$ACS_JAVA_HOME"
+    export TMPDIR="$ACS_PREFIX/tmp"
+    export PATH="$ACS_JAVA_HOME/bin:$ACS_PREFIX/bin:$PATH"
+    (yes | "$CT" "platforms;android-36" >/dev/null 2>&1) || print_info "platform android-36 install skipped (can install later via SDK manager)"
+    export PATH="$ACS_SAVED_PATH"
+    if [ -n "$ACS_SAVED_JH" ]; then export JAVA_HOME="$ACS_SAVED_JH"; else unset JAVA_HOME; fi
+    if [ -n "$ACS_SAVED_TMP" ]; then export TMPDIR="$ACS_SAVED_TMP"; else unset TMPDIR; fi
+    ls "$install_dir/android-sdk/platforms/" 2>/dev/null
+  else
+    print_info "java not found; platform 36 install skipped (can install later via SDK manager)"
+  fi
 else
   # cmdline tools absent: try the direct zip download as a fallback
   print_info "cmdline tools not found; skipping platform 36 fetch"
