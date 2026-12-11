@@ -262,15 +262,48 @@ gitee   https://gitee.com/wu-yongchengsvip_admin/android-acs.git   ← 镜像
 ### Gitee 的两个用途
 
 1. **代码镜像**（上面那个仓库）
-2. **CodeGraph 组件包托管** —— 应用内下载走 Gitee Release 而非 GitHub：
-   国内设备常挂代理，实测 Termux 直连 GitHub 超时。Gitee Release 附件
-   **单文件上限 100MB**，精简包 12.8MB 余量充足。
-   上传：`tools/publish-codegraph-package.ps1 -Repo wu-yongchengsvip_admin/android-acs-mirror`
+2. **组件包托管**（Release）—— 与 GitHub `android-acs` 的同名 Release 互为镜像，见下一节
 
 **Gitee 令牌**：`%USERPROFILE%\.gitee_token`。注意 Gitee 的令牌可被**限定到单个
 仓库**，此时访问范围外的仓库 API 会返回 **404**（不是 403），而网页仍是 200 ——
 别被这个误导成「仓库不存在」。诊断方法：同一 URL 带令牌 404、不带令牌 200，
 就是令牌范围问题。
+
+### 组件源发布必须三源同步（硬性要求）
+
+应用内所有按需下载的组件（JDK/Node/Python/Rg/Clang 的 deb、Flutter/Hermes、
+CodeGraph、Dart SDK、Kotlin LSP、`components-v1` 的 r2/u2/icons/apktool/jadx/aapt2/CMake、
+NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
+
+| 源 | 位置 | 仓库 |
+| --- | --- | --- |
+| GitHub 直连 | `github.com/706412584/android-acs/releases/download/<tag>/<资产名>` | `android-acs` |
+| GitHub 镜像域名 | 在上面的 URL 前加 `https://gh-proxy.com/` 或 `https://ghproxy.net/` | 无需单独上传 |
+| Gitee | `gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/<tag>/<资产名>` | `android-acs-mirror` |
+
+**发布新版本或新增组件时**：GitHub 与 Gitee 两侧都必须上传，tag 与资产名保持一致
+（镜像域名是对 GitHub URL 的转发，不单独存）。只传一侧 = 另一侧渠道的用户只能靠回退
+多绕一次，或在该侧不可达时直接失败。
+
+- **资产名不能变**：代码按文件名引用（含分卷名 `*.part.00`），两侧必须逐字相同。
+- **Gitee 单附件上限 100MB**：超过的包按 95MB 分卷，分卷名两侧一致；GitHub 侧同样
+  传分卷（不要合并成单文件），否则按名回退会对不上。
+- **`MirrorSources`（`core/common`）是唯一的多源下载入口**，顺序为
+  GitHub 直连 → GitHub 镜像域名 → Gitee（CN 版 Gitee 在前）。新增下载类不要自己写
+  `HttpURLConnection` 循环，用 `MirrorSources.candidates(tag, fileName)`。
+- **清单类**（`acs-manifest*.json`、`servers-manifest.json`）改地址时，Gitee raw 与
+  仓库内的 GitHub 版要一起改：`tools/gen-acs-manifests.py <输入> <输出目录>` 一次生成两份。
+- 转存脚本：`F:/acs-build-cache/acs-new-repo-20261209/upload/sync-mirror-to-github.sh`
+  （Gitee→GitHub，可重复执行，按名+大小跳过）。**注意 Gitee API 偶尔把资产大小报成 0**，
+  大小不一致时以下载后的 sha256 为准，不要据此判定损坏。
+- **验收**：逐 tag 核对两侧资产名与大小；抽样下载后 sha256 必须等于代码里的常量
+  （`ReleaseAssets.java`、各 `*Mirror.kt`）。
+
+已知例外（有意不同步）：
+- `apt` 源（`android-acs-mirror` 的 `apt/` 目录）只有 Gitee 一份。它需要目录结构，
+  Release 资产是扁平的，GitHub raw 又有 100MB 上限且国内不可达。由 idesetup wrapper
+  钉源，改动需重编 wrapper。
+- LSP 服务器的回退指向**上游** `AndroidCSOfficial/acs-language-servers`，不是本仓库。
 
 ### 发布更新文档必须写「简短摘要」，不要叙事
 
