@@ -24,8 +24,9 @@
     更新说明 markdown。默认 whatsnew/<version>.md；不存在则用占位文案。
 
 .PARAMETER Repo
-    Gitee 仓库（存 APK 分卷），默认 wu-yongchengsvip_admin/android-acs。
-    不存在会自动创建（public）。
+    Gitee 仓库（存 APK 分卷），默认 wu-yongchengsvip_admin/acs-cn-releases——
+    与 App 端 UpdateSources.CN_RELEASE_BASE 的硬校验一致（清单里分卷地址若指向
+    别的仓库会被客户端直接拒绝）。不存在会自动创建（public）。
 
 .PARAMETER ManifestRepo
     存放 updater-cn.json 与 changelog 的仓库，默认 wu-yongchengsvip_admin/android-acs
@@ -58,11 +59,13 @@ param(
 
     [string]$ChangelogFile = '',
 
-    [string]$Repo = 'wu-yongchengsvip_admin/android-acs',
+    [string]$Repo = 'wu-yongchengsvip_admin/acs-cn-releases',
 
     [string]$ManifestRepo = 'wu-yongchengsvip_admin/android-acs',
 
-    [string]$Branch = 'master',
+    # 新仓 android-acs 只有 dev 分支（迁仓后无 master）；updater-cn.json 推到 dev，
+    # App 端 CN_MANIFEST 也读 dev 分支的 raw（两处必须一致，见 UpdateSources.java）。
+    [string]$Branch = 'dev',
 
     [int]$PartSizeMb = 95,
 
@@ -470,7 +473,7 @@ $manifest = [ordered]@{
     baseVersionName = $versionName
     baseUrl         = "https://gitee.com/$Repo/releases/download/cn-v{versionName}"
     variants        = $variants
-    changelog       = "https://gitee.com/$ManifestRepo/raw/master/$changelogPath"
+    changelog       = "https://gitee.com/$ManifestRepo/raw/$Branch/$changelogPath"
 }
 
 $manifestJson = $manifest | ConvertTo-Json -Depth 6
@@ -478,7 +481,7 @@ Push-GiteeFile $ManifestRepo 'updater-cn.json' $manifestJson "chore(cn-release):
 
 Write-Host ''
 Write-Host '==== 全部完成 ===='
-Write-Host "updater-cn.json : https://gitee.com/$ManifestRepo/raw/master/updater-cn.json"
+Write-Host "updater-cn.json : https://gitee.com/$ManifestRepo/raw/$Branch/updater-cn.json"
 Write-Host "Release         : $baseUrl"
 Write-Host ''
 Write-Host '用户拼接方式（下载对应架构的 *.part.* 全部文件后）：'
