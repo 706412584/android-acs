@@ -281,6 +281,7 @@ NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
 | GitHub 镜像域名 | 在上面的 URL 前加 `https://gh-proxy.com/` 或 `https://ghproxy.net/` | 无需单独上传 |
 | Gitee（一般组件） | `gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download/<tag>/<资产名>` | `android-acs-mirror` |
 | Gitee（NDK/CMake 分卷） | `gitee.com/wu-yongchengsvip_admin/android-acs-ndk/releases/download/<tag>/<资产名>` | `android-acs-ndk` |
+| Gitee（apt 源） | `gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/apt` | `android-acs-mirror` 的 `apt/` 目录 |
 
 **Gitee 每个仓库的附件总配额只有 1GB**，且 `android-acs-mirror` 已接近用满。NDK/CMake
 分卷（`ndk-r28-v1`、`ndk-r31-v1`）因此放在独立仓库 `android-acs-ndk`。以后新增大体积分量
@@ -304,10 +305,13 @@ NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
 - **验收**：逐 tag 核对两侧资产名与大小；抽样下载后 sha256 必须等于代码里的常量
   （`ReleaseAssets.java`、各 `*Mirror.kt`）。
 
-已知例外（有意不同步）：
-- `apt` 源（`android-acs-mirror` 的 `apt/` 目录）只有 Gitee 一份。它需要目录结构，
-  Release 资产是扁平的，GitHub raw 又有 100MB 上限且国内不可达。由 idesetup wrapper
-  钉源，改动需重编 wrapper。
+- **apt 源**（仓库内 `apt/` 目录，随代码提交）：GitHub 侧是 `github.com/706412584/android-acs/raw/dev/apt`，
+  Gitee 侧是 `android-acs-mirror` 的 `apt/` 目录，两边目录结构与内容必须一致。idesetup wrapper
+  （源码在 `tools/idesetup/`）启动时探测 `dists/stable/Release` 选源，顺序同上。更新 apt 源后
+  **两边都要推**，并把改动同步到 `F:/acs-build-cache/acs-new-repo-20261209/staging/apt-repo/`。
+  `apt/**` 在 `.gitattributes` 里标了 `-text`，不要去掉——索引带校验和，换行被改写就失配。
+  apt 目录里**不要放超过约 50MB 的文件**（raw 端点有上限且国内可达性差），大的走 Release
+  （openjdk-17 就是这样改走 `jdk-debs-v1` 的）。
 - LSP 服务器的回退指向**上游** `AndroidCSOfficial/acs-language-servers`，不是本仓库。
 
 ### 发布更新文档必须写「简短摘要」，不要叙事
