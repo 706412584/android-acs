@@ -59,7 +59,10 @@ internal object CMakeOptionalInstaller {
             val asset = ReleaseAssets.CMAKE_451
             onOutput(context.getString(R.string.cfg_downloading_version, "CMake $VERSION"))
             val archive = ReleaseAssets.ensure(
-                asset, File(context.cacheDir, asset.fileName), null, { !caller.isActive })
+                asset,
+                File(context.cacheDir, asset.fileName),
+                detailProgress(onOutput),
+                { !caller.isActive })
             caller.ensureActive()
             onOutput(context.getString(R.string.cfg_extracting_version, "CMake $VERSION"))
             installCheckedArchive(sdk) { stage ->
@@ -75,6 +78,44 @@ internal object CMakeOptionalInstaller {
           }
         }
       }
+
+  /**
+   * 把下载源给出的信息逐行送到安装日志：开始时一行（源、文件、大小、响应耗时），
+   * 之后每 3 秒一行（已下载 / 总量、百分比、速度、剩余时间）。
+   *
+   * <p>此前这里传 null，界面上只有「正在下载 CMake 4.5.1…」一行，用户看不到
+   * 文件多大、从哪来、多快、还要多久（实机验证时被用户点名「显示的步骤太少」）。
+   */
+  private fun detailProgress(onOutput: (String) -> Unit): ReleaseAssets.Progress {
+    var startedAt = 0L
+    var lastLineAt = 0L
+    val sourceLine = StringBuilder()
+    return object : ReleaseAssets.Progress {
+      override fun onSource(host: String, fileName: String, total: Long, connectMs: Long) {
+        sourceLine.setLength(0)
+        sourceLine.append("  $fileName · ${ReleaseAssets.sizeText(total)} · 源：$host · 响应 ${connectMs}ms")
+        onOutput(sourceLine.toString())
+      }
+
+      override fun onProgress(read: Long, total: Long) {
+        val now = System.currentTimeMillis()
+        if (startedAt == 0L) startedAt = now
+        if (now - lastLineAt < 3000) return
+        lastLineAt = now
+        val elapsedSec = ((now - startedAt).coerceAtLeast(1)) / 1000.0
+        val speed = read / elapsedSec
+        val remain =
+            if (total > 0 && speed > 0)
+                " · 剩余约 ${ReleaseAssets.durationText(((total - read) / speed).toLong())}"
+            else ""
+        val percent = if (total > 0) " · ${read * 100 / total}%" else ""
+        onOutput(
+            "  已下载 ${ReleaseAssets.sizeText(read)}" +
+                (if (total > 0) " / ${ReleaseAssets.sizeText(total)}" else "") +
+                "$percent · ${ReleaseAssets.sizeText(speed.toLong())}/s$remain")
+      }
+    }
+  }
 
   @OptIn(ExperimentalPathApi::class)
   suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {

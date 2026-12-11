@@ -294,7 +294,9 @@ object MirrorSources {
   ): Boolean {
     var connection: HttpURLConnection? = null
     val host = hostOf(url)
-    // 开始就写明源：成功的那次也要留下记录，否则日志里只有失败换源的行，
+    val fileName = url.substringAfterLast('/')
+    val connectStart = System.currentTimeMillis()
+    // 开始就写明源与文件：成功的那次也要留下记录，否则日志里只有失败换源的行，
     // 无法正面确认文件是从哪个源下载的。
     onOutput("$label 连接 $host …")
     return try {
@@ -305,10 +307,13 @@ object MirrorSources {
         onOutput("$label HTTP ${connection.responseCode}（源：$host）")
         return false
       }
-      val total = connection.contentLengthLong
+      val total = connection.contentLengthLong // 服务器未给出时为 -1
+      val start = System.currentTimeMillis()
+      onOutput(
+          "$label $fileName · ${sizeText(total)} · 源：$host · 响应 ${start - connectStart}ms")
       var readTotal = 0L
       var lastPercent = -1
-      var windowStart = System.currentTimeMillis()
+      var windowStart = start
       var windowBytes = 0L
       val buffer = ByteArray(8192)
       connection.inputStream.use { input ->
@@ -323,7 +328,7 @@ object MirrorSources {
             if (now - windowStart >= STALL_WINDOW_MS) {
               if (windowBytes < STALL_MIN_BYTES) {
                 throw IOException(
-                    "下载停滞（${STALL_WINDOW_MS / 1000} 秒内仅收到 ${windowBytes / 1024}KB，源：$host）")
+                    "下载停滞（${STALL_WINDOW_MS / 1000} 秒内仅收到 ${sizeText(windowBytes)}，源：$host）")
               }
               windowStart = now
               windowBytes = 0
@@ -332,13 +337,31 @@ object MirrorSources {
               val percent = ((readTotal * 100) / total).toInt()
               if (percent / 10 != lastPercent / 10) {
                 lastPercent = percent
-                onOutput("$label 下载 $percent%（源：$host）")
+                val elapsedSec = (now - start).coerceAtLeast(1) / 1000.0
+                val speed = readTotal / elapsedSec
+                val remainSec =
+                    if (speed > 0) ((total - readTotal) / speed).toLong() else -1L
+                onOutput(
+                    "$label ${sizeText(readTotal)} / ${sizeText(total)} · $percent% · ${sizeText(speed.toLong())}/s" +
+                        if (remainSec >= 0) " · 剩余约 ${durationText(remainSec)}" else "")
               }
             }
           }
         }
       }
-      dest.isFile && dest.length() > 0L
+      val ok = dest.isFile && dest.length() > 0L
+      if (ok) {
+        val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
+        onOutput(
+            "$label $fileName 下载完成 · ${sizeText(readTotal)} · 用时 ${durationText(elapsedSec.toLong())} · " +
+                "平均 ${sizeText((readTotal / elapsedSec).toLong())}/s · 源：$host")
+        // 服务器给了大小但没收全：按失败处理，交给调用方换源（内容不完整，校验也不会通过）
+        if (total > 0 && readTotal != total) {
+          onOutput("$label 收到的字节数与服务器声明的不一致（${sizeText(readTotal)} / ${sizeText(total)}）")
+          return false
+        }
+      }
+      ok
     } catch (e: Exception) {
       onOutput("$label 下载失败，换下一个源（源：$host）：${e.message}")
       false
@@ -346,6 +369,20 @@ object MirrorSources {
       connection?.disconnect()
     }
   }
+
+  /** 字节数写成用户易读的形式：不足 1MB 用 KB（保留一位小数），否则用 MB/GB。 */
+  private fun sizeText(bytes: Long): String =
+      when {
+        bytes < 0 -> "大小未知"
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+        bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024)
+        else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1024.0 / 1024 / 1024)
+      }
+
+  /** 秒数写成「x 分 y 秒」或「y 秒」。 */
+  private fun durationText(seconds: Long): String =
+      if (seconds < 60) "$seconds 秒" else "${seconds / 60} 分 ${seconds % 60} 秒"
 
   /** 停滞判定：在这个时间窗内收到的字节数低于下限，视为停滞。 */
   private const val STALL_WINDOW_MS = 15_000L

@@ -83,6 +83,19 @@ public final class ReleaseAssets {
   /** 下载进度：已收到的字节数与总字节数；服务器没给长度时 {@code total} 为 -1。 */
   public interface Progress {
     void onProgress(long read, long total);
+
+    /**
+     * 连接已建立、开始传输时调用一次，带上这个源给出的信息。
+     *
+     * <p>默认空实现：只关心百分比的调用方（如更新下载）不用改。需要在日志里展示
+     * 「从哪个源下载、文件多大」的调用方实现它。
+     *
+     * @param host 源的主机名
+     * @param fileName 资产名
+     * @param total 服务器声明的总字节数；未声明时为 -1
+     * @param connectMs 从发起连接到拿到响应的耗时
+     */
+    default void onSource(String host, String fileName, long total, long connectMs) {}
   }
 
   /** Release 的 tag。组件有任何更新都发新 tag 并改这里，旧附件保持不动。 */
@@ -349,10 +362,17 @@ public final class ReleaseAssets {
   private static void copy(
       URL url, File part, Progress progress, BooleanSupplier cancelled, Request request)
       throws IOException {
+    String host = url.getHost();
+    String path = url.getPath();
+    // 资产名取 URL 的最后一段：分片的本地文件是临时名，从文件名取不到真实名字
+    String fileName = path.substring(path.lastIndexOf('/') + 1);
+    long connectStart = System.currentTimeMillis();
     if (request != null) {
       try (okhttp3.Response response = request.open(url, 8000, 15000)) {
         if (response.code() != 200) throw new IOException("HTTP " + response.code());
-        copyBody(response.body().byteStream(), response.body().contentLength(), part, progress, null, request);
+        long total = response.body().contentLength();
+        notifySource(progress, host, fileName, total, connectStart);
+        copyBody(response.body().byteStream(), total, part, progress, null, request);
       }
       return;
     }
@@ -363,10 +383,35 @@ public final class ReleaseAssets {
     try {
       int code = connection.getResponseCode();
       if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
-      copyBody(connection.getInputStream(), connection.getContentLengthLong(), part, progress, cancelled, null);
+      long total = connection.getContentLengthLong();
+      notifySource(progress, host, fileName, total, connectStart);
+      copyBody(connection.getInputStream(), total, part, progress, cancelled, null);
     } finally {
       connection.disconnect();
     }
+  }
+
+  private static void notifySource(
+      Progress progress, String host, String fileName, long total, long connectStart) {
+    if (progress != null) {
+      progress.onSource(host, fileName, total, System.currentTimeMillis() - connectStart);
+    }
+  }
+
+  /** 字节数写成用户易读的形式：不足 1MB 用 KB，否则用 MB/GB；负数表示服务器未声明。 */
+  public static String sizeText(long bytes) {
+    if (bytes < 0) return "大小未知";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0);
+    if (bytes < 1024L * 1024 * 1024) {
+      return String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024);
+    }
+    return String.format(java.util.Locale.US, "%.2f GB", bytes / 1024.0 / 1024 / 1024);
+  }
+
+  /** 秒数写成「y 秒」或「x 分 y 秒」。 */
+  public static String durationText(long seconds) {
+    return seconds < 60 ? seconds + " 秒" : seconds / 60 + " 分 " + seconds % 60 + " 秒";
   }
 
   private static void copyBody(InputStream input, long total, File part, Progress progress,
