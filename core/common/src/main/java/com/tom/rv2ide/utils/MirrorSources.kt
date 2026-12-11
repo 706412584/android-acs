@@ -17,37 +17,28 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 组件镜像的多源下载：各源按实测响应速度排序，快的优先，失败依次回退。
+ * 组件镜像的多源下载：顺序由渠道决定，探测只用来跳过不通的源。
  *
- * <p><b>四个源各自的分工</b>：
+ * <p><b>顺序（产品规则）</b>：
  *
- * - **Gitee 镜像**：国内设备直达。单附件上限 100MB（大包切分卷）。
- * - **GitHub 直连**（`github.com/<owner>/<repo>/releases/download/…`）：不限速、单文件 2GB，
- *   国内设备不挂代理时常连不上。
- * - **GitHub 转发站**（[GITHUB_PROXY_PREFIXES]）：给 GitHub URL 加前缀的转发服务。
- *   有代理时可能比直连更快；没代理时可能完全不通。
+ * - **常规版**：GitHub 直连 → GitHub 转发站（[GITHUB_PROXY_PREFIXES]）→ Gitee
+ * - **CN 版**：Gitee → GitHub 转发站 → GitHub 直连
  *
- * <p><b>顺序由实测决定，不由渠道决定</b>。同一个源在两种网络下表现相反（2026-12-11
- * 黑鲨实测，下载同一文件）：
+ * <p>常规版用户以能用 GitHub 为主，GitHub 及其转发站都失败才降到 Gitee。
  *
- * | 源 | 不挂代理 | 挂代理 |
- * | --- | --- | --- |
- * | GitHub 直连 | 0 字节 | 400KB/s |
- * | gh-proxy.com | 0 字节 | 756KB/s |
- * | ghproxy.net | 12KB/s | 91KB/s |
- * | Gitee | 332KB/s | 129KB/s |
- *
- * 常规版 / CN 版无法区分用户挂不挂代理，固定任何顺序都会让一部分用户吃亏——
- * 早先两版分别把 GitHub 和 Gitee 写死在首位，各自在另一种网络下明显变慢。
- * 因此每个源探测一次（[orderedBases]），按耗时排序。
+ * <p><b>探测的职责是「跳过」，不是「重排」</b>。常规版在没有代理的网络下 GitHub 直连
+ * 往往不通，且失败形态常是「传一点然后停滞」而不是立刻报错——探测不通过就跳过它，
+ * 直接试下一个，不让用户去等它超时。
  *
  * <p><b>探测用真实的小文件请求，不用 TCP 握手</b>：握手成功不代表能传数据（同一台设备上
  * `github.com:443` 握手通，实际下载 0 字节）。探测 URL 取各源上几 KB 的文件，完整读完
- * 才算可用，结果缓存 [PROBE_CACHE_MS]。探测不通过的源不进候选。
+ * 才算可用，结果缓存 [PROBE_CACHE_MS]。
+ *
+ * <p><b>Gitee 恒在候选里</b>，不因单次探测失败被剔除：它是最稳定的源，作为最后一道兜底。
  *
  * <p><b>为什么渠道是运行时注入而不是读 BuildConfig</b>：`CN_MIRROR` 只在 `core/app` 的
  * BuildConfig 里，本模块（`core/common`）看不到。由 [com.tom.rv2ide.app.IDEApplication]
- * 在启动时调 [setCnMirror] 注入。目前渠道不影响顺序，保留它是为了日志与后续可能的差异。
+ * 在启动时调 [setCnMirror] 注入。
  *
  * <p><b>分卷注意</b>：分卷名（`*.part.00`）两侧相同，因此 [downloadParts] 的回退以
  * 「整包」为单位——换源时从头下载全部分卷并覆盖目标文件，不做跨源拼接。
@@ -171,43 +162,40 @@ object MirrorSources {
   }
 
   /**
-   * 各源前缀，按实测耗时从快到慢排列，只含探测通过的。
+   * 各源前缀的尝试顺序，只含探测通过的。
    *
-   * <p><b>为什么按实测排序而不是按渠道固定顺序</b>：同一个源在两种网络下的表现相反
-   * （2026-12-11 黑鲨实测，下载同一文件）：
+   * <p><b>顺序由渠道决定</b>（产品规则，不按实测速度调整）：
    *
-   * | 源 | 不挂代理 | 挂代理 |
-   * | --- | --- | --- |
-   * | GitHub 直连 | 0 字节 | 400KB/s |
-   * | gh-proxy.com | 0 字节 | 756KB/s |
-   * | ghproxy.net | 12KB/s | 91KB/s |
-   * | Gitee | 332KB/s | 129KB/s |
+   * - **常规版**：GitHub 直连 → GitHub 转发站 → Gitee
+   * - **CN 版**：Gitee → GitHub 转发站 → GitHub 直连
    *
-   * 渠道（常规版 / CN 版）无法区分用户挂不挂代理，任何固定顺序都会让一半用户吃亏。
-   * 探测本身就要发请求，顺便量耗时即可。
+   * <p><b>探测的作用是跳过不通的源，而不是重排顺序</b>。常规版在没有代理的网络下
+   * GitHub 直连往往不通；探测不通过就跳过它，直接试下一个，不让用户去等它超时。
+   * 探测不通过的源不进候选：它的失败形态常是「传一点然后停滞」。
    *
-   * <p>探测不通过的源不进候选：它的失败形态常是「传一点然后停滞」，
-   * 进了候选只会让用户白等几分钟超时。
+   * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，作为最后一道兜底。
    */
   @JvmStatic
   fun orderedBases(): List<String> {
-    data class Candidate(val base: String, val ms: Long)
-
-    val measured = mutableListOf<Candidate>()
-    probe(GITEE_RELEASE_BASE, GITEE_PROBE_URL)?.let { measured += Candidate(GITEE_RELEASE_BASE, it) }
-    probe(GITHUB_RELEASE_BASE, githubProbeUrl(""))?.let { measured += Candidate(GITHUB_RELEASE_BASE, it) }
+    val preferred = mutableListOf<String>()
+    val githubLayer = mutableListOf<String>()
+    // 直连在前，转发站按 GITHUB_PROXY_PREFIXES 的顺序
+    if (probe(GITHUB_RELEASE_BASE, githubProbeUrl("")) != null) {
+      githubLayer += GITHUB_RELEASE_BASE
+    }
     for (p in GITHUB_PROXY_PREFIXES) {
       val base = "$p$GITHUB_RELEASE_BASE"
-      probe(base, githubProbeUrl(p))?.let { measured += Candidate(base, it) }
+      if (probe(base, githubProbeUrl(p)) != null) githubLayer += base
     }
-    val sorted = measured.sortedBy { c -> c.ms }.map { c -> c.base }.toMutableList()
-    // Gitee 是最稳定的源：即使这次探测抖动失败，也保留为最后一道兜底
-    if (GITEE_RELEASE_BASE !in sorted) sorted += GITEE_RELEASE_BASE
-    return sorted
+    // Gitee 恒在候选里（最后一道兜底），不因单次探测失败而剔除。
+    // 仍探测一次是为了预热结果，供清单选源等其它调用方使用。
+    probe(GITEE_RELEASE_BASE, GITEE_PROBE_URL)
+    val giteeLayer = listOf(GITEE_RELEASE_BASE)
+    return if (cnMirror) giteeLayer + githubLayer else githubLayer + giteeLayer
   }
 
   /**
-   * 一个资产的完整候选地址（快的在前），可直接交给 [download]。
+   * 一个资产的完整候选地址（按渠道顺序），可直接交给 [download]。
    *
    * @param tag Release 的 tag（如 `tools-debs-v1`）
    * @param fileName 资产名（如 `ripgrep_16.0.0_aarch64.deb`）

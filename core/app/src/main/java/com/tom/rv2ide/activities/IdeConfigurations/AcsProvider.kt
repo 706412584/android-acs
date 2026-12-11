@@ -473,12 +473,9 @@ object AcsProvider {
    *
    * <p>两份清单内容相同，只是包 URL 指向的仓库不同（Gitee 版的包在 Gitee 镜像仓，
    * GitHub 版的包在 GitHub）。**选哪份清单，等于选包从哪个仓库下载**，所以它与组件
-   * 下载用同一份探测结果（[com.tom.rv2ide.utils.MirrorSources.orderedBases]）：
-   * 排第一的源属于 Gitee 就用 Gitee 清单，属于 GitHub（直连或转发站）就用 GitHub 清单，
-   * 且转发站最快时清单地址也经该转发站。
-   *
-   * <p>实机数据表明固定顺序不行：同一个源在「挂代理 / 不挂代理」下表现相反
-   * （见 MirrorSources 类注释里的对照表）。
+   * 下载用同一套渠道顺序（[com.tom.rv2ide.utils.MirrorSources.orderedBases]）：
+   * 常规版先 GitHub、CN 版先 Gitee；探测不通的 GitHub 源会被跳过，此时常规版也用
+   * Gitee 清单——否则要等它超时才知道走不通。
    *
    * <p>做成函数：探测结果随网络变化，不能在类加载时定死。
    */
