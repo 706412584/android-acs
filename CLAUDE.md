@@ -297,9 +297,12 @@ NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
 - **资产名不能变**：代码按文件名引用（含分卷名 `*.part.00`），两侧必须逐字相同。
 - **Gitee 单附件上限 100MB**：超过的包按 95MB 分卷，分卷名两侧一致；GitHub 侧同样
   传分卷（不要合并成单文件），否则按名回退会对不上。
-- **`MirrorSources`（`core/common`）是唯一的多源下载入口**，顺序为
-  GitHub 直连 → GitHub 镜像域名 → Gitee（CN 版 Gitee 在前）。新增下载类不要自己写
+- **`MirrorSources`（`core/common`）是唯一的多源下载入口**。它对每个源做一次真实的小文件
+  请求并量耗时，**按实测速度排序**，不看渠道（常规版 / CN 版顺序相同）。新增下载类不要自己写
   `HttpURLConnection` 循环，用 `MirrorSources.candidates(tag, fileName)`。
+  **不要改回固定顺序**：同一个源在「挂代理 / 不挂代理」下表现相反（不挂代理时 Gitee 332KB/s、
+  GitHub 0 字节；挂代理时 gh-proxy 756KB/s、Gitee 129KB/s），写死任何顺序都会让一部分用户吃亏。
+  探测也不用 TCP 握手判断——握手通不代表能传数据。
 - **清单类**（`acs-manifest*.json`、`servers-manifest.json`）改地址时，Gitee raw 与
   仓库内的 GitHub 版要一起改：`tools/gen-acs-manifests.py <输入> <输出目录>` 一次生成两份。
 - 转存脚本：`F:/acs-build-cache/acs-new-repo-20261209/upload/sync-mirror-to-github.sh`
