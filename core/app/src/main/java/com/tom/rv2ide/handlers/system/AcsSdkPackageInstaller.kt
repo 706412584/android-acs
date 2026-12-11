@@ -15,6 +15,7 @@ import com.tom.rv2ide.activities.IdeConfigurations.AcsProvider
 import com.tom.rv2ide.activities.IdeConfigurations.getCpuArchitecture
 import com.tom.rv2ide.handlers.system.installer.IPackageInstaller
 import com.tom.rv2ide.utils.Environment
+import com.tom.rv2ide.utils.ReleaseAssets
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -79,7 +80,29 @@ object AcsSdkPackageInstaller {
           }
 
           onOutput("[ACS] 从镜像下载 $filename…")
-          val downloadResult = AcsProvider.acsRunner(packageId, version, architecture)
+          // 下载过程的源信息送进安装日志（此前只有这一行「从镜像下载…」，下载 90MB 的
+          // NDK 分卷时用户看不到任何进度——实机验证时被点名「显示的步骤太少」）。
+          val downloadStart = System.currentTimeMillis()
+          var lastLineAt = 0L
+          val downloadResult =
+              AcsProvider.acsRunner(
+                  packageId, version, architecture,
+              ) { bytes, total ->
+                val now = System.currentTimeMillis()
+                if (now - lastLineAt < 3000) return@acsRunner
+                lastLineAt = now
+                val elapsedSec = ((now - downloadStart).coerceAtLeast(1)) / 1000.0
+                val speed = bytes / elapsedSec
+                val remain =
+                    if (total > 0 && speed > 0)
+                        " · 剩余约 ${ReleaseAssets.durationText(((total - bytes) / speed).toLong())}"
+                    else ""
+                val percent = if (total > 0) " · ${bytes * 100 / total}%" else ""
+                onOutput(
+                    "  已下载 ${ReleaseAssets.sizeText(bytes)}" +
+                        (if (total > 0) " / ${ReleaseAssets.sizeText(total)}" else "") +
+                        "$percent · ${ReleaseAssets.sizeText(speed.toLong())}/s$remain")
+              }
           if (!downloadResult.output.contains("successfully", ignoreCase = true)) {
             onOutput("[ACS] 下载失败：${downloadResult.output} ${downloadResult.errorOutput}")
             return@withContext false

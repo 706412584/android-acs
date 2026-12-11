@@ -90,6 +90,9 @@ object AcsCommandInterface {
     private var shouldListVersions: Boolean = false
     private var shouldShowHelp: Boolean = false
 
+    /** 下载进度回调（SDK 管理器装 NDK/CMake 时把源信息送进安装日志）。 */
+    private var downloadProgress: ((bytes: Long, total: Long) -> Unit)? = null
+
     fun readFrom(manifestUrl: String): AcsCommandBuilder {
       this.manifestUrl = manifestUrl
       return this
@@ -132,6 +135,12 @@ object AcsCommandInterface {
 
     fun showHelp(): AcsCommandBuilder {
       this.shouldShowHelp = true
+      return this
+    }
+
+    /** 注册下载进度回调；不注册则下载过程静默（旧行为）。 */
+    fun withDownloadProgress(callback: (bytes: Long, total: Long) -> Unit): AcsCommandBuilder {
+      this.downloadProgress = callback
       return this
     }
 
@@ -253,7 +262,7 @@ object AcsCommandInterface {
                         totalBytes: Long,
                         percentage: Int,
                     ) {
-                      // Progress callback - could be used to update UI
+                      downloadProgress?.invoke(bytesDownloaded, totalBytes)
                     }
 
                     override fun onComplete(file: File) {
@@ -386,6 +395,7 @@ object AcsCommandInterface {
       architecture: Architecture,
       packageId: String,
       version: String? = null,
+      onProgress: ((bytes: Long, total: Long) -> Unit)? = null,
   ): AcsResult {
     val command =
         newCommand()
@@ -394,6 +404,7 @@ object AcsCommandInterface {
             .withPackageId(packageId)
             .enableDownload()
 
+    onProgress?.let { command.withDownloadProgress(it) }
     version?.let { command.withVersion(it) }
 
     return command.execute()
@@ -515,6 +526,7 @@ object AcsProvider {
       packageId: String,
       artifactVersion: String? = null,
       arch: AcsCommandInterface.Architecture,
+      onProgress: ((bytes: Long, total: Long) -> Unit)? = null,
   ): AcsCommandInterface.AcsResult {
     return if (artifactVersion != null) {
       AcsCommandInterface.downloadPackage(
@@ -522,12 +534,14 @@ object AcsProvider {
           architecture = arch,
           packageId = packageId,
           version = artifactVersion,
+          onProgress = onProgress,
       )
     } else {
       AcsCommandInterface.downloadPackage(
           manifestUrl = getManifestUrl(),
           architecture = arch,
           packageId = packageId,
+          onProgress = onProgress,
       )
     }
   }
