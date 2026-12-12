@@ -776,14 +776,18 @@ class MainFragment : BaseFragment() {
     // 只按根目录判定会把它们全部过滤掉——「最近项目」与「打开项目」里都看不到
     // 刚建好的工程（PJA110 实测：Flutter 模板创建成功、已写入 recent_projects，
     // 主页列表却为空，2026-12-13）。
-    val gradleRoot = if (File(dir, "android/build.gradle").exists()) File(dir, "android") else dir
-    if (dir != gradleRoot) return true  // android/ 壳存在即认定有效，结构由模板保证
+    // 注意两种扩展名都要查：Flutter 模板的 android/ 壳是 build.gradle.kts，
+    // 只查 build.gradle 会漏（第二轮实测踩中）。
+    val hasAndroidShell =
+        File(dir, "android/build.gradle").exists() ||
+            File(dir, "android/build.gradle.kts").exists()
+    if (hasAndroidShell) return true  // android/ 壳存在即认定有效，结构由模板保证
 
-    val gradleWrapper = File(gradleRoot, "gradle/wrapper/gradle-wrapper.properties")
+    val gradleWrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
     if (!gradleWrapper.exists()) return false
 
-    val buildGradle = File(gradleRoot, "build.gradle")
-    val buildGradleKts = File(gradleRoot, "build.gradle.kts")
+    val buildGradle = File(dir, "build.gradle")
+    val buildGradleKts = File(dir, "build.gradle.kts")
 
     return buildGradle.exists() || buildGradleKts.exists()
   }
