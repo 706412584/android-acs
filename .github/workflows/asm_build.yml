@@ -33,6 +33,11 @@ on:
         description: '仅 Release 用：发布修订号（如 8 → 1.0.0+gh.r08 / versionCode 1029）。留空则只构建不发布。'
         required: false
         default: ''
+      cn_only:
+        description: '仅补发 CN 版（Gitee）：跳过构建与 GitHub 发布，只跑 CN 分卷+清单。用于 CN 步骤失败后的续传。需配合 build_type=Release + revision。'
+        required: false
+        default: 'false'
+        type: boolean
 
 jobs:
   build_release_apk:
@@ -301,7 +306,9 @@ jobs:
           echo "全部证书校验通过"
 
       - name: Create GitHub Release
-        if: env.PUBLISH == 'true'
+        # cn_only=补发模式：GitHub 侧已完成，跳过（gh release create 对已存在
+        # tag 会失败）；只跑后面的 CN 步骤。
+        if: env.PUBLISH == 'true' && inputs.cn_only != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -332,7 +339,8 @@ jobs:
             "$APK_DIR/android-acs-armeabi-v7a-cn-$VERSION_NAME.apk"
 
       - name: Sync updater.json
-        if: env.PUBLISH == 'true'
+        # cn_only=补发模式：updater.json 已同步过，跳过。
+        if: env.PUBLISH == 'true' && inputs.cn_only != 'true'
         run: |
           # 应用内更新（TomIDEUpdater）读 updater.json 的 baseUrl/apkUrl 拼下载地址，
           # 因此 baseVersionCode 必须等于 APK 的 versionCode，否则用户每次启动都误报更新。
@@ -365,3 +373,19 @@ jobs:
           git add updater.json
           git commit -m "chore(release): $VERSION_NAME"
           git push origin HEAD:${{ github.ref_name }}
+
+      # ---- CN 版发布（Gitee）----
+      # 与 tools/publish-cn-apk.ps1 语义一致的 bash 移植（tools/publish-cn-release-ci.sh），
+      # 发布后本地无需再跑 CN 脚本——一次 workflow_dispatch 完成双端发布。
+      # 幂等设计：分卷先删旧再传、清单覆盖更新，此步失败时直接重跑 workflow 可续传
+      # （配 cn_only 输入项跳过构建，见 workflow_dispatch 的 inputs）。
+      - name: Publish CN release (Gitee)
+        # 双端发布模式下照跑；cn_only=补发模式（GitHub 侧已完成）也照跑。
+        # 只有「非发布构建」跳过。
+        if: env.PUBLISH == 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          APK_DIR: apk-staging
+          VERSION_NAME: ${{ env.VERSION_NAME }}
+          VERSION_CODE: ${{ env.VERSION_CODE }}
+        run: bash tools/publish-cn-release-ci.sh

@@ -764,11 +764,26 @@ class MainFragment : BaseFragment() {
   private fun isValidAndroidProject(dir: File): Boolean {
     if (!dir.isDirectory) return false
 
-    val gradleWrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
+    // 单片机固件工程（ESP32/STM32）：纯 C 工程，无任何 Gradle 结构。
+    // ESP32 带 platformio.ini；STM32 带 ld/ 链接脚本目录（模板生成结构）。
+    if (File(dir, "platformio.ini").exists() ||
+        File(dir, "ld").isDirectory && File(dir, "ld").listFiles()?.isNotEmpty() == true) {
+      return true
+    }
+
+    // 跨平台工程（Flutter / React Native / Compose Multiplatform）的 Gradle
+    // 结构在 android/ 子目录：根目录只有 pubspec.yaml / package.json。
+    // 只按根目录判定会把它们全部过滤掉——「最近项目」与「打开项目」里都看不到
+    // 刚建好的工程（PJA110 实测：Flutter 模板创建成功、已写入 recent_projects，
+    // 主页列表却为空，2026-12-13）。
+    val gradleRoot = if (File(dir, "android/build.gradle").exists()) File(dir, "android") else dir
+    if (dir != gradleRoot) return true  // android/ 壳存在即认定有效，结构由模板保证
+
+    val gradleWrapper = File(gradleRoot, "gradle/wrapper/gradle-wrapper.properties")
     if (!gradleWrapper.exists()) return false
 
-    val buildGradle = File(dir, "build.gradle")
-    val buildGradleKts = File(dir, "build.gradle.kts")
+    val buildGradle = File(gradleRoot, "build.gradle")
+    val buildGradleKts = File(gradleRoot, "build.gradle.kts")
 
     return buildGradle.exists() || buildGradleKts.exists()
   }

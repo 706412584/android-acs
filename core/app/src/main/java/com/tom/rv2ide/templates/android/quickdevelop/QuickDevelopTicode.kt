@@ -174,7 +174,7 @@ object QuickDevelopTicode {
         byte[] gz = GZIP操作.压缩字节集("hello".getBytes("UTF-8"));
         ```
 
-        本模块由 Android Code Studio 的 Quick Develop 模板生成，源码随工程走，可直接改。
+        本模块由 AndroidIDE-ACS 的 Quick Develop 模板生成，源码随工程走，可直接改。
       """
           .trimIndent()
 

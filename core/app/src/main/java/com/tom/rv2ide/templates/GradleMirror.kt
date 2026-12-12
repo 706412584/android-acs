@@ -131,7 +131,7 @@ object GradleMirror {
   private const val ID_DEFAULT = "aliyun"
 
   /** 探测请求的 UA（阿里云会 403 掉 Dalvik 默认 UA，见 [probe]）。 */
-  private const val PROBE_USER_AGENT = "AndroidCodeStudio/1.0 (Gradle mirror probe)"
+  private const val PROBE_USER_AGENT = "AndroidIDE-ACS/1.0 (Gradle mirror probe)"
 
   /**
    * 默认镜像 id。
@@ -313,7 +313,7 @@ object GradleMirror {
 
     val body =
         listOf(
-            "// 由 Android Code Studio 生成：新建/已有项目的 Maven 依赖走国内镜像。",
+            "// 由 AndroidIDE-ACS 生成：新建/已有项目的 Maven 依赖走国内镜像。",
             "// 镜像前置、官方兜底——命中走快路，未命中回落，不影响可用性。",
             "def acsMirrors = [",
         ) +

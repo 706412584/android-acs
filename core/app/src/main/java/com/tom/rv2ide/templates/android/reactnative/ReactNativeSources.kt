@@ -623,7 +623,7 @@ object ReactNativeSources {
   fun appTsx(projectName: String): String =
       """
       /**
-       * 由 AndroidCodeStudio 的 React Native 模板生成。
+       * 由 AndroidIDE-ACS 的 React Native 模板生成。
        *
        * 计数器示例：验证 JS 逻辑、原生渲染与触摸事件链路。
        */
@@ -1005,7 +1005,7 @@ object ReactNativeSources {
       """
       # $projectName
 
-      由 **Android Code Studio** 的 *React Native* 模板生成：
+      由 **AndroidIDE-ACS** 的 *React Native* 模板生成：
       用 JavaScript / TypeScript 写界面与逻辑，原生渲染到 Android。
 
       ## 首次使用（重要）

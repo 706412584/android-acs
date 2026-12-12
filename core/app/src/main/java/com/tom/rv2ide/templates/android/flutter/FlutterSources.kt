@@ -419,7 +419,7 @@ object FlutterSources {
   fun pubspecYaml(dartPackageName: String): String =
       """
       name: $dartPackageName
-      description: "A new Flutter project created by Android Code Studio."
+      description: "A new Flutter project created by AndroidIDE-ACS."
       publish_to: 'none'
 
       version: 1.0.0+1
@@ -966,7 +966,7 @@ object FlutterSources {
       """
       # $projectName
 
-      由 **Android Code Studio** 的 *Flutter* 模板生成：
+      由 **AndroidIDE-ACS** 的 *Flutter* 模板生成：
       用 Dart 写一份代码，构建 Android APK 与 Web 站点。
 
       @BUILD_SECTIONS@
