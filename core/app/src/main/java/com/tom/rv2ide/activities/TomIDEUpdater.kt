@@ -19,6 +19,7 @@ package com.tom.rv2ide.activities
 
 import android.app.Activity
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -26,14 +27,16 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.tom.rv2ide.BuildConfig
+import com.tom.rv2ide.R as AppR
 import com.tom.rv2ide.buildinfo.BuildInfo
-import com.tom.rv2ide.contributors.GITHUB_RAW_API_REPO_BRANCH_URL
 import com.tom.rv2ide.resources.R
 import com.tom.rv2ide.utils.ReleaseAssets
 import com.tom.rv2ide.utils.UpdateApkVerifier
@@ -68,16 +71,7 @@ class TomIDEUpdater(private val context: Context) {
      */
     private const val MAX_CHANGELOG_HEIGHT_DP = 280
 
-    /**
-     * 本地构建版本名的后缀（见 `settings.gradle.kts`）。
-     *
-     * <p>本地 `assembleDebug`/`assembleRelease` 的 versionCode 与 CI 发布包相同，但
-     * 产物不兼容（资源路径未缩短、dex 切分不同、无 stable-ids）。版本名带此后缀让
-     * 「这不是发布包」一眼可见。凡是要拿版本名去比对「发布版本」的地方（如拼
-     * whatsnew 的 raw 地址）都要先剥掉它。
-     */
-    private const val LOCAL_BUILD_SUFFIX = "-local"
-
+    private const val CHANGELOG_BUDGET_MS = 8_000L
   }
 
   /** 每个候选都固定同一版本、架构与渠道，分卷失败后只回退到完整同渠道 APK。 */
@@ -243,67 +237,67 @@ class TomIDEUpdater(private val context: Context) {
     }
   }
 
-  /**
-   * 显示「本版更新内容」（设置 → 关于 → 变更日志）。
-   *
-   * <p>**在应用内渲染，不跳转浏览器**。此前该入口用 `Intent.ACTION_VIEW` 打开
-   * GitHub Release 页——国内设备常挂代理，一跳就白屏/超时，用户看不到任何内容。
-   *
-   * <p>内容来源与更新弹窗**同一份**：清单里的 `changelog`（当前版本对应的
-   * whatsnew markdown 的 raw 地址）。正文用 [buildInfoDialogView] 渲染（同样的
-   * 限高滚动），markdown 转纯文本复用 [parseMarkdownToPlainText]。
-   *
-   * <p>先拉清单拿到 changelog 地址，再拉正文——两步都在 IO 线程，失败时用
-   * 占位文案而非弹错误框（离线时用户点了也只是看不到内容，不该被判成出错）。
-   */
+  /** 设置里看的是已装版本，不是更新清单指向的目标版本。 */
   fun showChangelogDialog() {
-    CoroutineScope(Dispatchers.IO).launch {
-      val updateInfo = try {
-        fetchUpdateInfo()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        Log.e(TAG, "Error fetching update info for changelog", e)
-        null
+    val installed = BuildInfo.VERSION_NAME_SIMPLE
+    val currentLabel = context.getString(R.string.updater_current_version, installed)
+    val content = FrameLayout(context)
+    val dialog = MaterialAlertDialogBuilder(context)
+        .setTitle(R.string.pref_changelog)
+        .setView(content)
+        .setNeutralButton(AppR.string.changelog_history, null)
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
+    val history = dialog.getButton(DialogInterface.BUTTON_NEUTRAL)
+    history.visibility = View.GONE
+    val scope = dialog.lifecycleScope
+    var loading: Job? = null
+    scope.launch {
+      val index = withContext(Dispatchers.IO) {
+        val files = try {
+          context.assets.list("whatsnew").orEmpty()
+        } catch (e: IOException) {
+          Log.w(TAG, "无法列出打包的变更日志", e)
+          emptyArray<String>()
+        }
+        ChangelogIndex(installed, files)
       }
+      val labels = listOf(currentLabel) + index.history.map { it.removeSuffix(".md") }
 
-      // 清单拿不到就直接拉「当前版本」的 whatsnew（比更新清单更贴近本版内容）。
-      val changelog =
-          if (updateInfo != null) {
-            fetchChangelog(updateInfo.changelogUrl)
-          } else {
-            fetchChangelog(currentVersionChangelogUrl())
+      fun selectVersion(position: Int) {
+        loading?.cancel()
+        val current = position == 0
+        val file = if (current) index.currentFile else index.history[position - 1]
+        val header = labels[position]
+        fun render(text: String) {
+          content.removeAllViews()
+          content.addView(buildInfoDialogView(header, text, null))
+        }
+        loading = scope.launch {
+          val local = withContext(Dispatchers.IO) {
+            file?.let(::readBundledChangelog)?.let(::parseMarkdownToPlainText)
           }
+          val notes = if (current && local.isNullOrBlank()) {
+            render(context.getString(R.string.please_wait))
+            fetchRemoteChangelog(index.currentVersion, CHANGELOG_BUDGET_MS)
+          } else local
+          render(notes?.takeIf { it.isNotBlank() } ?: context.getString(AppR.string.changelog_unavailable))
+        }
+      }
 
-      val header =
-          context.getString(R.string.updater_current_version, BuildInfo.VERSION_NAME_SIMPLE)
-      withContext(Dispatchers.Main) {
-        MaterialAlertDialogBuilder(context)
-            .setTitle(context.getString(R.string.pref_changelog))
-            .setView(buildInfoDialogView(header, changelog, null))
-            .setPositiveButton(android.R.string.ok, null)
-            .setCancelable(true)
-            .show()
+      selectVersion(0)
+      if (index.history.isNotEmpty()) {
+        history.visibility = View.VISIBLE
+        // 覆盖按钮的默认关闭行为，取消选择时保留原来的正文和滚动位置。
+        history.setOnClickListener {
+          MaterialAlertDialogBuilder(context)
+              .setTitle(AppR.string.changelog_choose_version)
+              .setItems(labels.toTypedArray()) { _, position -> selectVersion(position) }
+              .setNegativeButton(android.R.string.cancel, null)
+              .show()
+        }
       }
     }
-  }
-
-  /**
-   * 当前安装版本对应的 whatsnew markdown raw 地址。
-   *
-   * <p>用 `BuildInfo.REPO_OWNER/REPO_NAME` 拼（而非硬编码），与 updater.json 的
-   * changelog 字段同源（都是 `whatsnew/<versionName>.md`）。版本名去掉可能的 `v`
-   * 前缀——文件名是 `1.0.0+gh.r18.md` 这种，不带 v。
-   */
-  private fun currentVersionChangelogUrl(): String {
-    var version = BuildInfo.VERSION_NAME_SIMPLE
-    if (version.startsWith('v')) {
-      version = version.substring(1)
-    }
-    // 本地构建的版本名带 `-local` 后缀（见 settings.gradle.kts），而 whatsnew 文件名
-    // 只有发布版本（`1.0.0+gh.r23.md`）——不去掉后缀会 404。
-    version = version.removeSuffix(LOCAL_BUILD_SUFFIX)
-    return "$GITHUB_RAW_API_REPO_BRANCH_URL/whatsnew/$version.md"
   }
 
   /**
@@ -581,34 +575,26 @@ class TomIDEUpdater(private val context: Context) {
     )
   }
 
-  /**
-   * 取更新日志正文（已转纯文本）。
-   *
-   * <p><b>两道防线，针对 GitHub raw 在国内实测 50% 返回 503</b>：
-   *
-   * 1. **本地优先**：`assets/whatsnew/<文件名>.md` 由构建时打包（见
-   *    `core/app/build.gradle.kts` 的 copyWhatsnewToAssets）。命中的场景是
-   *    「设置 → 变更日志」看当前版本，完全不走网络。
-   * 2. **网络回退**：缺失的日志依次尝试同版本公开文件的候选源，共享时间预算。
-   *
-   * <p>全失败时返回占位文案（不抛异常）：弹窗仍可正常显示与下载，只是缺说明文字。
-   */
-  private suspend fun fetchChangelog(changelogUrl: String, budgetMs: Long = 8_000L): String {
-    // 本地优先：URL 末段即文件名（`.../whatsnew/1.0.0+gh.r24.md`）。
+  /** 更新提示仍按清单的目标版本取日志，本地优先。 */
+  private suspend fun fetchChangelog(changelogUrl: String, budgetMs: Long = CHANGELOG_BUDGET_MS): String {
     val fileName = changelogUrl.substringAfterLast('/').takeIf { it.endsWith(".md") }
-    if (fileName != null) {
-      val local = readBundledChangelog(fileName)
-      if (local != null) {
-        Log.d(TAG, "变更日志命中本地打包资源：$fileName")
-        return parseMarkdownToPlainText(local)
+        ?: return context.getString(R.string.updater_changelog_failed)
+    return readBundledChangelog(fileName)?.let(::parseMarkdownToPlainText)
+        ?: fetchRemoteChangelog(fileName.removeSuffix(".md"), budgetMs)
+        ?: context.getString(R.string.updater_changelog_failed)
+  }
+
+  private suspend fun fetchRemoteChangelog(version: String, budgetMs: Long): String? =
+    withContext(Dispatchers.IO) {
+      val urls = try {
+        UpdateSources.changelogCandidates(version, BuildConfig.CN_MIRROR)
+      } catch (_: IllegalArgumentException) {
+        // 旧式版本名不属于当前的发行源。
+        return@withContext null
       }
-    }
-    return withContext(Dispatchers.IO) {
       val job = currentCoroutineContext()[Job]!!
-      val version = fileName?.removeSuffix(".md")
-          ?: return@withContext context.getString(R.string.updater_changelog_failed)
       ReleaseAssets.Request({ !job.isActive }, budgetMs).use { request ->
-        for (url in UpdateSources.changelogCandidates(version, BuildConfig.CN_MIRROR)) {
+        for (url in urls) {
           try {
             val markdown = request.readText(url, 512 * 1024)
             if (markdown.trimStart().startsWith("<")) throw IOException("更新说明返回了网页")
@@ -619,15 +605,10 @@ class TomIDEUpdater(private val context: Context) {
           }
         }
       }
-      context.getString(R.string.updater_changelog_failed)
+      null
     }
-  }
 
-  /**
-   * 读 APK 内打包的更新日志（`assets/whatsnew/<fileName>`）。
-   *
-   * @return 正文；没有这个文件时返回 null（交给网络分支）
-   */
+  /** 读 APK 内打包的更新日志，不存在时由调用方决定是否联网。 */
   private fun readBundledChangelog(fileName: String): String? {
     return try {
       context.assets.open("whatsnew/$fileName").bufferedReader().use { it.readText() }
@@ -1000,5 +981,30 @@ class TomIDEUpdater(private val context: Context) {
   fun cancelDownload() {
     downloadJob?.cancel()
     hideProgressDialog()
+  }
+}
+
+/** 迁仓后修订号从 r01 重新开始，不能用最大编号推断本版，也不能丢掉编号更大的历史。 */
+internal class ChangelogIndex(installed: String, files: Array<out String>) {
+  val currentVersion = installed.removePrefix("v").removeSuffix("-local")
+  val currentFile: String?
+  val history: List<String>
+
+  init {
+    // 仅接受发行文件；保留实际路径的 v 和前导零，重复时优先使用无前缀文件。
+    val release = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:\+gh\.r(\d+)(-hotfix)?|-r(\d+)\.(\d+))\.md""")
+    val entries = files.mapNotNull(release::matchEntire)
+        .sortedWith(compareBy<MatchResult> { it.groupValues[4].isEmpty() } // 旧式 -r1.02 放在最后
+            .thenByDescending { it.groupValues[1].toIntOrNull() }
+            .thenByDescending { it.groupValues[2].toIntOrNull() }
+            .thenByDescending { it.groupValues[3].toIntOrNull() }
+            .thenByDescending { it.groupValues[4].toIntOrNull() ?: it.groupValues[6].toIntOrNull() }
+            .thenByDescending { it.groupValues[5] == "-hotfix" }
+            .thenByDescending { it.groupValues[7].toIntOrNull() }
+            .thenBy { it.value })
+        .map { it.value }
+        .distinctBy { it.removePrefix("v") }
+    currentFile = entries.firstOrNull { it.removePrefix("v") == "$currentVersion.md" }
+    history = entries.filterNot { it == currentFile }
   }
 }

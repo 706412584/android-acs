@@ -7,6 +7,12 @@
 -->
 <resources>
 
+  <!-- 设置 → 关于 → 变更日志 -->
+  <string name="changelog_summary">View changes in this and previous versions</string>
+  <string name="changelog_history">Version history</string>
+  <string name="changelog_choose_version">Choose a version</string>
+  <string name="changelog_unavailable">No release notes available for this version.</string>
+
   <!-- 编辑器与工具设置 -->
   <string name="settings_editor_preview">Font size preview</string>
   <string name="settings_editor_sample_code" translatable="false">fun main() {\n    println(\"Hello, ACS\")\n}</string>
