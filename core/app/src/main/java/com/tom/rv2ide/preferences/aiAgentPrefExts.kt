@@ -237,7 +237,7 @@ private class NewSessionPermissionPreference(
 
   private val labels =
       arrayOf(
-          "confirm|跟随全局设置",
+          "follow|跟随全局设置",
           "auto|自动放行",
           "confirm|需确认",
           "readonly|只读",

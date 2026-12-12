@@ -614,14 +614,22 @@ public final class AgentSession {
         //（"Software caused connection abort"）。协议层 10 次重试在冻结窗口里
         // 空转耗尽 → 运行终止，用户回前台看到「助手已停止」。
         // 这里在 AgentSession 层对**连接类**失败追加续跑：等待解冻后重新发起请求，
-        // 会话历史未丢，从当前轮继续。认证失败/参数错误不在连接类里（分类器已排除），
-        // 续跑毫无意义的不走这条路。
+        // 会话历史未丢，从当前轮继续。
+        //
+        // <p><b>只覆盖连接类</b>（CONNECTION/TIMEOUT/WATCHDOG）：retryable() 还含
+        // RATE_LIMIT/SERVER_ERROR——那些在协议层重试已按 Retry-After/退避处理过，
+        // 续跑层再叠加会放大成最坏 44 次请求（审查发现）。crossedToolBoundary
+        // 的失败重发会重复执行工具，是正确性问题，绝不续跑。
         if (isRecoverableDisconnect(e) && freezeResumeCount < MAX_FREEZE_RESUMES
+            && !e.crossedToolBoundary()
             && !isCancelled(cancellationToken)) {
           freezeResumeCount++;
-          emit(listener, AgentEvent.progress(
-              "连接被系统后台冻结中断，自动恢复（第 " + freezeResumeCount + "/"
-              + MAX_FREEZE_RESUMES + " 次）…"));
+          // 用 STREAM_RETRYING 而非 progress：UI 收到它**会丢弃本轮已渲染的部分
+          // 输出**（见 FloatingAssistantView 对该事件的处理），避免重发的新回答
+          // 与断流前的半截文本在列表里重复拼接（审查发现）。
+          emit(listener, AgentEvent.streamRetrying(
+              freezeResumeCount, MAX_FREEZE_RESUMES, FREEZE_RESUME_DELAY_MS,
+              "连接被系统后台冻结中断，自动恢复"));
           sleepInterruptibly(FREEZE_RESUME_DELAY_MS, cancellationToken);
           if (isCancelled(cancellationToken)) {
             return finish(listener, AgentEvent.failed("已取消"), lastOutput, toolCallCount, turnIndex);
@@ -1096,14 +1104,21 @@ public final class AgentSession {
    * 该失败是否为「冻结/断网可恢复」的连接类错误。
    *
    * <p>对应实测形态：{@code Software caused connection abort} / {@code Connection
-   * closed by peer} / {@code timeout}（冻结期间读超时）。分类器给出的
-   * {@code ModelApiError.Kind} 已经区分了认证失败与客户端参数错误，那些不可恢复。
+   * closed by peer} / {@code timeout}（冻结期间读超时）。
+   *
+   * <p><b>刻意窄于 {@code ModelApiError.retryable()}</b>：retryable 还含
+   * RATE_LIMIT / SERVER_ERROR / SERVER_OVERLOAD——那些由协议层的 10 次重试按
+   * Retry-After/退避处理，续跑层再叠加会把最坏请求放大到 44 次（审查发现）。
+   * 冻结续跑只管「连接本身断了」这一类。
    */
   static boolean isRecoverableDisconnect(ModelCompletionException e) {
     if (e == null) {
       return false;
     }
-    return com.tom.rv2ide.ai.protocol.ModelApiError.retryable(e.kind());
+    com.tom.rv2ide.ai.protocol.ModelApiError.Kind kind = e.kind();
+    return kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.CONNECTION_ERROR
+        || kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.TIMEOUT
+        || kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.WATCHDOG_IDLE;
   }
 
   /** 可中断 sleep：取消令牌触发时提前返回（由调用方决定终止）。 */

@@ -3107,12 +3107,14 @@ public final class AgentOrchestrator {
     } catch (IOException | RuntimeException e) {
       return new AgentRunResult("无法可靠读取或保存执行恢复记录，已停止；未启动后续工具。", 0, 0, true);
     }
+    AgentModelConfigs.ProviderEndpoint endpoint =
+        AgentModelConfigs.endpointFor(providerId, customBaseUrl);
+    // beginRun 放在 endpoint 校验**之后**：它写入的会话权限覆盖只在运行的
+    // finally（clearRunApprovedRules）里清除，endpoint==null 的早退不经过
+    // finally——放前面会让覆盖泄漏给后续会话（审查发现）。
     // 只重置**本会话**的危险工具运行内授权：并发会话各有各的桶，
     // 全局清理会让别的会话已批准的规则丢失、重复弹窗。
     settings.beginRun(conversationId);
-
-    AgentModelConfigs.ProviderEndpoint endpoint =
-        AgentModelConfigs.endpointFor(providerId, customBaseUrl);
     if (endpoint == null) {
       // endpointFor 返回 null 有多种原因，必须分开报——否则用户会照着错误提示去改
       // 根本没问题的东西。曾经这里统一说「未配置有效的 API 密钥」，而真实原因是

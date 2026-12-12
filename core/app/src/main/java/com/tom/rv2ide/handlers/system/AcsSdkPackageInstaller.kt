@@ -144,12 +144,22 @@ object AcsSdkPackageInstaller {
                     }
             targetParent.mkdirs()
             val target = File(targetParent, version)
+            // 先挪入再清旧：先删旧版本再 rename 的话，rename 失败（跨设备/权限）
+            // 会把用户已装的版本也一起丢掉（审查发现）。挪到带 -new 后缀的临时名，
+            // 成功后再原子替换。
+            val incoming = File(targetParent, "$version.acs-incoming")
+            incoming.deleteRecursively()
+            if (!extracted.renameTo(incoming)) {
+              onOutput("[ACS] 安装失败：无法移入 ${incoming.absolutePath}")
+              return@withContext false
+            }
             if (target.exists()) {
               // 目标已存在（上次装过/装到一半）：替换而不是报错，保证幂等重装。
+              // 此时新版本已在 incoming 就位，删旧失败也不会丢数据。
               target.deleteRecursively()
             }
-            if (!extracted.renameTo(target)) {
-              onOutput("[ACS] 安装失败：无法移入 ${target.absolutePath}")
+            if (!incoming.renameTo(target)) {
+              onOutput("[ACS] 安装失败：无法就位 ${target.absolutePath}")
               return@withContext false
             }
           } finally {

@@ -170,12 +170,15 @@ public final class InstallApkTool extends BaseTool {
    * 应用内 PackageInstaller 会话式安装（降级路径）。
    *
    * <p>与 [installViaSystemInstaller]（裸 ACTION_VIEW Intent，无结果反馈）的差别：
-   * 这里用系统 {@link android.content.pm.PackageInstaller} API 提交会话，**有完成回调**，
-   * 工具结果能如实报告成功/失败，而不是「已拉起界面，装没装上不知道」。
+   * 这里用系统 {@link android.content.pm.PackageInstaller} API 提交会话，并注册
+   * 运行时广播接收结果——系统会先回 {@code STATUS_PENDING_USER_ACTION}（携带确认
+   * Intent，必须由我们 startActivity 才会弹安装确认界面），用户确认后回
+   * SUCCESS/FAILURE。**没有接收者时 PENDING_USER_ACTION 无人处理，会话永久
+   * pending、安装永不发生**（审查发现，2026-12-12）。
    *
    * <p><b>安装权限</b>：Android 8+ 需要用户授予「安装未知应用」。未授予时不装死等——
    * 拉起 {@code ACTION_MANAGE_UNKNOWN_APP_SOURCES} 设置页请求授权，结果里说明
-   * 「用户授权后重试」；用户拒绝授权时（返回 false）如实失败。
+   * 「用户授权后重试」。
    *
    * @param failReason 第一条路径（受控 pm install）的失败原因；null 表示直接走本路径
    */
@@ -198,9 +201,57 @@ public final class InstallApkTool extends BaseTool {
         return error("缺少安装权限且无法打开授权页: " + e.getMessage());
       }
     }
+    if (apk.length() <= 0L) {
+      return error("APK 文件为空: " + apk.getName());
+    }
 
+    final String action = "dev.acs.ide.INSTALL_RESULT." + System.nanoTime();
     final CountDownLatch latch = new CountDownLatch(1);
-    final AtomicReference<String> result = new AtomicReference<>();
+    final AtomicReference<String> outcome = new AtomicReference<>();
+    final android.content.BroadcastReceiver receiver =
+        new android.content.BroadcastReceiver() {
+          @Override
+          public void onReceive(android.content.Context context, android.content.Intent intent) {
+            int status = intent.getIntExtra(
+                android.content.pm.PackageInstaller.EXTRA_STATUS,
+                android.content.pm.PackageInstaller.STATUS_FAILURE);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+              // 系统把确认 Intent 交给我们：必须 startActivity 才会弹安装界面。
+              android.content.Intent confirm =
+                  intent.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
+              if (confirm != null) {
+                confirm.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                  context.startActivity(confirm);
+                } catch (RuntimeException e) {
+                  outcome.set("无法打开系统安装确认界面: " + e.getMessage());
+                  latch.countDown();
+                }
+              }
+              return; // 等 SUCCESS/FAILURE 的下一次广播
+            }
+            String message = intent.getStringExtra(
+                android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            outcome.set(
+                status == android.content.pm.PackageInstaller.STATUS_SUCCESS
+                    ? "SUCCESS"
+                    : "FAILURE: " + (message == null ? ("status=" + status) : message));
+            latch.countDown();
+          }
+        };
+    // RECEIVER_NOT_EXPORTED：targetSdk 28 上用旗标注册即可；旧版本忽略旗标也兼容。
+    android.content.IntentFilter filter = new android.content.IntentFilter(action);
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 33) {
+        appContext.registerReceiver(
+            receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED);
+      } else {
+        appContext.registerReceiver(receiver, filter);
+      }
+    } catch (RuntimeException e) {
+      return error("无法注册安装结果接收器: " + e.getMessage());
+    }
+
     try {
       android.content.pm.PackageInstaller installer =
           appContext.getPackageManager().getPackageInstaller();
@@ -222,21 +273,39 @@ public final class InstallApkTool extends BaseTool {
             android.app.PendingIntent.getBroadcast(
                 appContext,
                 sessionId,
-                new android.content.Intent("dev.acs.ide.INSTALL_RESULT").setPackage(appContext.getPackageName()),
+                new android.content.Intent(action).setPackage(appContext.getPackageName()),
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT
                     | android.app.PendingIntent.FLAG_IMMUTABLE);
         session.commit(pi.getIntentSender());
       }
-      // 会话已提交，系统安装器接管。返回说明（commit 是异步的，结果经 PendingIntent 广播；
-      // 工具层拿不到广播时机——如实报告「已提交，等待系统完成」，不谎报成功）。
-      return ok("已通过应用内 PackageInstaller 提交安装（系统将显示确认界面，安装完成后自动生效）。\n"
-          + "注意：提交后由系统异步执行，请稍后用 pm list packages 或启动应用验证。\n"
+      // 等结果：PENDING_USER_ACTION（弹确认）→ 用户操作 → SUCCESS/FAILURE。
+      // 用户在系统确认界面停留时间不定，INSTALL_TIMEOUT_MS（2 分钟）覆盖正常操作；
+      // 超时不判失败——会话仍在系统侧，如实报告「等待用户确认超时」。
+      if (latch.await(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+        String result = outcome.get();
+        return "SUCCESS".equals(result)
+            ? ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
+                + "APK: " + apk.getName())
+            : error("系统安装器安装失败: " + result
+                + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+      }
+      return ok("安装已提交，系统确认界面已弹出，等待用户操作超时（2 分钟）。\n"
+          + "用户确认后安装自动完成；请稍后验证。\n"
           + (failReason == null ? "" : failReason + "\n")
           + "APK: " + apk.getName());
+    } catch (java.util.concurrent.TimeoutException e) {
+      return error("安装等待超时");
     } catch (Exception e) {
       return error("PackageInstaller 安装失败: " + e.getMessage()
           + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+    } finally {
+      try {
+        appContext.unregisterReceiver(receiver);
+      } catch (RuntimeException ignored) {
+        // 未注册成功或已注销；忽略。
+      }
     }
+  }
   }
 
   /**
@@ -345,28 +414,10 @@ public final class InstallApkTool extends BaseTool {
   }
 
   /**
-   * 回退路径：打开系统安装器。
+   * 回退路径：打开系统安装器（裸 ACTION_VIEW Intent）。
    *
-   * <p>这是<b>异步且需要用户交互</b>的——系统会弹出确认界面。因此结果里必须说明
-   * 「已请求安装，等待用户确认」，而不是声称安装已完成。
+   * <p><b>已无调用点</b>（审查发现死代码）：降级路径统一走
+   * [installViaPackageInstallerSession]（有结果回调）。保留方法注释作历史说明，
+   * 方法体删除——将来需要 Miui 兼容路径时再按此思路恢复。
    */
-  private ToolResult installViaSystemInstaller(File apk) {
-    try {
-      android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-      String authority = appContext.getPackageName() + ".providers.fileprovider";
-      android.net.Uri uri =
-          androidx.core.content.FileProvider.getUriForFile(appContext, authority, apk);
-      intent.setDataAndType(uri, "application/vnd.android.package-archive");
-      intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-      appContext.startActivity(intent);
-      return ok(
-          "已打开系统安装器，等待用户在界面上确认安装。\n"
-              + "注意：这是异步操作，安装尚未完成。用户确认后才能启动应用。\n"
-              + "APK: "
-              + apk.getName());
-    } catch (RuntimeException e) {
-      return error("无法打开系统安装器: " + e.getMessage());
-    }
-  }
 }

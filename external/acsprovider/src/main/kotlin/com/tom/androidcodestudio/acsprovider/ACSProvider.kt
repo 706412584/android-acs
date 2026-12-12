@@ -518,10 +518,14 @@ open class ACSProvider(
                     val denominator =
                         if (wholeBytes > 0) wholeBytes else baseOffset + totalBytes
                     if (denominator > 0) {
+                      // clamp 到 0..100：部分 HEAD 失败时 wholeBytes 是部分和，
+                      // 分子（含 baseOffset）可能超过分母——负剩余时间/超 100%
+                      // 的进度比没有更误导（审查发现）。
+                      val done = (baseOffset + bytesDownloaded).coerceAtMost(denominator)
                       callback.onProgress(
-                          baseOffset + bytesDownloaded,
+                          done,
                           denominator,
-                          (((baseOffset + bytesDownloaded) * 100) / denominator).toInt(),
+                          ((done * 100) / denominator).toInt().coerceIn(0, 100),
                       )
                     }
                   }
@@ -540,7 +544,8 @@ open class ACSProvider(
               else if (finishedBytes > 0) finishedBytes else 0L
           if (denominator > 0) {
             callback.onProgress(
-                finishedBytes, denominator, ((finishedBytes * 100) / denominator).toInt())
+                finishedBytes, denominator,
+                ((finishedBytes * 100) / denominator).toInt().coerceIn(0, 100))
           }
         }
       }

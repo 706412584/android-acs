@@ -146,6 +146,9 @@ public final class ControlledShellBackend implements ShellBackend {
       String probeText = root.identityProbeDescription();
       JSONObject probeDetails = new JSONObject().put("backend", id()).put("command", probeText);
       scope.record(ToolExecutionAuditPort.Stage.REQUESTED, probeDetails);
+      // root 身份探测**不受 unlimited 豁免**：这是「即将以 root 执行」的边界动作，
+      // 与普通身份命令的逐条确认不同档——unlimited 的语义是跳过「每条命令问一次」，
+      // 不是「root 也免检」（审查指出文案与行为矛盾，选择收紧行为而非放宽语义）。
       if (!context.getSettings().confirmExecution(new Approval(scope, id(), -1, "/", probeText,
           "只批准核实 root 身份；可拒绝，且不会改换其他后端。", ToolExecutionScope.fingerprint(probeText)))) {
         deny(scope, "用户未批准 root 身份探测。");
@@ -189,12 +192,20 @@ public final class ControlledShellBackend implements ShellBackend {
     // unlimited 模式跳过逐条命令确认（ToolSettingsPort.PERMISSION_UNLIMITED）：
     // 用户显式选择了「无限制」。DENY 级仍然拦截（上面已处理），特权身份的
     // stdin 禁令也仍然生效——跳过的只是「普通身份命令问一次」这层弹窗。
+    // 特权身份（uid 0/2000）的修改型命令**保留确认**：unlimited 的承诺范围是
+    // 「普通身份命令不再问」，root/shell 身份能改系统状态，仍逐次过目（审查建议）。
+    boolean privilegedIdentity = identity.uid == 0 || identity.uid == 2000;
     if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE
-        && !ToolSettingsPort.PERMISSION_UNLIMITED.equals(context.getSettings().getPermissionMode())) {
+        && (privilegedIdentity
+            || !ToolSettingsPort.PERMISSION_UNLIMITED.equals(context.getSettings().getPermissionMode()))) {
       Approval approval = new Approval(scope, id(), identity.uid, cwd,
           request.getCommand() + (request.getStdin() == null ? "" : "\n标准输入：\n" + request.getStdin()) + fileSummary,
           decision.reason, fingerprint);
       if (!context.getSettings().confirmExecution(approval)) deny(scope, "用户未允许本次执行。");
+    } else if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE) {
+      // 跳过确认也要留审计痕迹，且 reason 如实写「无限制模式放行」——沿用
+      // 「必须逐次确认」的文案会误导事后审计（审查发现）。
+      details.put("reason", "无限制模式自动放行（" + decision.reason + "）");
     }
     scope.requireActive();
     if (!identity.sameAs(delegate.identity())) deny(scope, "审批期间后端身份已改变。");

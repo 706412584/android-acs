@@ -298,10 +298,7 @@ public final class AgentToolSettings implements ToolSettingsPort {
       runApprovedRules.clear(conversationId);
     }
     if (conversationId != null && !conversationId.isEmpty()) {
-      String defaultMode =
-          prefs.getString(KEY_NEW_SESSION_PERMISSION, "follow") == null
-              ? "follow"
-              : prefs.getString(KEY_NEW_SESSION_PERMISSION, "follow");
+      String defaultMode = prefs.getString(KEY_NEW_SESSION_PERMISSION, "follow");
       if (!"follow".equals(defaultMode)) {
         sessionPermissionOverrides.put(conversationId, defaultMode);
       } else {
@@ -535,11 +532,11 @@ public final class AgentToolSettings implements ToolSettingsPort {
   @Override
   public String getPermissionMode() {
     // 会话级覆盖（新会话默认权限非 follow 时由 beginRun 写入）优先于全局值。
-    // 这里拿不到会话 id（接口无参），覆盖按「当前存在即生效」处理：
-    // 并行多会话时以最后 beginRun 的会话为准——同一 orchestrator 的多会话
-    // 共享 settings，精确按会话分流需要把会话 id 传进工具层，改动面过大；
-    // 实际使用中并行会话用不同权限级别的场景罕见，先取此折中。
-    if (!sessionPermissionOverrides.isEmpty()) {
+    // 接口无参拿不到会话 id，无法精确按会话分流；并发会话下「任取一个覆盖」
+    // 会让 A 会话的 unlimited 泄漏给 B（审查发现）。折中：**恰好一个覆盖**时
+    // 生效（单会话运行是绝对主流），多个覆盖并存（并发会话都配了覆盖）时
+    // 回退全局值——宁保守也不放大权限。
+    if (sessionPermissionOverrides.size() == 1) {
       String override = sessionPermissionOverrides.values().iterator().next();
       if (PERMISSION_AUTO.equals(override) || PERMISSION_READONLY.equals(override)
           || PERMISSION_UNLIMITED.equals(override)) {

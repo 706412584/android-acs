@@ -35,6 +35,12 @@ public final class RunToolSettings implements ToolSettingsPort {
       return PERMISSION_READONLY;
     if (requireConfirmation || PERMISSION_CONFIRM.equals(permissionMode)
         || PERMISSION_CONFIRM.equals(current)) return PERMISSION_CONFIRM;
+    // unlimited 透传：ControlledShellBackend 靠这个值跳过 shell 执行身份审计弹窗。
+    // 折叠成 AUTO 会让 unlimited 永远不生效（RunToolSettings 是工具上下文实际
+    // 读到的 settings，见 RunConfiguration.toolSettings）。CONTROL 模式的
+    // requireConfirmation 已在上面收紧为 CONFIRM，不受影响。
+    if (PERMISSION_UNLIMITED.equals(permissionMode) || PERMISSION_UNLIMITED.equals(current))
+      return PERMISSION_UNLIMITED;
     return PERMISSION_AUTO;
   }
 
