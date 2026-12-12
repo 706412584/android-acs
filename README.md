@@ -24,6 +24,12 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/706412584/android-acs/releases">
+    <img src="images/readme-hero.jpg" alt="AndroidIDE-ACS：把 Android 开发装进手机——SDK 自编译维护、ESP32/STM32 手机烧录、CMP/RN/Flutter 本地出包" width="100%">
+  </a>
+</p>
+
 ---
 
 ## 这是什么
