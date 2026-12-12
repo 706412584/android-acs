@@ -65,7 +65,13 @@ param(
 
     # 新仓 android-acs 只有 dev 分支（迁仓后无 master）；updater-cn.json 推到 dev，
     # App 端 CN_MANIFEST 也读 dev 分支的 raw（两处必须一致，见 UpdateSources.java）。
+    # 注意：这只用于 ManifestRepo（android-acs）。分卷仓库 acs-cn-releases 只有
+    # master 分支，Release 的 target_commitish 用下方 $TagBranch。
     [string]$Branch = 'dev',
+
+    # acs-cn-releases 的默认分支。Gitee 创建 Release 时 target_commitish 指向
+    # 不存在的分支会报「创建标签失败」（r02 发布实测，2026-12-13）。
+    [string]$TagBranch = 'master',
 
     [int]$PartSizeMb = 95,
 
@@ -319,7 +325,7 @@ catch {
         tag_name         = $tag
         name             = $tag
         body             = "Android Code Studio CN 版 $versionName。APK 分卷下载后拼接：cat *.part.* > app.apk"
-        target_commitish = $Branch
+        target_commitish = $TagBranch
     } | ConvertTo-Json
     $created = Invoke-RestMethod -Uri "$api/releases" -Headers $headers -Method Post `
         -ContentType 'application/json' -Body $body
