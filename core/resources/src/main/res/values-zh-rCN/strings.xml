@@ -1206,6 +1206,7 @@
   <string name="slim_build_variant_hint">构建变体</string>
   <string name="slim_build_mode_shrink">仅压缩，不混淆</string>
   <string name="slim_build_mode_obfuscate">压缩并混淆</string>
+  <string name="slim_build_abi_hint">目标架构：只把勾选的 ABI 打进 APK（ndk.abiFilters）。跨平台引擎每个 ABI 约 38MB，去掉不用的能大幅缩小；默认勾当前设备架构。全不勾 = 全 ABI。</string>
   <string name="slim_build_hint">产物在模块的 build/acs-slim/&lt;模式&gt;/ 目录。精简包不可调试；普通调试构建不受影响。</string>
   <string name="slim_build_disabled_notice">「设置 → 构建与运行」里的精简打包（R8）开关尚未开启。</string>
   <string name="slim_build_start">开始打包</string>

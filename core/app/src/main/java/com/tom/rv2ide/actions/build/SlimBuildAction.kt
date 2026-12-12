@@ -109,6 +109,7 @@ class SlimBuildAction(context: Context, override val order: Int) : BaseBuildActi
       val form = dialog.findViewById<View>(R.id.slim_form) ?: return@setOnShowListener
       val variantInput = form.findViewById<MaterialAutoCompleteTextView>(R.id.slim_variant)
       val modeGroup = form.findViewById<RadioGroup>(R.id.slim_mode)
+      val abiGroup = form.findViewById<com.google.android.material.chip.ChipGroup>(R.id.slim_abis)
 
       form.findViewById<View>(R.id.slim_notice).isVisible = !enabled
       modeGroup.check(
@@ -118,6 +119,19 @@ class SlimBuildAction(context: Context, override val order: Int) : BaseBuildActi
             R.id.slim_mode_shrink
           }
       )
+      // ABI 默认勾当前设备架构：直接发行给用户的包按本机裁剪最常见；
+      // 想出全 ABI 包就手动取消勾选。
+      val deviceAbi = android.os.Build.SUPPORTED_ABIS.firstOrNull()
+      val deviceChip =
+          when (deviceAbi) {
+            "arm64-v8a" -> R.id.slim_abi_arm64
+            "armeabi-v7a" -> R.id.slim_abi_armv7
+            "x86_64" -> R.id.slim_abi_x86_64
+            "x86" -> R.id.slim_abi_x86
+            else -> null
+          }
+      deviceChip?.let { form.findViewById<com.google.android.material.chip.Chip>(it)?.isChecked = true }
+
       variantInput.setAdapter(
           ArrayAdapter(activity, android.R.layout.simple_list_item_1, variants)
       )
@@ -136,12 +150,26 @@ class SlimBuildAction(context: Context, override val order: Int) : BaseBuildActi
         if (!enabled) {
           BuildPreferences.slimBuildEnabled = true
         }
+        // 勾选的 ABI → 传给构建（init script 的 ndk.abiFilters）。
+        // 空选 = 全 ABI（与无此选项时的既有行为一致）。
+        val checkedAbis =
+            buildList {
+              if (form.findViewById<com.google.android.material.chip.Chip>(R.id.slim_abi_arm64)
+                  ?.isChecked == true) add("arm64-v8a")
+              if (form.findViewById<com.google.android.material.chip.Chip>(R.id.slim_abi_armv7)
+                  ?.isChecked == true) add("armeabi-v7a")
+              if (form.findViewById<com.google.android.material.chip.Chip>(R.id.slim_abi_x86_64)
+                  ?.isChecked == true) add("x86_64")
+              if (form.findViewById<com.google.android.material.chip.Chip>(R.id.slim_abi_x86)
+                  ?.isChecked == true) add("x86")
+            }
         dialog.dismiss()
         startBuild(
             data,
             module,
             variantName,
             obfuscate = modeGroup.checkedRadioButtonId == R.id.slim_mode_obfuscate,
+            abis = checkedAbis,
         )
       }
     }
@@ -153,6 +181,7 @@ class SlimBuildAction(context: Context, override val order: Int) : BaseBuildActi
       module: AndroidModule,
       variantName: String,
       obfuscate: Boolean,
+      abis: List<String> = emptyList(),
   ) {
     val activity = data.getActivity() ?: return
     val buildService = buildService
@@ -191,6 +220,7 @@ class SlimBuildAction(context: Context, override val order: Int) : BaseBuildActi
                   assembleTask = "${module.path}:${variant.mainArtifact.assembleTaskName}",
                   workDir = workDir,
                   projectCacheDir = File(projectRoot, ".gradle/${SlimBuildFiles.ASSET_DIR}-cache"),
+                  abis = abis,
               )
               .also { it.reportFile.delete() }
         } catch (e: Exception) {

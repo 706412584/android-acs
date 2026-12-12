@@ -64,11 +64,13 @@ private constructor(
         workDir: File,
         projectCacheDir: File,
         requestId: String = newRequestId(),
+        /** 只打包这些 ABI 的原生库（ndk.abiFilters）；空列表 = 全 ABI（默认）。 */
+        abis: List<String> = emptyList(),
     ): SlimBuildRequest {
       require(mode == MODE_SHRINK || mode == MODE_OBFUSCATE) { "Unknown slim mode: $mode" }
       val report = File(workDir, "report-$requestId.properties")
       val arguments =
-          listOf(
+          mutableListOf(
               // 每次请求的属性都不同，留着配置缓存只会在设备上堆垃圾。
               "--no-configuration-cache",
               // 精简构建与普通构建的任务路径相同，共用项目缓存会互相顶掉执行记录，
@@ -84,13 +86,16 @@ private constructor(
               "-Pacs.slim.report=${report.absolutePath}",
               "-Pacs.slim.request=$requestId",
           )
+      if (abis.isNotEmpty()) {
+        arguments.add("-Pacs.slim.abi=${abis.joinToString(",")}")
+      }
       return SlimBuildRequest(
           module = module,
           variant = variant,
           mode = mode,
           requestId = requestId,
           tasks = listOf(assembleTask, "$module:$REPORT_TASK"),
-          arguments = arguments,
+          arguments = arguments.toList(),
           reportFile = report,
       )
     }

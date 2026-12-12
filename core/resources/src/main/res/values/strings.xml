@@ -1252,6 +1252,7 @@
   <string name="slim_build_variant_hint">Build variant</string>
   <string name="slim_build_mode_shrink">Shrink only, keep names</string>
   <string name="slim_build_mode_obfuscate">Shrink and obfuscate</string>
+  <string name="slim_build_abi_hint">Target ABIs: only checked ABIs are packaged into the APK (ndk.abiFilters). Cross-platform engines ship ~38MB per ABI — unchecking the rest shrinks the APK a lot. Default: the architecture of this device. Leave all unchecked for all ABIs.</string>
   <string name="slim_build_hint">Output goes to the module\'s build/acs-slim/&lt;mode&gt;/ directory. Slim packages are not debuggable; regular debug builds are not affected.</string>
   <string name="slim_build_disabled_notice">Slim packaging (R8) is turned off in Settings → Build &amp; run.</string>
   <string name="slim_build_start">Start packaging</string>
