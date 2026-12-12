@@ -227,11 +227,22 @@ public final class InstallApkTool extends BaseTool {
                   outcome.set("无法打开系统安装确认界面: " + e.getMessage());
                   latch.countDown();
                 }
+              } else {
+                // PENDING_USER_ACTION 却拿不到确认 Intent：直接报错终止，
+                // 否则 latch 永不倒数、白等 2 分钟超时。
+                outcome.set("STATUS_PENDING_USER_ACTION 但未携带确认 Intent（extras="
+                    + intent.getExtras() + "）");
+                latch.countDown();
               }
               return; // 等 SUCCESS/FAILURE 的下一次广播
             }
             String message = intent.getStringExtra(
                 android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            // extras 一并打出来：曾靠它发现 immutable PendingIntent 收到的广播
+            // extras=null（status 读到的是接收器默认值），别再踩（2026-12-12）。
+            android.util.Log.w("InstallApkTool",
+                "install broadcast: status=" + status + " message=" + message
+                    + " extras=" + intent.getExtras());
             outcome.set(
                 status == android.content.pm.PackageInstaller.STATUS_SUCCESS
                     ? "SUCCESS"
@@ -276,7 +287,8 @@ public final class InstallApkTool extends BaseTool {
         }
         int sessionId = installer.createSession(params);
         try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId)) {
-          try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, staged.length());
+          long stagedLen = staged.length();
+          try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, stagedLen);
               java.io.InputStream in = new java.io.FileInputStream(staged)) {
             byte[] buffer = new byte[8192];
             int read;
@@ -285,25 +297,44 @@ public final class InstallApkTool extends BaseTool {
             }
             session.fsync(out);
           }
+          // FLAG_MUTABLE 是硬性要求：PackageInstaller 的状态广播由系统在发送时
+          // 填入 EXTRA_STATUS / EXTRA_INTENT 等 extras——FLAG_IMMUTABLE 会阻止填充，
+          // 收到的广播 extras=null：STATUS_PENDING_USER_ACTION 读成默认 STATUS_FAILURE，
+          // 确认 Intent 也拿不到，安装确认界面永远弹不出来（PJA110 实测定案，2026-12-12：
+          // 同一份 APK，仅改此旗标即从「37ms 假失败、无弹窗」变为「弹确认→成功安装」）。
+          // setPackage 已限定广播只回到本应用，mutable 不扩大接收面。
           android.app.PendingIntent pi =
               android.app.PendingIntent.getBroadcast(
                   appContext,
                   sessionId,
                   new android.content.Intent(action).setPackage(appContext.getPackageName()),
                   android.app.PendingIntent.FLAG_UPDATE_CURRENT
-                      | android.app.PendingIntent.FLAG_IMMUTABLE);
+                      | android.app.PendingIntent.FLAG_MUTABLE);
           session.commit(pi.getIntentSender());
         }
         // 等结果：PENDING_USER_ACTION（弹确认）→ 用户操作 → SUCCESS/FAILURE。
         // 用户在系统确认界面停留时间不定，INSTALL_TIMEOUT_MS（2 分钟）覆盖正常操作；
         // 超时不判失败——会话仍在系统侧，如实报告「等待用户确认超时」。
+        long commitAt = System.currentTimeMillis();
         if (latch.await(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
           String result = outcome.get();
-          return "SUCCESS".equals(result)
-              ? ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
-                  + "APK: " + apk.getName())
-              : error("系统安装器安装失败: " + result
-                  + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+          if ("SUCCESS".equals(result)) {
+            return ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
+                + "APK: " + apk.getName());
+          }
+          // ColorOS 假拒绝：安装确认后系统还会弹「安装完成」页（com.oplus.appdetail
+          // InstallFinishActivity），那页上的取消/返回会让系统对同一 session 补发
+          // INSTALL_FAILED_ABORTED: User rejected permissions——但包已装上。
+          // PJA110 实测 2026-12-12：lastUpdateTime=21:49:32 安装成功，21:49:34 才收到
+          // ABORTED。失败广播先查目标包更新时间，晚于 commit 即判成功。
+          if (looksInstalledSince(apk, commitAt)) {
+            return ok("系统报告「用户拒绝」，但目标包在安装期间已更新——实际已装上。\n"
+                + "（OPPO 安装完成页上的取消会补发假拒绝广播）\n"
+                + (failReason == null ? "" : failReason + "\n")
+                + "APK: " + apk.getName());
+          }
+          return error("系统安装器安装失败: " + result
+              + (failReason == null ? "" : "\n首次失败原因: " + failReason));
         }
         return ok("安装已提交，系统确认界面已弹出，等待用户操作超时（2 分钟）。\n"
             + "用户确认后安装自动完成；请稍后验证。\n"
@@ -324,6 +355,33 @@ public final class InstallApkTool extends BaseTool {
       } catch (RuntimeException ignored) {
         // 未注册成功或已注销；忽略。
       }
+    }
+  }
+
+  /**
+   * 目标包是否在给定时间点之后被更新过。
+   *
+   * <p>用于甄别 ColorOS 的「假拒绝」：安装成功后完成页上的取消会让系统补发
+   * INSTALL_FAILED_ABORTED，此时用包的 lastUpdateTime 兜底判断真实结果。
+   *
+   * <p>读不到包名（非 APK 解析失败等场景）时保守返回 false，交由错误路径处理。
+   */
+  private boolean looksInstalledSince(File apk, long sinceMs) {
+    try {
+      android.content.pm.PackageInfo info =
+          appContext.getPackageManager()
+              .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+      if (info == null || info.packageName == null) {
+        return false;
+      }
+      android.content.pm.PackageInfo installed =
+          appContext.getPackageManager()
+              .getPackageInfo(info.packageName, 0);
+      return installed.lastUpdateTime >= sinceMs - 5_000L;
+    } catch (Exception e) {
+      // NameNotFoundException（目标包未装）与运行时异常统一视为「未装上」。
+      log.debug("查询目标包更新时间失败，跳过假拒绝甄别", e);
+      return false;
     }
   }
 
