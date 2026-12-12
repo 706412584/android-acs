@@ -1,0 +1,28 @@
+{
+    "baseVersionCode":  1051,
+    "baseVersionName":  "1.0.0+gh.r01",
+    "baseUrl":  "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v{versionName}",
+    "variants":  {
+                     "arm64-v8a":  {
+                                       "versionCode":  1051,
+                                       "versionName":  "1.0.0+gh.r01",
+                                       "apkUrl":  "",
+                                       "parts":  [
+                                                     "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r01/android-acs-arm64-v8a-cn-1.0.0-gh.r01.apk.part.00",
+                                                     "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r01/android-acs-arm64-v8a-cn-1.0.0-gh.r01.apk.part.01"
+                                                 ],
+                                       "sha256":  "93562bb678b135be50e38473e2e56d1a0fb37d01cad5aad03c502aa0135bd674"
+                                   },
+                     "armeabi-v7a":  {
+                                         "versionCode":  1051,
+                                         "versionName":  "1.0.0+gh.r01",
+                                         "apkUrl":  "",
+                                         "parts":  [
+                                                       "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r01/android-acs-armeabi-v7a-cn-1.0.0-gh.r01.apk.part.00",
+                                                       "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r01/android-acs-armeabi-v7a-cn-1.0.0-gh.r01.apk.part.01"
+                                                   ],
+                                         "sha256":  "5b523f5e699d308153ebe4474b825a51aed7d74c5071cce635933bbd878ad9ed"
+                                     }
+                 },
+    "changelog":  "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r01.md"
+}
