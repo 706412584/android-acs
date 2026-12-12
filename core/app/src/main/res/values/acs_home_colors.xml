@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主页 v2 的品牌点缀色（取自新图标：琥珀 #F6B347、梅 #8E4A62、助手杏色）。
+  主色仍走主题 ?attr/colorPrimary；这里只放主题里没有的品牌色，深色模式见 values-night。
+-->
+<resources>
+  <color name="acs_home_amber_container">#33F6B347</color>
+  <color name="acs_home_amber_icon">#FFB8770F</color>
+  <color name="acs_home_plum_container">#268E4A62</color>
+  <color name="acs_home_plum_icon">#FF8E4A62</color>
+  <color name="acs_home_loop_amber">#FFF6B347</color>
+
+  <color name="acs_home_ai_start">#FFFFEEDF</color>
+  <color name="acs_home_ai_end">#FFFFD6B5</color>
+  <color name="acs_home_ai_title">#FF3B1F0F</color>
+  <color name="acs_home_ai_sub">#FF8B5B3C</color>
+  <color name="acs_home_ai_ring">#CCFFFFFF</color>
+  <color name="acs_home_ai_bubble">#B8FFFFFF</color>
+  <color name="acs_home_ai_bubble_text">#FFA04A1E</color>
+
+  <color name="acs_home_term_start">#FF30251D</color>
+  <color name="acs_home_term_end">#FF1D1612</color>
+  <color name="acs_home_term_stroke">#00000000</color>
+  <color name="acs_home_term_title">#FFFFF1E0</color>
+  <color name="acs_home_term_sub">#FFB5A290</color>
+  <color name="acs_home_term_prompt">#FFF6B347</color>
+  <color name="acs_home_term_cursor">#FFFF9A4D</color>
+
+  <!-- 卡片阴影色（API 28+ 生效）：暖棕代替默认纯黑，阴影不发灰 -->
+  <color name="acs_home_shadow">#FF4A280E</color>
+</resources>

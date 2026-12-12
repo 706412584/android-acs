@@ -32,4 +32,20 @@
   <string name="acs_ui_home_env_lsp">LSP</string>
   <string name="acs_ui_home_env_codegraph">CodeGraph</string>
   <string name="acs_ui_home_env_desc">构建环境，已占用 %1$s</string>
+  <!-- v2 视觉：顶栏问候、主卡按钮与各入口副标题 -->
+  <string name="acs_ui_home_greeting_morning">早上好</string>
+  <string name="acs_ui_home_greeting_noon">中午好</string>
+  <string name="acs_ui_home_greeting_afternoon">下午好</string>
+  <string name="acs_ui_home_greeting_evening">晚上好</string>
+  <string name="acs_ui_home_greeting_night">夜深了</string>
+  <string name="acs_ui_home_continue_edit">继续编辑</string>
+  <string name="acs_ui_home_continue_create">新建项目</string>
+  <string name="acs_ui_home_continue_more">长按更多操作</string>
+  <string name="acs_ui_home_new_hint">选择模板</string>
+  <string name="acs_ui_home_open_hint">本地项目</string>
+  <string name="acs_ui_home_clone_hint">Git 仓库</string>
+  <string name="acs_ui_home_assistant_hint">说需求，它来改代码</string>
+  <string name="acs_ui_home_assistant_bubble">帮你改代码</string>
+  <string name="acs_ui_home_terminal_hint">长按进入安全模式</string>
+  <string name="acs_ui_home_env_used">已占用 · 点开看明细</string>
 </resources>

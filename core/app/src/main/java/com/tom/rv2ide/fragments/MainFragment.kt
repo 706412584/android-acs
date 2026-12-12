@@ -177,6 +177,25 @@ class MainFragment : BaseFragment() {
     home.homeRecentProjects.adapter = HomeRecentAdapter(
         onProjectClick = ::openProject,
         onProjectOptions = { project -> showProjectOptionsDialog(project, ::refreshRecentProjects) })
+    home.homeRecentProjects.addItemDecoration(
+        com.google.android.material.divider.MaterialDividerItemDecoration(
+                requireContext(), LinearLayoutManager.VERTICAL)
+            .apply {
+              isLastItemDecorated = false
+              dividerColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                  MaterialColors.getColor(
+                      home.root, com.google.android.material.R.attr.colorOutlineVariant),
+                  0x99)
+            })
+    // 终端卡的块状光标闪烁；系统关闭动画（无障碍「移除动画」）时保持常亮
+    if (ValueAnimator.areAnimatorsEnabled()) {
+      home.homeTerminalCursor.startAnimation(
+          android.view.animation.AlphaAnimation(1f, 0f).apply {
+            duration = 1100L
+            repeatCount = android.view.animation.Animation.INFINITE
+            interpolator = android.view.animation.Interpolator { t -> if (t < 0.5f) 0f else 1f }
+          })
+    }
     bindContinueCard(null)
     viewModel.currentScreen.observe(viewLifecycleOwner) { screen ->
       if (screen == MainViewModel.SCREEN_MAIN) refreshRecentProjects()
@@ -259,10 +278,9 @@ class MainFragment : BaseFragment() {
     val success = status.result == com.tom.rv2ide.utils.ProjectBuildStatusStore.Result.SUCCESS
     val color = MaterialColors.getColor(
         home.root, if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor)
-    home.homeContinueStatus.backgroundTintList = android.content.res.ColorStateList.valueOf(
-        androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x1F))
-    home.homeContinueStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
-    home.homeContinueStatusText.setTextColor(color)
+    // 胶囊底与文字固定为主卡上的半透明白 / colorOnPrimary；圆点往白色提亮，在主色底上才看得清
+    home.homeContinueStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
+        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.45f))
     home.homeContinueStatusText.setText(
         if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
     home.homeContinueStatus.visibility = View.VISIBLE
@@ -356,13 +374,20 @@ class MainFragment : BaseFragment() {
     home.homeEnvSizeUnit.text = unit
     home.homeEnvironment.contentDescription = getString(R.string.acs_ui_home_env_desc, "$value $unit")
     val ok = MaterialColors.getColor(home.root, R.attr.acsHomeStatusOkColor)
-    val idle = MaterialColors.getColor(home.root, com.google.android.material.R.attr.colorOutline)
-    fun dot(view: View, ready: Boolean) {
-      view.backgroundTintList = android.content.res.ColorStateList.valueOf(if (ready) ok else idle)
+    val idle = MaterialColors.getColor(
+        home.root, com.google.android.material.R.attr.colorOnSurfaceVariant)
+    // 状态胶囊：就绪 = 绿，未安装 = 灰；底色取同色 14%，圆点和文字用实色
+    fun chip(chip: View, dot: View, label: TextView, ready: Boolean) {
+      val color = if (ready) ok else idle
+      chip.backgroundTintList = android.content.res.ColorStateList.valueOf(
+          androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x24))
+      dot.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+      label.setTextColor(color)
     }
-    dot(home.homeEnvGradleDot, summary.gradleReady)
-    dot(home.homeEnvLspDot, summary.lspReady)
-    dot(home.homeEnvCodegraphDot, summary.codeGraphReady)
+    chip(home.homeEnvGradleChip, home.homeEnvGradleDot, home.homeEnvGradle, summary.gradleReady)
+    chip(home.homeEnvLspChip, home.homeEnvLspDot, home.homeEnvLsp, summary.lspReady)
+    chip(home.homeEnvCodegraphChip, home.homeEnvCodegraphDot, home.homeEnvCodegraph,
+        summary.codeGraphReady)
   }
 
   /**
@@ -376,18 +401,27 @@ class MainFragment : BaseFragment() {
       home.homeContinueLabel.setText(R.string.acs_ui_home_new)
       home.homeContinueName.setText(R.string.acs_ui_home_continue_empty)
       home.homeContinueMeta.setText(R.string.acs_ui_home_continue_empty_hint)
-      home.homeContinueIcon.setImageResource(R.drawable.ic_add)
+      home.homeContinueAvatar.text = "+"
+      home.homeContinueAction.setText(R.string.acs_ui_home_continue_create)
       home.homeContinueAction.contentDescription = getString(R.string.acs_ui_home_continue_empty)
+      home.homeContinueMore.visibility = View.GONE
       val create = View.OnClickListener { showCreateProject() }
       home.homeContinue.setOnClickListener(create)
       home.homeContinueAction.setOnClickListener(create)
+      home.homeContinue.setOnLongClickListener(null)
     } else {
       home.homeContinueLabel.setText(R.string.acs_ui_home_continue)
       home.homeContinueName.text = project.name
-      home.homeContinueMeta.text = relativeTime(project.lastModified())
-      home.homeContinueIcon.setImageResource(R.drawable.ic_run)
+      // 相对时间 · 所在目录（区分不同目录下的同名项目）
+      val parent = project.parentFile?.name
+      home.homeContinueMeta.text = if (parent.isNullOrEmpty()) relativeTime(project.lastModified())
+          else "${relativeTime(project.lastModified())} · $parent"
+      home.homeContinueAvatar.text =
+          project.name.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+      home.homeContinueAction.setText(R.string.acs_ui_home_continue_edit)
       home.homeContinueAction.contentDescription =
           getString(R.string.acs_ui_home_continue_run, project.name)
+      home.homeContinueMore.visibility = View.VISIBLE
       val open = View.OnClickListener { openProject(project) }
       home.homeContinue.setOnClickListener(open)
       home.homeContinueAction.setOnClickListener(open)
@@ -405,6 +439,7 @@ class MainFragment : BaseFragment() {
 
   override fun onDestroyView() {
     homeSections.forEach { it.animate().cancel() }
+    binding?.homeContent?.homeTerminalCursor?.clearAnimation()
     recentProjectsJob?.cancel()
     recentProjectsJob = null
     environmentJob?.cancel()
@@ -1030,9 +1065,19 @@ class MainFragment : BaseFragment() {
     class VH(view: View) : RecyclerView.ViewHolder(view) {
       val initial: TextView = view.findViewById(R.id.home_recent_initial)
       val name: TextView = view.findViewById(R.id.home_recent_name)
-      val status: View = view.findViewById(R.id.home_recent_status)
+      val path: TextView = view.findViewById(R.id.home_recent_path)
+      val status: TextView = view.findViewById(R.id.home_recent_status)
       val time: TextView = view.findViewById(R.id.home_recent_time)
     }
+
+    /** 首字母方块的渐变色（取自新图标配色），按项目名固定选一组，同一项目每次颜色一致。 */
+    private val avatarColors = intArrayOf(
+        0xFFE0773A.toInt(), 0xFFF6B347.toInt(),
+        0xFF8E4A62.toInt(), 0xFFEE6A4A.toInt(),
+        0xFF3A9B5C.toInt(), 0xFF9BCB6A.toInt(),
+        0xFF3F7CC9.toInt(), 0xFF6FB7E9.toInt(),
+        0xFF7A5AC8.toInt(), 0xFFB58CF0.toInt(),
+        0xFFC9741F.toInt(), 0xFFE8B04A.toInt())
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
         VH(LayoutInflater.from(parent.context).inflate(R.layout.item_home_recent, parent, false))
@@ -1043,17 +1088,27 @@ class MainFragment : BaseFragment() {
       val project = projects[position]
       val context = holder.itemView.context
       holder.initial.text = project.name.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+      val pair = (project.name.hashCode() and Int.MAX_VALUE) % (avatarColors.size / 2) * 2
+      holder.initial.background = android.graphics.drawable.GradientDrawable(
+              android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+              intArrayOf(avatarColors[pair], avatarColors[pair + 1]))
+          .apply { cornerRadius = 12f * context.resources.displayMetrics.density }
       holder.name.text = project.name
-      // 最近一次构建结果：成功绿、失败橙；没有记录时不显示
+      holder.path.text = project.parentFile?.name?.let { "$it/${project.name}" } ?: project.name
+      // 最近一次构建结果：成功绿、失败橙（胶囊底取同色 12%）；没有记录时不显示
       val status = statuses.getOrNull(position)
       if (status == null) {
         holder.status.visibility = View.GONE
       } else {
         val success = status.result == com.tom.rv2ide.utils.ProjectBuildStatusStore.Result.SUCCESS
+        val color = MaterialColors.getColor(
+            holder.status,
+            if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor)
         holder.status.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            MaterialColors.getColor(
-                holder.status,
-                if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor))
+            androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x1F))
+        holder.status.setTextColor(color)
+        holder.status.setText(
+            if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
         holder.status.visibility = View.VISIBLE
       }
       holder.time.text = android.text.format.DateUtils.getRelativeTimeSpanString(

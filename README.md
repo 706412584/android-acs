@@ -1,5 +1,5 @@
 <p align="left">
-  <img src="https://avatars.githubusercontent.com/u/234419170?s=400&u=43571ebf481969baafb8399813ad57f46c19eb95&v=4" alt="AndroidIDE-ACS" width="80" height="80"/>
+  <img src="images/icon.png" alt="AndroidIDE-ACS" width="80" height="80"/>
 </p>
 
 <h2 align="left"><b>AndroidIDE-ACS</b></h2>

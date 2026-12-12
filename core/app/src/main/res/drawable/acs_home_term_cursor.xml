@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 终端卡的块状光标（MainFragment 里做闪烁） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <corners android:radius="2dp" />
+  <solid android:color="@color/acs_home_term_cursor" />
+</shape>

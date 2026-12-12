@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  主页内容（卡片仪表盘版）。原则：主页只放入口与状态，细节放到二级页。
+  主页内容（卡片仪表盘，v2 视觉）。原则：主页只放入口与状态，细节放到二级页。
   顺序：继续上次 → 新建/打开/克隆 → AI 助手/终端 → 构建环境 → AI 闭环 → 最近项目。
-  文档入口在 Activity 顶栏；设置入口在 Activity 顶栏（home_settings）。
+  文档与设置入口在 Activity 顶栏（home_docs / home_settings）。
+  v2 只改视觉（预览稿 D:/android/ui-preview/acs-home-v2.html）：主卡主色渐变，其余卡片软阴影 + 细描边，
+  快捷卡与助手卡用新图标的品牌色。卡片阴影会画出边界，所以两层容器都关了 clipChildren。
 -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
   xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
+  android:clipChildren="false"
+  android:clipToPadding="false"
   android:paddingHorizontal="16dp"
   android:paddingTop="12dp"
   android:paddingBottom="24dp">
@@ -16,6 +20,8 @@
   <LinearLayout
     android:layout_width="0dp"
     android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     app:layout_constraintWidth_max="@dimen/acs_ui_content_max_width"
     app:layout_constraintStart_toStartOf="parent"
@@ -24,320 +30,498 @@
     app:layout_constraintBottom_toBottomOf="parent"
     app:layout_constraintVertical_bias="0">
 
-    <!-- 主卡：继续上次项目；没有最近项目时由代码切换为「新建项目」 -->
+    <!-- 主卡：继续上次项目；没有最近项目时由代码切换为「新建项目」。
+         底是主色渐变（acs_home_hero_bg），文字统一 colorOnPrimary；右侧装饰垂直居中，右沿略溢出被卡片裁掉 -->
     <com.google.android.material.card.MaterialCardView
       android:id="@+id/home_continue"
-      style="@style/acs_ui_card"
-      app:cardBackgroundColor="?attr/acsHomeCardColor"
+      style="@style/acs_home_card"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:clickable="true"
       android:focusable="true"
-      android:stateListAnimator="@animator/acs_home_card_press"
+      android:outlineAmbientShadowColor="?attr/colorPrimary"
+      android:outlineSpotShadowColor="?attr/colorPrimary"
+      app:cardBackgroundColor="?attr/colorPrimary"
       app:cardCornerRadius="24dp"
-      app:strokeWidth="0dp">
+      app:cardElevation="6dp"
+      app:strokeWidth="0dp"
+      tools:targetApi="p">
 
-      <!-- 卡片高度只由文字内容和 minHeight 决定；波浪图高度 0dp 跟随卡片，不再把卡片撑高（对齐预览稿约 130dp） -->
+      <!-- 不设内边距：装饰图要贴着卡片右沿溢出，其余子视图各自留 18dp -->
       <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="130dp">
+        android:background="@drawable/acs_home_hero_bg"
+        android:minHeight="176dp">
 
+        <!-- 高度跟随卡片（0dp + 1:1），不撑高卡片；上下居中，只向右平移让层叠方块略溢出 -->
         <ImageView
-          android:layout_width="190dp"
+          android:layout_width="0dp"
           android:layout_height="0dp"
-          android:translationX="52dp"
           android:importantForAccessibility="no"
-          android:scaleType="centerCrop"
-          android:src="@drawable/acs_home_wave"
+          android:src="@drawable/acs_home_hero_deco"
+          android:translationX="44dp"
+          app:layout_constraintDimensionRatio="1:1"
+          app:layout_constraintEnd_toEndOf="parent"
           app:layout_constraintTop_toTopOf="parent"
           app:layout_constraintBottom_toBottomOf="parent"
-          app:layout_constraintEnd_toEndOf="parent" />
+          app:tint="?attr/colorOnPrimary" />
 
         <LinearLayout
+          android:id="@+id/home_continue_top"
           android:layout_width="0dp"
           android:layout_height="wrap_content"
-          android:orientation="vertical"
-          android:paddingStart="18dp"
-          android:paddingEnd="116dp"
-          android:paddingVertical="18dp"
-          app:layout_constraintStart_toStartOf="parent"
+          android:layout_marginStart="18dp"
+          android:layout_marginTop="18dp"
+          android:layout_marginEnd="18dp"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
           app:layout_constraintEnd_toEndOf="parent"
-          app:layout_constraintTop_toTopOf="parent"
-          app:layout_constraintBottom_toBottomOf="parent">
-          <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-              android:id="@+id/home_continue_label"
-              android:layout_width="wrap_content"
-              android:layout_height="wrap_content"
-              android:maxLines="1"
-              android:text="@string/acs_ui_home_continue"
-              android:textColor="?attr/colorOnSurfaceVariant"
-              android:textSize="13sp"
-              android:textStyle="bold" />
-            <!-- 最近一次构建结果；没有记录时隐藏 -->
-            <LinearLayout
-              android:id="@+id/home_continue_status"
-              android:layout_width="wrap_content"
-              android:layout_height="wrap_content"
-              android:layout_marginStart="8dp"
-              android:background="@drawable/acs_home_status_pill"
-              android:gravity="center_vertical"
-              android:orientation="horizontal"
-              android:paddingHorizontal="10dp"
-              android:paddingVertical="3dp"
-              android:visibility="gone"
-              tools:visibility="visible">
-              <View
-                android:id="@+id/home_continue_status_dot"
-                android:layout_width="6dp"
-                android:layout_height="6dp"
-                android:background="@drawable/acs_home_status_dot" />
-              <TextView
-                android:id="@+id/home_continue_status_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:maxLines="1"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                tools:text="@string/acs_ui_home_status_success" />
-            </LinearLayout>
-          </LinearLayout>
+          app:layout_constraintStart_toStartOf="parent"
+          app:layout_constraintTop_toTopOf="parent">
           <TextView
-            android:id="@+id/home_continue_name"
-            android:layout_width="match_parent"
+            android:id="@+id/home_continue_label"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:ellipsize="end"
+            android:alpha="0.86"
             android:maxLines="1"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            tools:text="MyApplication" />
-          <TextView
-            android:id="@+id/home_continue_meta"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textAppearance="@style/acs_ui_text_caption"
+            android:text="@string/acs_ui_home_continue"
+            android:textColor="?attr/colorOnPrimary"
             android:textSize="13sp"
-            tools:text="10 分钟前" />
+            android:textStyle="bold" />
+          <!-- 最近一次构建结果；没有记录时隐藏。底是半透明白，圆点颜色由代码按结果设置 -->
+          <LinearLayout
+            android:id="@+id/home_continue_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/acs_home_hero_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+            <View
+              android:id="@+id/home_continue_status_dot"
+              android:layout_width="7dp"
+              android:layout_height="7dp"
+              android:background="@drawable/acs_home_status_dot" />
+            <TextView
+              android:id="@+id/home_continue_status_text"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginStart="6dp"
+              android:maxLines="1"
+              android:textColor="?attr/colorOnPrimary"
+              android:textSize="12sp"
+              android:textStyle="bold"
+              tools:text="@string/acs_ui_home_status_success" />
+          </LinearLayout>
         </LinearLayout>
 
-        <FrameLayout
-          android:id="@+id/home_continue_action"
-          android:layout_width="88dp"
-          android:layout_height="88dp"
-          android:layout_marginEnd="18dp"
-          android:background="@drawable/acs_home_run_blob"
-          android:clickable="true"
-          android:focusable="true"
-          android:foreground="?attr/selectableItemBackgroundBorderless"
+        <!-- 项目首字母；没有最近项目时显示「+」 -->
+        <TextView
+          android:id="@+id/home_continue_avatar"
+          android:layout_width="50dp"
+          android:layout_height="50dp"
+          android:layout_marginStart="18dp"
+          android:layout_marginTop="16dp"
+          android:background="@drawable/acs_home_hero_avatar_bg"
+          android:gravity="center"
+          android:importantForAccessibility="no"
+          android:maxLines="1"
+          android:textColor="?attr/colorOnPrimary"
+          android:textSize="22sp"
+          android:textStyle="bold"
+          app:layout_constraintStart_toStartOf="parent"
+          app:layout_constraintTop_toBottomOf="@id/home_continue_top"
+          tools:text="M" />
+        <TextView
+          android:id="@+id/home_continue_name"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="12dp"
+          android:layout_marginEnd="40dp"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:textColor="?attr/colorOnPrimary"
+          android:textSize="23sp"
+          android:textStyle="bold"
+          app:layout_constraintBottom_toTopOf="@id/home_continue_meta"
           app:layout_constraintEnd_toEndOf="parent"
-          app:layout_constraintTop_toTopOf="parent"
-          app:layout_constraintBottom_toBottomOf="parent">
-          <ImageView
-            android:id="@+id/home_continue_icon"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:layout_gravity="center"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_run"
-            app:tint="?attr/colorOnPrimary" />
-        </FrameLayout>
+          app:layout_constraintStart_toEndOf="@id/home_continue_avatar"
+          app:layout_constraintTop_toTopOf="@id/home_continue_avatar"
+          app:layout_constraintVertical_chainStyle="packed"
+          tools:text="MyApplication" />
+        <TextView
+          android:id="@+id/home_continue_meta"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="3dp"
+          android:alpha="0.8"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:textColor="?attr/colorOnPrimary"
+          android:textSize="12.5sp"
+          app:layout_constraintBottom_toBottomOf="@id/home_continue_avatar"
+          app:layout_constraintEnd_toEndOf="@id/home_continue_name"
+          app:layout_constraintStart_toStartOf="@id/home_continue_name"
+          app:layout_constraintTop_toBottomOf="@id/home_continue_name"
+          tools:text="10 分钟前 · AndroidIDEProjects" />
+
+        <!-- 主操作：有项目时「继续编辑」打开它，没有时「新建项目」；反色胶囊按钮 -->
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/home_continue_action"
+          style="@style/Widget.Material3.Button"
+          android:layout_width="wrap_content"
+          android:layout_height="44dp"
+          android:layout_marginStart="18dp"
+          android:layout_marginTop="18dp"
+          android:layout_marginBottom="16dp"
+          android:insetTop="0dp"
+          android:insetBottom="0dp"
+          android:minHeight="44dp"
+          android:paddingStart="20dp"
+          android:paddingEnd="16dp"
+          android:text="@string/acs_ui_home_continue_edit"
+          android:textColor="?attr/colorPrimary"
+          android:textSize="15sp"
+          android:textStyle="bold"
+          app:backgroundTint="?attr/colorOnPrimary"
+          app:cornerRadius="22dp"
+          app:icon="@drawable/acs_home_ic_arrow"
+          app:iconGravity="end"
+          app:iconPadding="6dp"
+          app:iconSize="18dp"
+          app:iconTint="?attr/colorPrimary"
+          app:layout_constraintBottom_toBottomOf="parent"
+          app:layout_constraintStart_toStartOf="parent"
+          app:layout_constraintTop_toBottomOf="@id/home_continue_avatar"
+          app:layout_constraintVertical_bias="1" />
+        <TextView
+          android:id="@+id/home_continue_more"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="12dp"
+          android:layout_marginEnd="18dp"
+          android:alpha="0.72"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:text="@string/acs_ui_home_continue_more"
+          android:textColor="?attr/colorOnPrimary"
+          android:textSize="12sp"
+          app:layout_constraintBottom_toBottomOf="@id/home_continue_action"
+          app:layout_constraintEnd_toEndOf="parent"
+          app:layout_constraintStart_toEndOf="@id/home_continue_action"
+          app:layout_constraintTop_toTopOf="@id/home_continue_action" />
       </androidx.constraintlayout.widget.ConstraintLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 新建 / 打开 / 克隆：窄屏时由代码改为竖排 -->
+    <!-- 新建 / 打开 / 克隆：三张带色块图标的小卡（新建主色，打开琥珀，克隆梅色）；窄屏时由代码改为竖排 -->
     <LinearLayout
       android:id="@+id/project_actions"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
       android:baselineAligned="false"
+      android:clipChildren="false"
       android:orientation="horizontal">
 
-      <com.google.android.material.button.MaterialButton
+      <com.google.android.material.card.MaterialCardView
         android:id="@+id/home_create_project"
-        style="@style/Widget.Material3.Button"
+        style="@style/acs_home_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginEnd="5dp"
-        android:minHeight="50dp"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:paddingHorizontal="8dp"
-        android:text="@string/acs_ui_home_new"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        app:cornerRadius="18dp"
-        app:icon="@drawable/acs_home_ic_add"
-        app:iconGravity="textStart"
-        app:iconSize="18dp" />
+        android:clickable="true"
+        android:focusable="true"
+        app:cardCornerRadius="20dp">
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_horizontal"
+          android:orientation="vertical"
+          android:paddingHorizontal="12dp"
+          android:paddingTop="13dp"
+          android:paddingBottom="12dp">
+          <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/acs_home_quick_new_bg"
+            android:importantForAccessibility="no"
+            android:padding="9.5dp"
+            android:src="@drawable/acs_home_ic_add"
+            app:tint="?attr/colorOnPrimary" />
+          <TextView
+            style="@style/acs_home_quick_title"
+            android:text="@string/acs_ui_home_new" />
+          <TextView
+            style="@style/acs_home_quick_hint"
+            android:text="@string/acs_ui_home_new_hint" />
+        </LinearLayout>
+      </com.google.android.material.card.MaterialCardView>
 
-      <com.google.android.material.button.MaterialButton
+      <com.google.android.material.card.MaterialCardView
         android:id="@+id/home_open_project"
-        style="@style/Widget.Material3.Button.TonalButton"
+        style="@style/acs_home_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginHorizontal="5dp"
-        android:minHeight="50dp"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:paddingHorizontal="8dp"
-        android:text="@string/acs_ui_home_open_short"
-        android:textColor="?attr/colorOnSurface"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        app:backgroundTint="?attr/acsHomeCardColor"
-        app:cornerRadius="18dp"
-        app:icon="@drawable/acs_home_ic_folder"
-        app:iconGravity="textStart"
-        app:iconSize="18dp"
-        app:iconTint="?attr/colorOnSurfaceVariant" />
+        android:clickable="true"
+        android:focusable="true"
+        app:cardCornerRadius="20dp">
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_horizontal"
+          android:orientation="vertical"
+          android:paddingHorizontal="12dp"
+          android:paddingTop="13dp"
+          android:paddingBottom="12dp">
+          <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/acs_home_quick_open_bg"
+            android:importantForAccessibility="no"
+            android:padding="9.5dp"
+            android:src="@drawable/acs_home_ic_folder"
+            app:tint="@color/acs_home_amber_icon" />
+          <TextView
+            style="@style/acs_home_quick_title"
+            android:text="@string/acs_ui_home_open_short" />
+          <TextView
+            style="@style/acs_home_quick_hint"
+            android:text="@string/acs_ui_home_open_hint" />
+        </LinearLayout>
+      </com.google.android.material.card.MaterialCardView>
 
-      <com.google.android.material.button.MaterialButton
+      <com.google.android.material.card.MaterialCardView
         android:id="@+id/home_clone_project"
-        style="@style/Widget.Material3.Button.TonalButton"
+        style="@style/acs_home_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginStart="5dp"
-        android:minHeight="50dp"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:paddingHorizontal="8dp"
-        android:text="@string/acs_ui_home_clone_short"
-        android:textColor="?attr/colorOnSurface"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        app:backgroundTint="?attr/acsHomeCardColor"
-        app:cornerRadius="18dp"
-        app:icon="@drawable/acs_home_ic_clone"
-        app:iconGravity="textStart"
-        app:iconSize="18dp"
-        app:iconTint="?attr/colorOnSurfaceVariant" />
+        android:clickable="true"
+        android:focusable="true"
+        app:cardCornerRadius="20dp">
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_horizontal"
+          android:orientation="vertical"
+          android:paddingHorizontal="12dp"
+          android:paddingTop="13dp"
+          android:paddingBottom="12dp">
+          <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/acs_home_quick_clone_bg"
+            android:importantForAccessibility="no"
+            android:padding="9.5dp"
+            android:src="@drawable/acs_home_ic_clone"
+            app:tint="@color/acs_home_plum_icon" />
+          <TextView
+            style="@style/acs_home_quick_title"
+            android:text="@string/acs_ui_home_clone_short" />
+          <TextView
+            style="@style/acs_home_quick_hint"
+            android:text="@string/acs_ui_home_clone_hint" />
+        </LinearLayout>
+      </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
-    <!-- 工具入口：AI 助手 / 终端（长按安全模式）；图标与文字横排、垂直居中 -->
+    <!-- 工具入口：AI 助手（D 括号伙伴头像 + 杏色底）/ 终端（深色命令行样式，长按安全模式） -->
     <LinearLayout
       android:id="@+id/home_tools"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
       android:baselineAligned="false"
+      android:clipChildren="false"
       android:orientation="horizontal">
 
       <com.google.android.material.card.MaterialCardView
         android:id="@+id/home_ai"
-        style="@style/acs_ui_card"
-        app:cardBackgroundColor="?attr/acsHomeCardColor"
+        style="@style/acs_home_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginEnd="6dp"
         android:clickable="true"
+        android:contentDescription="@string/acs_ui_home_assistant"
         android:focusable="true"
-        android:stateListAnimator="@animator/acs_home_card_press"
-        app:cardCornerRadius="22dp"
+        app:cardBackgroundColor="?attr/acsHomeAiEnd"
         app:strokeWidth="0dp">
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:gravity="center_vertical"
-          android:minHeight="68dp"
-          android:orientation="horizontal"
-          android:paddingHorizontal="16dp"
-          android:paddingVertical="14dp">
-          <ImageView
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/acs_home_icon_bg_primary"
+          android:background="@drawable/acs_home_ai_bg"
+          android:minHeight="124dp"
+          android:padding="15dp">
+          <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/home_ai_avatar"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
             android:importantForAccessibility="no"
-            android:padding="10dp"
-            android:src="@drawable/acs_home_ic_ai"
-            app:tint="?attr/colorOnPrimary" />
+            android:padding="1.5dp"
+            android:src="@drawable/acs_home_assistant_avatar"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.Full"
+            app:strokeColor="?attr/acsHomeAiRing"
+            app:strokeWidth="3dp" />
           <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/acs_home_ai_bubble_bg"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="4dp"
+            android:text="@string/acs_ui_home_assistant_bubble"
+            android:textColor="?attr/acsHomeAiBubbleText"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+          <TextView
+            android:id="@+id/home_ai_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="12dp"
+            android:layout_marginTop="14dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/acs_ui_home_assistant"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-        </LinearLayout>
+            android:textColor="?attr/acsHomeAiTitle"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/home_ai_hint"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/home_ai_avatar"
+            app:layout_constraintVertical_bias="1"
+            app:layout_constraintVertical_chainStyle="packed" />
+          <TextView
+            android:id="@+id/home_ai_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/acs_ui_home_assistant_hint"
+            android:textColor="?attr/acsHomeAiSub"
+            android:textSize="11.5sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/home_ai_title" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
       </com.google.android.material.card.MaterialCardView>
 
       <com.google.android.material.card.MaterialCardView
         android:id="@+id/home_terminal"
-        style="@style/acs_ui_card"
-        app:cardBackgroundColor="?attr/acsHomeCardColor"
+        style="@style/acs_home_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginStart="6dp"
         android:clickable="true"
+        android:contentDescription="@string/title_terminal"
         android:focusable="true"
-        android:stateListAnimator="@animator/acs_home_card_press"
-        app:cardCornerRadius="22dp"
+        app:cardBackgroundColor="@color/acs_home_term_end"
         app:strokeWidth="0dp">
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:gravity="center_vertical"
-          android:minHeight="68dp"
-          android:orientation="horizontal"
-          android:paddingHorizontal="16dp"
-          android:paddingVertical="14dp">
+          android:background="@drawable/acs_home_term_bg"
+          android:minHeight="124dp"
+          android:padding="15dp">
           <ImageView
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/acs_home_icon_bg"
+            android:layout_width="27dp"
+            android:layout_height="7dp"
+            android:layout_marginTop="2dp"
             android:importantForAccessibility="no"
-            android:padding="10dp"
-            android:src="@drawable/acs_home_ic_terminal"
-            app:tint="?attr/colorOnSurfaceVariant" />
+            android:src="@drawable/acs_home_term_dots"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+          <LinearLayout
+            android:id="@+id/home_terminal_prompt"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+            <TextView
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:fontFamily="monospace"
+              android:text="$"
+              android:textColor="@color/acs_home_term_prompt"
+              android:textSize="14sp"
+              android:textStyle="bold"
+              tools:ignore="HardcodedText" />
+            <!-- 块状光标：MainFragment 里做闪烁（系统关闭动画时保持常亮） -->
+            <View
+              android:id="@+id/home_terminal_cursor"
+              android:layout_width="8dp"
+              android:layout_height="16dp"
+              android:layout_marginStart="7dp"
+              android:background="@drawable/acs_home_term_cursor" />
+          </LinearLayout>
           <TextView
+            android:id="@+id/home_terminal_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="12dp"
+            android:layout_marginTop="14dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/title_terminal"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-        </LinearLayout>
+            android:textColor="@color/acs_home_term_title"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/home_terminal_hint"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/home_terminal_prompt"
+            app:layout_constraintVertical_bias="1"
+            app:layout_constraintVertical_chainStyle="packed" />
+          <TextView
+            android:id="@+id/home_terminal_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/acs_ui_home_terminal_hint"
+            android:textColor="@color/acs_home_term_sub"
+            android:textSize="11.5sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/home_terminal_title" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
       </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
-    <!-- 构建环境：独立宽卡。占用 = SDK + Termux 前缀 + 语言服务器 + CodeGraph；
-         三个圆点表示对应组件是否已安装（绿 = 就绪，灰 = 未安装），由代码填充 -->
+    <!-- 构建环境：占用 = SDK + Termux 前缀 + 语言服务器 + CodeGraph；数字放大，
+         三个组件做成状态胶囊（底色、圆点、文字都由代码按「已安装 / 未安装」着色） -->
     <com.google.android.material.card.MaterialCardView
       android:id="@+id/home_environment"
-      style="@style/acs_ui_card"
-      app:cardBackgroundColor="?attr/acsHomeCardColor"
+      style="@style/acs_home_card"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
       android:clickable="true"
       android:focusable="true"
-      android:stateListAnimator="@animator/acs_home_card_press"
-      app:cardCornerRadius="22dp"
-      app:strokeWidth="0dp">
+      app:cardCornerRadius="24dp">
       <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -349,29 +533,37 @@
           android:gravity="center_vertical"
           android:orientation="horizontal">
           <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/acs_home_icon_box"
             android:importantForAccessibility="no"
+            android:padding="7dp"
             android:src="@drawable/acs_home_ic_env"
             app:tint="?attr/colorOnSurfaceVariant" />
           <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/acs_ui_home_environment"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            style="@style/acs_home_card_title"
+            android:text="@string/acs_ui_home_environment" />
+          <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:alpha="0.7"
+            android:importantForAccessibility="no"
+            android:src="@drawable/acs_home_ic_chevron"
+            app:tint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="12dp"
+          android:orientation="horizontal">
           <TextView
             android:id="@+id/home_env_size"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textColor="?attr/colorOnSurface"
-            android:textSize="20sp"
+            android:textSize="30sp"
             android:textStyle="bold"
             tools:text="3.7" />
           <TextView
@@ -380,86 +572,78 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:maxLines="1"
-            android:textAppearance="@style/acs_ui_text_caption"
-            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="13sp"
+            android:textStyle="bold"
             tools:text="GB" />
-          <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginStart="6dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/acs_home_ic_chevron"
-            app:tint="?attr/colorOnSurfaceVariant" />
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:alpha="0.85"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/acs_ui_home_env_used"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp" />
         </LinearLayout>
         <LinearLayout
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:layout_marginTop="14dp"
-          android:gravity="center_vertical"
+          android:layout_marginTop="12dp"
           android:orientation="horizontal">
-          <View
-            android:id="@+id/home_env_gradle_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:background="@drawable/acs_home_status_dot" />
-          <TextView
-            android:id="@+id/home_env_gradle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
-            android:maxLines="1"
-            android:text="@string/acs_ui_home_env_gradle"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp" />
-          <View
-            android:id="@+id/home_env_lsp_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="18dp"
-            android:background="@drawable/acs_home_status_dot" />
-          <TextView
-            android:id="@+id/home_env_lsp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
-            android:maxLines="1"
-            android:text="@string/acs_ui_home_env_lsp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp" />
-          <View
-            android:id="@+id/home_env_codegraph_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="18dp"
-            android:background="@drawable/acs_home_status_dot" />
-          <TextView
-            android:id="@+id/home_env_codegraph"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
-            android:maxLines="1"
-            android:text="@string/acs_ui_home_env_codegraph"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp" />
+          <LinearLayout
+            android:id="@+id/home_env_gradle_chip"
+            style="@style/acs_home_env_chip">
+            <View
+              android:id="@+id/home_env_gradle_dot"
+              style="@style/acs_home_env_chip_dot" />
+            <TextView
+              android:id="@+id/home_env_gradle"
+              style="@style/acs_home_env_chip_text"
+              android:text="@string/acs_ui_home_env_gradle" />
+          </LinearLayout>
+          <LinearLayout
+            android:id="@+id/home_env_lsp_chip"
+            style="@style/acs_home_env_chip"
+            android:layout_marginStart="6dp">
+            <View
+              android:id="@+id/home_env_lsp_dot"
+              style="@style/acs_home_env_chip_dot" />
+            <TextView
+              android:id="@+id/home_env_lsp"
+              style="@style/acs_home_env_chip_text"
+              android:text="@string/acs_ui_home_env_lsp" />
+          </LinearLayout>
+          <LinearLayout
+            android:id="@+id/home_env_codegraph_chip"
+            style="@style/acs_home_env_chip"
+            android:layout_marginStart="6dp">
+            <View
+              android:id="@+id/home_env_codegraph_dot"
+              style="@style/acs_home_env_chip_dot" />
+            <TextView
+              android:id="@+id/home_env_codegraph"
+              style="@style/acs_home_env_chip_text"
+              android:text="@string/acs_ui_home_env_codegraph" />
+          </LinearLayout>
         </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
     <!-- AI 闭环：静态说明 agent 工作流，点击进入 AI 页。
          前三步为「已完成」样式（浅主色底 + 主色图标），最后一步为「当前」样式（主色底 + 外圈）。
-         节点统一 44dp（含 4dp 外圈位），连接线在节点中心高度。 -->
+         节点统一 44dp（含 4dp 外圈位），渐变连接线在节点中心高度。 -->
     <com.google.android.material.card.MaterialCardView
       android:id="@+id/home_ai_loop"
-      style="@style/acs_ui_card"
-      app:cardBackgroundColor="?attr/acsHomeCardColor"
+      style="@style/acs_home_card"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
       android:clickable="true"
       android:focusable="true"
-      android:stateListAnimator="@animator/acs_home_card_press"
-      app:cardCornerRadius="22dp"
-      app:strokeWidth="0dp">
+      app:cardCornerRadius="24dp">
       <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -471,35 +655,35 @@
           android:gravity="center_vertical"
           android:orientation="horizontal">
           <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/acs_home_icon_box_primary"
             android:importantForAccessibility="no"
+            android:padding="7dp"
             android:src="@drawable/acs_home_ic_ai"
-            app:tint="?attr/colorOnSurfaceVariant" />
+            app:tint="?attr/colorPrimary" />
           <TextView
+            style="@style/acs_home_card_title"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="@string/acs_ui_home_loop_title"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_weight="0"
+            android:text="@string/acs_ui_home_loop_title" />
           <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:ellipsize="end"
+            android:gravity="end"
             android:maxLines="1"
             android:text="@string/acs_ui_home_loop_hint"
-            android:textAppearance="@style/acs_ui_text_caption"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp" />
         </LinearLayout>
 
         <androidx.constraintlayout.widget.ConstraintLayout
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:layout_marginTop="12dp">
+          android:layout_marginTop="14dp">
           <androidx.constraintlayout.widget.Guideline
             android:id="@+id/home_loop_line_start"
             android:layout_width="wrap_content"
@@ -515,9 +699,9 @@
           <!-- 节点后的连接线：从第一个节点中心画到最后一个节点中心，节点盖在上面 -->
           <View
             android:layout_width="0dp"
-            android:layout_height="2dp"
-            android:layout_marginTop="21dp"
-            android:background="?attr/colorPrimary"
+            android:layout_height="3dp"
+            android:layout_marginTop="20.5dp"
+            android:background="@drawable/acs_home_loop_line"
             app:layout_constraintStart_toStartOf="@id/home_loop_line_start"
             app:layout_constraintEnd_toEndOf="@id/home_loop_line_end"
             app:layout_constraintTop_toTopOf="parent" />
@@ -529,117 +713,55 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
-            <LinearLayout
-              android:layout_width="0dp"
-              android:layout_height="wrap_content"
-              android:layout_weight="1"
-              android:gravity="center_horizontal"
-              android:orientation="vertical">
+            <LinearLayout style="@style/acs_home_loop_step">
               <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/acs_home_loop_node"
-                android:importantForAccessibility="no"
-                android:padding="13dp"
-                android:src="@drawable/acs_home_ic_edit"
-                app:tint="?attr/colorPrimary" />
+                style="@style/acs_home_loop_node"
+                android:src="@drawable/acs_home_ic_edit" />
               <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:maxLines="1"
-                android:text="@string/acs_ui_home_loop_edit"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                style="@style/acs_home_loop_label"
+                android:text="@string/acs_ui_home_loop_edit" />
             </LinearLayout>
-            <LinearLayout
-              android:layout_width="0dp"
-              android:layout_height="wrap_content"
-              android:layout_weight="1"
-              android:gravity="center_horizontal"
-              android:orientation="vertical">
+            <LinearLayout style="@style/acs_home_loop_step">
               <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/acs_home_loop_node"
-                android:importantForAccessibility="no"
-                android:padding="13dp"
-                android:src="@drawable/acs_home_ic_build"
-                app:tint="?attr/colorPrimary" />
+                style="@style/acs_home_loop_node"
+                android:src="@drawable/acs_home_ic_build" />
               <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:maxLines="1"
-                android:text="@string/acs_ui_home_loop_build"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                style="@style/acs_home_loop_label"
+                android:text="@string/acs_ui_home_loop_build" />
             </LinearLayout>
-            <LinearLayout
-              android:layout_width="0dp"
-              android:layout_height="wrap_content"
-              android:layout_weight="1"
-              android:gravity="center_horizontal"
-              android:orientation="vertical">
+            <LinearLayout style="@style/acs_home_loop_step">
               <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/acs_home_loop_node"
-                android:importantForAccessibility="no"
-                android:padding="13dp"
-                android:src="@drawable/acs_home_ic_install"
-                app:tint="?attr/colorPrimary" />
+                style="@style/acs_home_loop_node"
+                android:src="@drawable/acs_home_ic_install" />
               <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:maxLines="1"
-                android:text="@string/acs_ui_home_loop_install"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                style="@style/acs_home_loop_label"
+                android:text="@string/acs_ui_home_loop_install" />
             </LinearLayout>
-            <LinearLayout
-              android:layout_width="0dp"
-              android:layout_height="wrap_content"
-              android:layout_weight="1"
-              android:gravity="center_horizontal"
-              android:orientation="vertical">
+            <LinearLayout style="@style/acs_home_loop_step">
               <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                style="@style/acs_home_loop_node"
                 android:background="@drawable/acs_home_loop_node_current"
-                android:importantForAccessibility="no"
-                android:padding="13dp"
                 android:src="@drawable/acs_home_ic_logs"
                 app:tint="?attr/colorOnPrimary" />
               <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:maxLines="1"
+                style="@style/acs_home_loop_label"
                 android:text="@string/acs_ui_home_loop_logs"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:textColor="?attr/colorOnSurface" />
             </LinearLayout>
           </LinearLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 最近项目 -->
+    <!-- 最近项目：彩色首字母方块 + 名称 / 所在目录 + 构建状态胶囊 + 相对时间 -->
     <com.google.android.material.card.MaterialCardView
       android:id="@+id/home_recent"
-      style="@style/acs_ui_card"
-      app:cardBackgroundColor="?attr/acsHomeCardColor"
+      style="@style/acs_home_card"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
-      app:cardCornerRadius="22dp"
-      app:strokeWidth="0dp">
+      android:stateListAnimator="@null"
+      app:cardCornerRadius="24dp">
       <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -658,7 +780,7 @@
             android:layout_weight="1"
             android:accessibilityHeading="true"
             android:text="@string/acs_ui_home_recent"
-            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="14sp"
             android:textStyle="bold" />
           <com.google.android.material.button.MaterialButton
@@ -671,11 +793,12 @@
             android:minHeight="48dp"
             android:paddingHorizontal="8dp"
             android:text="@string/acs_ui_home_all_projects"
+            android:textSize="13sp"
+            android:textStyle="bold"
             app:icon="@drawable/acs_home_ic_chevron"
             app:iconGravity="textEnd"
             app:iconPadding="2dp"
-            app:iconSize="16dp"
-            android:textSize="13sp" />
+            app:iconSize="16dp" />
         </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView
           android:id="@+id/home_recent_projects"
@@ -686,15 +809,31 @@
           app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
           tools:itemCount="2"
           tools:listitem="@layout/item_home_recent" />
-        <TextView
+        <!-- 空状态：线框插画 + 提示 -->
+        <LinearLayout
           android:id="@+id/home_recent_empty"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
-          android:gravity="center"
-          android:paddingVertical="16dp"
-          android:text="@string/acs_ui_home_recent_empty"
-          android:textAppearance="@style/acs_ui_text_caption"
-          android:visibility="gone" />
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingTop="10dp"
+          android:paddingBottom="6dp"
+          android:visibility="gone">
+          <ImageView
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/acs_home_empty_art"
+            app:tint="?attr/colorOnSurfaceVariant" />
+          <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="14dp"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/acs_ui_home_recent_empty"
+            android:textAppearance="@style/acs_ui_text_caption" />
+        </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
   </LinearLayout>

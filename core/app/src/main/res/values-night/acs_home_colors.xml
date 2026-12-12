@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主页 v2 品牌点缀色的深色模式版本：容器压暗、图标提亮，助手卡改深杏棕底。 -->
+<resources>
+  <color name="acs_home_amber_container">#29F6B347</color>
+  <color name="acs_home_amber_icon">#FFF6C46F</color>
+  <color name="acs_home_plum_container">#33C46E91</color>
+  <color name="acs_home_plum_icon">#FFE3A2BC</color>
+
+  <color name="acs_home_ai_start">#FF3B2A1F</color>
+  <color name="acs_home_ai_end">#FF2A1F18</color>
+  <color name="acs_home_ai_title">#FFFFE3CC</color>
+  <color name="acs_home_ai_sub">#FFC7A285</color>
+  <color name="acs_home_ai_ring">#24FFE6D2</color>
+  <color name="acs_home_ai_bubble">#1AFFE6D2</color>
+  <color name="acs_home_ai_bubble_text">#FFF6B98F</color>
+
+  <color name="acs_home_term_start">#FF0E0B09</color>
+  <color name="acs_home_term_end">#FF1A1511</color>
+  <color name="acs_home_term_stroke">#14FFECDA</color>
+  <color name="acs_home_term_sub">#FF9A8878</color>
+
+  <color name="acs_home_shadow">#FF000000</color>
+</resources>

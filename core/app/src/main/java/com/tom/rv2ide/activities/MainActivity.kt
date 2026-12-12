@@ -44,6 +44,8 @@ import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.resources.R.string
 import com.tom.rv2ide.templates.ITemplateProvider
 import com.tom.rv2ide.templates.preferences.WizardPreferences
+import com.tom.rv2ide.ui.themes.IDETheme
+import com.tom.rv2ide.ui.themes.IThemeManager
 import com.tom.rv2ide.utils.DialogUtils
 import com.tom.rv2ide.utils.flashInfo
 import com.tom.rv2ide.R
@@ -170,6 +172,20 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     super.onResume()
     // 临时让位由各页面/弹层配对管理，回前台不覆盖此前的展开状态。
     com.tom.rv2ide.services.AssistantOverlayService.restoreIfEnabled(this)
+    if (viewModel.currentScreen.value == SCREEN_MAIN) bindHomeGreeting()
+  }
+
+  /** 主页顶栏问候语按当前时段显示；回到前台时也刷新，避免跨时段后还停在旧问候。 */
+  private fun bindHomeGreeting() {
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    binding.homePageTitle.setText(
+        when (hour) {
+          in 5..10 -> R.string.acs_ui_home_greeting_morning
+          in 11..12 -> R.string.acs_ui_home_greeting_noon
+          in 13..17 -> R.string.acs_ui_home_greeting_afternoon
+          in 18..22 -> R.string.acs_ui_home_greeting_evening
+          else -> R.string.acs_ui_home_greeting_night
+        })
   }
 
   override fun onApplyWindowInsets(insets: androidx.core.view.WindowInsetsCompat) {
@@ -213,6 +229,7 @@ class MainActivity : EdgeToEdgeIDEActivity() {
   private fun onScreenChanged(screen: Int?) {
     binding.appbar.isVisible = screen != SCREEN_AI
     binding.homeBrandHeader.isVisible = screen == SCREEN_MAIN
+    if (screen == SCREEN_MAIN) bindHomeGreeting()
     // 主页按预览稿去掉顶栏分隔线，其他页面保留
     binding.appbarDivider.isVisible = screen != SCREEN_MAIN
     binding.appToolBar.title = if (screen == SCREEN_MAIN) null else getString(R.string.app_name)
@@ -270,6 +287,12 @@ class MainActivity : EdgeToEdgeIDEActivity() {
   }
 
   override fun bindLayout(): View {
+    val homeColors = if (IThemeManager.getInstance().getCurrentTheme() == IDETheme.SUNNY_GLOW) {
+      R.style.acs_home_brand_colors
+    } else {
+      R.style.acs_home_theme_colors
+    }
+    theme.applyStyle(homeColors, true)
     _binding = ActivityMainBinding.inflate(layoutInflater)
     return binding.root
   }

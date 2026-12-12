@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主页 AI 助手卡头像：方案 D「括号伙伴」彩色版，圆形裁切（与独立助手桌面图标同一套坐标） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:aapt="http://schemas.android.com/aapt"
+  android:width="46dp"
+  android:height="46dp"
+  android:viewportWidth="72"
+  android:viewportHeight="72">
+  <group
+    android:translateX="-18"
+    android:translateY="-18">
+    <clip-path android:pathData="M54,18A36,36 0,1 1,54 90A36,36 0,1 1,54 18Z" />
+    <path android:pathData="M18,18h72v72h-72z">
+      <aapt:attr name="android:fillColor">
+        <gradient
+          android:type="linear"
+          android:startX="0"
+          android:startY="18"
+          android:endX="0"
+          android:endY="90"
+          android:startColor="?attr/acsHomeAvatarStart"
+          android:endColor="?attr/acsHomeAvatarEnd" />
+      </aapt:attr>
+    </path>
+    <path
+      android:pathData="M43,36Q36,36 36,43V48.5Q36,54 30,54Q36,54 36,59.5V65Q36,72 43,72M65,36Q72,36 72,43V48.5Q72,54 78,54Q72,54 72,59.5V65Q72,72 65,72"
+      android:strokeWidth="6.2"
+      android:strokeColor="?attr/acsHomeAvatarBraces"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+    <path
+      android:fillColor="?attr/acsHomeAvatarFace"
+      android:pathData="M48.25,46A2.75,2.75 0,0 1,51 48.75V52.25A2.75,2.75 0,0 1,48.25 55A2.75,2.75 0,0 1,45.5 52.25V48.75A2.75,2.75 0,0 1,48.25 46Z M59.75,46A2.75,2.75 0,0 1,62.5 48.75V52.25A2.75,2.75 0,0 1,59.75 55A2.75,2.75 0,0 1,57 52.25V48.75A2.75,2.75 0,0 1,59.75 46Z" />
+    <path
+      android:pathData="M47.5,62Q54,67 60.5,62"
+      android:strokeWidth="3.2"
+      android:strokeColor="?attr/acsHomeAvatarFace"
+      android:strokeLineCap="round" />
+  </group>
+</vector>

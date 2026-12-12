@@ -36,6 +36,7 @@
       android:layout_height="48dp"
       android:layout_marginEnd="@dimen/acs_ui_space_md"
       android:importantForAccessibility="no"
+      android:theme="@style/acs_home_brand_colors"
       app:srcCompat="@drawable/ic_acs" />
 
     <LinearLayout

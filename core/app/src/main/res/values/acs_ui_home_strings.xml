@@ -32,4 +32,20 @@
   <string name="acs_ui_home_env_lsp">LSP</string>
   <string name="acs_ui_home_env_codegraph">CodeGraph</string>
   <string name="acs_ui_home_env_desc">Build tools, %1$s used</string>
+  <!-- v2 visuals: header greeting, hero button and entry subtitles -->
+  <string name="acs_ui_home_greeting_morning">Good morning</string>
+  <string name="acs_ui_home_greeting_noon">Good afternoon</string>
+  <string name="acs_ui_home_greeting_afternoon">Good afternoon</string>
+  <string name="acs_ui_home_greeting_evening">Good evening</string>
+  <string name="acs_ui_home_greeting_night">Working late</string>
+  <string name="acs_ui_home_continue_edit">Continue</string>
+  <string name="acs_ui_home_continue_create">New project</string>
+  <string name="acs_ui_home_continue_more">Long-press for more</string>
+  <string name="acs_ui_home_new_hint">Pick a template</string>
+  <string name="acs_ui_home_open_hint">Local project</string>
+  <string name="acs_ui_home_clone_hint">Git repository</string>
+  <string name="acs_ui_home_assistant_hint">Describe it, it edits the code</string>
+  <string name="acs_ui_home_assistant_bubble">Here to help</string>
+  <string name="acs_ui_home_terminal_hint">Long-press for safe mode</string>
+  <string name="acs_ui_home_env_used">used · tap for details</string>
 </resources>
