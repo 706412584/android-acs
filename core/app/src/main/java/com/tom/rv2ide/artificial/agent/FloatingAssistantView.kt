@@ -3498,6 +3498,7 @@ class FloatingAssistantView(
             com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_AUTO,
             com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_CONFIRM,
             com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_READONLY,
+            com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_UNLIMITED,
         )
     val labels =
         modes
@@ -3521,6 +3522,8 @@ class FloatingAssistantView(
             string.ai_assistant_permission_auto
         com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_READONLY ->
             string.ai_assistant_permission_readonly
+        com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_UNLIMITED ->
+            string.ai_assistant_permission_unlimited
         else -> string.ai_assistant_permission_confirm
       }
 
@@ -3531,6 +3534,8 @@ class FloatingAssistantView(
             string.ai_assistant_permission_auto_desc
         com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_READONLY ->
             string.ai_assistant_permission_readonly_desc
+        com.tom.rv2ide.ai.tool.ToolSettingsPort.PERMISSION_UNLIMITED ->
+            string.ai_assistant_permission_unlimited_desc
         else -> string.ai_assistant_permission_confirm_desc
       }
 

@@ -184,6 +184,8 @@
   <string name="ai_agent_page_advanced_summary">提示词模板、自动切换服务商</string>
   <string name="ai_agent_permission_title">工具权限模式</string>
   <string name="ai_agent_permission_summary">agent 在不询问的情况下可以做到什么程度</string>
+  <string name="ai_agent_new_session_permission_title">新会话默认权限</string>
+  <string name="ai_agent_new_session_permission_summary">新开的会话使用哪个权限级别；不影响已有会话</string>
   <string name="ai_agent_shell_backend_title">Shell 后端</string>
   <string name="ai_agent_shell_backend_summary">由哪个后端执行 shell 命令</string>
   <string name="ai_agent_shell_backend_termux">内置终端 Termux（无 adb/root）</string>
@@ -745,6 +747,8 @@
   <string name="ai_assistant_permission_confirm">危险工具需确认</string>
   <string name="ai_assistant_permission_confirm_desc">写入与命令会先弹出确认</string>
   <string name="ai_assistant_permission_readonly">只读</string>
+  <string name="ai_assistant_permission_unlimited">无限制</string>
+  <string name="ai_assistant_permission_unlimited_desc">跳过全部确认弹窗（含 shell 执行审计）；提权与破坏性命令仍被硬性拒绝</string>
   <string name="ai_assistant_permission_readonly_desc">禁止写入文件与执行命令</string>
   <string name="ai_assistant_permission_title">工具权限模式</string>
 
@@ -1358,11 +1362,11 @@
   <string name="typescript_lsp_category_summary">React Native 项目使用的 TypeScript 语言服务器</string>
   <string name="lsp_options_typescript_title">TypeScript 语言服务器</string>
   <string name="lsp_options_typescript_summary">为 .ts/.tsx/.js 文件提供代码补全与诊断。通过项目内 npm 安装（typescript-language-server + typescript）。</string>
-  <string name="typescript_lsp_hint">在项目根目录执行：npm install -D typescript-language-server typescript --registry=https://registry.npmmirror.com</string>
+  <string name="typescript_lsp_hint">未安装。服务器装进项目内的 node_modules（与项目锁定的 TS 版本配套）——先打开一个 React Native 项目，再回到这里点「安装」一键完成。</string>
   <string name="typescript_lsp_install_running">正在安装 TypeScript 语言服务器…</string>
   <string name="typescript_lsp_install_success">TypeScript 语言服务器已安装。重开项目后生效。</string>
   <string name="typescript_lsp_install_failed">安装失败：\n%s</string>
-  <string name="typescript_lsp_no_project">请先打开一个项目，再安装到该项目中。</string>
+  <string name="typescript_lsp_no_project">请先打开一个项目（TypeScript 服务器需要装进项目内），然后回到这里重新点击本条目安装。</string>
   <string name="dart_sdk_uninstall_message">删除 Dart SDK（约 169 MB）？删除后 Dart 代码补全与诊断将不可用，直到重新安装。</string>
   <string name="dart_sdk_install_success">Dart SDK 安装成功。</string>
   <string name="dart_sdk_install_failed">Dart SDK 安装失败：\n%s</string>

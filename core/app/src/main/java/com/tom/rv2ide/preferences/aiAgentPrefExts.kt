@@ -212,7 +212,65 @@ private class ToolsActionOptions(
     addPreference(ChatModePreference())
     addPreference(WorkStylePreference())
     addPreference(PermissionModePreference())
+    addPreference(NewSessionPermissionPreference())
     addPreference(AuthorizedToolsPreference())
+  }
+}
+
+/**
+ * 新会话默认权限模式。
+ *
+ * <p>权限模式（[PermissionModePreference]）是**全局**偏好，改一次影响所有会话。
+ * 但实际使用中常见的诉求是「新开的会话默认用什么级别，老会话保持不动」——
+ * 比如日常会话用 confirm，做无人值守的批量任务前把默认切到 unlimited，
+ * 任务结束后新开的会话回到 confirm，全程不用去动已有会话。
+ *
+ * <p>会话运行开始时把该值快照为当前生效模式（运行期间不受全局改动影响），
+ * 运行结束恢复全局值——语义与 ChatModePreference 的会话级快照一致。
+ */
+@Parcelize
+private class NewSessionPermissionPreference(
+    override val key: String = "new_session_permission_mode",
+    override val title: Int = R.string.ai_agent_new_session_permission_title,
+    override val summary: Int? = R.string.ai_agent_new_session_permission_summary,
+) : BasePreference() {
+
+  private val labels =
+      arrayOf(
+          "confirm|跟随全局设置",
+          "auto|自动放行",
+          "confirm|需确认",
+          "readonly|只读",
+          "unlimited|无限制",
+      )
+
+  override fun onCreatePreference(context: Context): Preference {
+    val current = agentPrefs(context).getString("new_session_permission_mode", "follow") ?: "follow"
+    return androidx.preference.Preference(context).apply {
+      key = "new_session_permission_mode"
+      title = context.getString(R.string.ai_agent_new_session_permission_title)
+      summary = labels.firstOrNull { it.substringBefore('|') == current }?.substringAfter('|')
+          ?: "跟随全局设置"
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val values = labels.map { it.substringBefore('|') }.toTypedArray()
+    val shown = labels.map { it.substringAfter('|') }.toTypedArray()
+    val current = agentPrefs(context).getString("new_session_permission_mode", "follow") ?: "follow"
+    val checked = values.indexOf(current).coerceAtLeast(0)
+
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(R.string.ai_agent_new_session_permission_title)
+        .setSingleChoiceItems(shown, checked) { dialog, which ->
+          agentPrefs(context).edit().putString("new_session_permission_mode", values[which]).apply()
+          preference.summary = shown[which]
+          dialog.dismiss()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
   }
 }
 
@@ -1295,6 +1353,7 @@ private class PermissionModePreference(
           "auto|自动放行（不询问）",
           "confirm|危险工具需确认",
           "readonly|只读（禁止写入与命令）",
+          "unlimited|无限制（跳过全部确认弹窗）",
       )
 
   override fun onCreatePreference(context: Context): Preference {

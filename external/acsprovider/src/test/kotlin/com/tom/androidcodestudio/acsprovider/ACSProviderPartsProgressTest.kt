@@ -94,7 +94,15 @@ class ACSProviderPartsProgressTest {
         override fun onError(error: Throwable) {}
       }
 
-  /** HEAD 失败（各卷大小未知）：进度全靠卷内折算，分母来自 GET 的 Content-Length。 */
+  /**
+   * HEAD 失败（各卷大小未知）：退回「baseOffset + 本卷分母」的近似进度。
+   *
+   * <p>这是**刻意的取舍**：Gitee 分卷 URL 是 302→302→200 重定向链，OkHttp 的 HEAD
+   * 在第一个 302 就拿不到 Content-Length（`contentLengthOf` 返回 null → wholeBytes=0）。
+   * 此时如果完全不发进度（早期版本的行为），UI 停在「从镜像下载…」干等到完成
+   * （PJA110 实测 NDK 440MB 分卷，下载实际在跑但界面零进度）。分母随卷增长
+   * （9K→18K）是缺陷，但**有进度好过零进度**。
+   */
   @Test
   fun multipartProgressReportsAcrossPartsWhenHeadFails() = runBlocking {
     val provider = FakeProvider(temp.root, headSizes = null)
@@ -103,34 +111,43 @@ class ACSProviderPartsProgressTest {
 
     val output = provider.downloadEntry(entry, recorder(progress))
 
-    // 两卷各 9KB。HEAD 失败 → 整体 totalBytes 为 0，卷完成兜底行不发；
-    // 卷 1（baseOffset=0）分母 9K，卷 2（baseOffset=9K）分母 18K、分子 > 9K。
-    assertTrue("进度必须被上报", progress.isNotEmpty())
+    // 两卷各 9KB。HEAD 失败 → wholeBytes=0 → 退回 baseOffset+本卷分母：
+    // 卷 1 分母 9K、卷 2 分母 18K，分子带 baseOffset 跨卷累计。
+    assertTrue("进度必须被上报（不能零进度干等）", progress.isNotEmpty())
     val first = progress.filter { it.second == 9 * 1024L }
-    assertTrue("第一卷进度分母应为单卷大小", first.isNotEmpty())
+    assertTrue("第一卷进度分母为单卷大小", first.isNotEmpty())
     assertTrue(first.all { it.first <= 9 * 1024L })
     val second = progress.filter { it.second == 18 * 1024L }
-    assertTrue("第二卷进度必须折算到整体分母", second.isNotEmpty())
+    assertTrue("第二卷进度分母折算到 baseOffset+本卷", second.isNotEmpty())
     assertTrue("第二卷进度必须带 baseOffset（>9KB）", second.all { it.first > 9 * 1024L })
     assertEquals("下载顺序与清单一致", entry.parts, provider.downloads.map { it.url })
     assertEquals("两卷共 18KB 拼接完成", 18 * 1024L, output.length())
   }
 
-  /** HEAD 拿到各卷大小：卷完成后以真实累计字节上报兜底（分母 = 各卷之和 18K）。 */
+  /** HEAD 拿到各卷大小：全程分母恒为各卷之和 18K，分子跨卷累计（总大小不变）。 */
   @Test
-  fun multipartProgressHasCumulativeUpdatesWhenHeadSucceeds() = runBlocking {
+  fun multipartProgressHasStableDenominatorWhenHeadSucceeds() = runBlocking {
     val sizes = entryWithParts().parts.associateWith { 9 * 1024L }
     val provider = FakeProvider(temp.root, headSizes = sizes)
     val entry = entryWithParts()
     val progress = mutableListOf<Triple<Long, Long, Int>>()
 
-    provider.downloadEntry(entry, recorder(progress))
+    val output = provider.downloadEntry(entry, recorder(progress))
 
-    // 卷完成的兜底行：分母 18K，分子分别为 9K（卷 1 完成）与 18K（卷 2 完成）。
-    val cumulative = progress.filter { it.second == 18 * 1024L }.map { it.first }
-    assertTrue("卷 1 完成后应报 9KB：$cumulative", cumulative.contains(9 * 1024L))
-    assertTrue("卷 2 完成后应报 18KB：$cumulative", cumulative.contains(18 * 1024L))
-    // 无论 HEAD 成败，分母都必须 > 0（不发假进度）
-    assertTrue(progress.all { it.second > 0 })
+    // 核心断言：**每一条**进度的分母都是 18K（全部卷之和）。
+    // 旧 bug：分母 = baseOffset + 本卷 Content-Length，每换一卷涨一截
+    // （9K→18K），UI 上「总大小」一直变（PJA110 实测 NDK 分卷）。
+    assertTrue("进度必须被上报", progress.isNotEmpty())
+    assertTrue(
+        "所有进度的分母必须恒为整体大小 18K：${progress.map { it.second }.distinct()}",
+        progress.all { it.second == 18 * 1024L })
+    // 分子跨卷累计：第一卷 ≤ 9K，第二卷（baseOffset=9K）> 9K
+    val first = progress.takeWhile { it.first <= 9 * 1024L }
+    assertTrue(first.isNotEmpty())
+    assertTrue("第二卷进度必须带 baseOffset（>9KB）", progress.any { it.first > 9 * 1024L })
+    // 百分比单调不减（块回调按序，兜底行在卷完成后）
+    val percents = progress.map { it.third }
+    assertEquals("百分比必须单调不减", percents.sorted(), percents)
+    assertEquals("两卷共 18KB 拼接完成", 18 * 1024L, output.length())
   }
 }

@@ -189,6 +189,8 @@
   <string name="ai_agent_page_advanced_summary">Prompt template, auto-switch provider</string>
   <string name="ai_agent_permission_title">Tool permission mode</string>
   <string name="ai_agent_permission_summary">How much the agent may do without asking</string>
+  <string name="ai_agent_new_session_permission_title">Default permission for new sessions</string>
+  <string name="ai_agent_new_session_permission_summary">Which permission level new sessions start with; existing sessions are unaffected</string>
   <string name="ai_agent_shell_backend_title">Shell backend</string>
   <string name="ai_agent_shell_backend_summary">Which backend executes shell commands</string>
   <string name="ai_agent_shell_backend_termux">Built-in Termux (no adb/root)</string>
@@ -765,6 +767,8 @@
   <string name="ai_assistant_permission_confirm">Confirm risky tools</string>
   <string name="ai_assistant_permission_confirm_desc">Writes and commands ask for confirmation first</string>
   <string name="ai_assistant_permission_readonly">Read only</string>
+  <string name="ai_assistant_permission_unlimited">Unlimited</string>
+  <string name="ai_assistant_permission_unlimited_desc">Skip all confirmation dialogs (including shell execution audit); elevation and destructive commands are still hard-denied</string>
   <string name="ai_assistant_permission_readonly_desc">No file writes and no shell commands</string>
   <string name="ai_assistant_permission_title">Tool permission mode</string>
 
@@ -1407,11 +1411,11 @@
   <string name="typescript_lsp_category_summary">TypeScript language server for React Native projects</string>
   <string name="lsp_options_typescript_title">TypeScript Language Server</string>
   <string name="lsp_options_typescript_summary">Code completion and diagnostics for .ts/.tsx/.js files. Installed via npm in the project (typescript-language-server + typescript).</string>
-  <string name="typescript_lsp_hint">Run in the project root: npm install -D typescript-language-server typescript --registry=https://registry.npmmirror.com</string>
+  <string name="typescript_lsp_hint">Not installed. The server lives in the project\'s node_modules (pinned to the project\'s TS version) — open a React Native project first, then come back and tap "Install".</string>
   <string name="typescript_lsp_install_running">Installing TypeScript language server…</string>
   <string name="typescript_lsp_install_success">TypeScript language server installed. Reopen the project to activate it.</string>
   <string name="typescript_lsp_install_failed">Installation failed:\n%s</string>
-  <string name="typescript_lsp_no_project">Open a project first, then install the server into it.</string>
+  <string name="typescript_lsp_no_project">Open a project first (the server must be installed into a project), then reopen this entry to install.</string>
   <string name="dart_sdk_uninstall_message">Delete the Dart SDK (~169 MB)? Dart code completion and diagnostics will be unavailable until reinstalled.</string>
   <string name="dart_sdk_install_success">Dart SDK installed successfully.</string>
   <string name="dart_sdk_install_failed">Dart SDK installation failed:\n%s</string>

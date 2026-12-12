@@ -111,24 +111,49 @@ object AcsSdkPackageInstaller {
           }
 
           val targetParent = File(Environment.HOME, "android-sdk/$componentId")
-          targetParent.mkdirs()
           val archive = File(File(Environment.HOME, "acs"), filename)
           if (!archive.isFile) {
             onOutput("[ACS] 下载文件不存在：${archive.absolutePath}")
             return@withContext false
           }
 
-          onOutput("[ACS] 解压到 ${targetParent.absolutePath}…")
-          IPackageInstaller().extractXzArchive(archive.absolutePath, targetParent.absolutePath)
-
-          // 解压产物通常是单个顶层目录（android-ndk-r28 / cmake-*），重命名到版本号。
-          val children = targetParent.listFiles()?.filter { it.isDirectory }.orEmpty()
-          if (children.size == 1 && children[0].name != version) {
-            val renamed = File(targetParent, version)
-            if (!children[0].renameTo(renamed)) {
-              onOutput("[ACS] 目录重命名失败：${children[0].name} -> $version")
+          // 解压到独立 staging 目录，成功后原子挪到 $SDK/<component>/<version>。
+          //
+          // <p><b>为什么不能直接解压到 [targetParent]</b>：那里常驻着已装的其他版本
+          // （如 `ndk/30.0.16138531`），解压出的 `android-ndk-r31-beta1` 与它并列后
+          // 「只有一个子目录才重命名」的旧判定直接失效——目录留在原名，
+          // 最后一步报「安装后未找到目标目录」（PJA110 实测，2026-12-12）。
+          // staging + 显式找解压产物，与目标目录的既有内容无关。
+          val staging =
+              File(Environment.TMP_DIR, "acs-install-${componentId}-${version}")
+          staging.deleteRecursively()
+          if (!staging.mkdirs()) {
+            onOutput("[ACS] 无法创建临时目录：${staging.absolutePath}")
+            return@withContext false
+          }
+          onOutput("[ACS] 解压 $filename…")
+          try {
+            IPackageInstaller().extractXzArchive(archive.absolutePath, staging.absolutePath)
+            // 解压产物是单个顶层目录（android-ndk-r31-beta1 / cmake-*）；
+            // staging 是我们刚建的空目录，只可能有一个，直接取第一个。
+            val extracted =
+                staging.listFiles()?.singleOrNull { it.isDirectory }
+                    ?: run {
+                      onOutput("[ACS] 解压产物缺少顶层目录：${staging.absolutePath}")
+                      return@withContext false
+                    }
+            targetParent.mkdirs()
+            val target = File(targetParent, version)
+            if (target.exists()) {
+              // 目标已存在（上次装过/装到一半）：替换而不是报错，保证幂等重装。
+              target.deleteRecursively()
+            }
+            if (!extracted.renameTo(target)) {
+              onOutput("[ACS] 安装失败：无法移入 ${target.absolutePath}")
               return@withContext false
             }
+          } finally {
+            staging.deleteRecursively()
           }
 
           val installed = File(targetParent, version).isDirectory

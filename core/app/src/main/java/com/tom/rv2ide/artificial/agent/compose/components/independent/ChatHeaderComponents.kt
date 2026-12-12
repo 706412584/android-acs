@@ -188,6 +188,7 @@ internal fun ChatHeader(
     val permissionLabel = stringResource(when (permissionMode) {
         "auto" -> R.string.ai_assistant_permission_auto
         "readonly" -> R.string.ai_assistant_permission_readonly
+        "unlimited" -> R.string.ai_assistant_permission_unlimited
         else -> R.string.ai_assistant_permission_confirm
     })
     Surface(color = MaterialTheme.colorScheme.surface) {

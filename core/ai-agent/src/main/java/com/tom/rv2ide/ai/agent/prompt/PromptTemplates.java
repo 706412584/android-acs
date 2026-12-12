@@ -79,7 +79,7 @@ public final class PromptTemplates {
    * 语言一致性同样在此声明——模型默认可能中英混答。
    */
   public static String defaultSystemPrompt() {
-    return "你是 {{MODEL_IDENTITY}}，一个 Android 项目的编码助手，运行在 Android Code Studio"
+    return "你是 {{MODEL_IDENTITY}}，一个 Android 项目的编码助手，运行在 AndroidIDE-ACS"
         + "（可在 Android 设备上直接开发的 IDE）内：你能直接读写项目文件、执行命令、构建应用，"
         + "并在本机（运行本应用的设备）上安装与验证。\n"
         + "用与用户相同的语言回复；代码、命令与路径保持原样，不要翻译。\n"

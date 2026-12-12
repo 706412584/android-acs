@@ -1469,7 +1469,7 @@ public final class AgentOrchestrator {
     this.builtinAgentStore =
         new com.tom.rv2ide.ai.agent.builtin.BuiltinAgentStore(defaultBuiltinAgentsFile(appContext));
     this.promptTemplateStore = new PrefsPromptTemplateStore(appContext);
-    this.promptBuilder = new AgentPromptBuilder("ACS AI Agent", this.promptTemplateStore);
+    this.promptBuilder = new AgentPromptBuilder("AndroidIDE-ACS Agent", this.promptTemplateStore);
   }
 
   /** 自定义 agent 文件：{@code filesDir/ai/custom_agents.json}。 */

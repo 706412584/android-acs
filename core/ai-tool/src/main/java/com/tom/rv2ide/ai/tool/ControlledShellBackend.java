@@ -186,7 +186,11 @@ public final class ControlledShellBackend implements ShellBackend {
     }
     fingerprint = ToolExecutionScope.fingerprint(fingerprint + fileSummary);
     details.put("fingerprint", fingerprint).put("files", fileSummary.toString());
-    if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE) {
+    // unlimited 模式跳过逐条命令确认（ToolSettingsPort.PERMISSION_UNLIMITED）：
+    // 用户显式选择了「无限制」。DENY 级仍然拦截（上面已处理），特权身份的
+    // stdin 禁令也仍然生效——跳过的只是「普通身份命令问一次」这层弹窗。
+    if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE
+        && !ToolSettingsPort.PERMISSION_UNLIMITED.equals(context.getSettings().getPermissionMode())) {
       Approval approval = new Approval(scope, id(), identity.uid, cwd,
           request.getCommand() + (request.getStdin() == null ? "" : "\n标准输入：\n" + request.getStdin()) + fileSummary,
           decision.reason, fingerprint);
@@ -261,6 +265,11 @@ public final class ControlledShellBackend implements ShellBackend {
     if (uid < 10000 || ShellSafetyPolicy.containsKnownPrivilegedCode(code)) {
       scope.record(ToolExecutionAuditPort.Stage.DENIED, details.put("reason", "未知/特权身份或包含已识别的危险代码。"));
       return false;
+    }
+    // unlimited 跳过脚本级确认（与单条命令同语义，见 prepare 内注释）。
+    if (ToolSettingsPort.PERMISSION_UNLIMITED.equals(context.getSettings().getPermissionMode())) {
+      scope.record(ToolExecutionAuditPort.Stage.APPROVED, details.put("reason", "无限制模式自动放行"));
+      return true;
     }
     boolean approved = context.getSettings().confirmExecution(new Approval(scope, backend, uid, cwd,
         code, "脚本、构建及其依赖仍可能调用已授权 root；本功能不是安全沙箱。仅允许本次执行。", hash));

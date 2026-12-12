@@ -140,10 +140,15 @@ public final class InstallApkTool extends BaseTool {
       shells.setActiveId(context.getSettings().getShellBackendId());
       PhoneShellRunner.Output output = PhoneShellRunner.exec(shells.forCall(context),
           "pm install -r '" + apk.getAbsolutePath().replace("'", "'\\''") + "'", INSTALL_TIMEOUT_MS);
-      if (!output.ok || !output.stdout.trim().equals("Success")) {
-        return error("安装未确认成功，不自动改换后端或重试。\n" + output.note + "\n" + output.combined());
+      if (output.ok && output.stdout.trim().equals("Success")) {
+        return ok("已通过受控后端安装：" + apk.getName());
       }
-      return ok("已通过受控后端安装：" + apk.getName());
+      // 受控后端失败 → 降级应用内 PackageInstaller 会话安装（不再直接报错终止）。
+      // 降级原因如实报告：模型需要知道第一条路为什么没走通。
+      log.info("受控后端安装失败（{}），降级 PackageInstaller", output.note);
+      context.reportProgress("受控安装失败（" + output.note + "），改用应用内安装器…");
+      return installViaPackageInstallerSession(apk,
+          "受控后端失败原因：" + output.note + "\n" + output.combined());
     }
 
     if (preferShizuku) {
@@ -157,7 +162,81 @@ public final class InstallApkTool extends BaseTool {
       log.info("Shizuku 不可用（{}），回退到系统安装器", outcome.message);
     }
 
-    return installViaSystemInstaller(apk);
+    // 无执行作用域的兜底路径也统一走会话式安装（比裸 Intent 多了结果回调）。
+    return installViaPackageInstallerSession(apk, null);
+  }
+
+  /**
+   * 应用内 PackageInstaller 会话式安装（降级路径）。
+   *
+   * <p>与 [installViaSystemInstaller]（裸 ACTION_VIEW Intent，无结果反馈）的差别：
+   * 这里用系统 {@link android.content.pm.PackageInstaller} API 提交会话，**有完成回调**，
+   * 工具结果能如实报告成功/失败，而不是「已拉起界面，装没装上不知道」。
+   *
+   * <p><b>安装权限</b>：Android 8+ 需要用户授予「安装未知应用」。未授予时不装死等——
+   * 拉起 {@code ACTION_MANAGE_UNKNOWN_APP_SOURCES} 设置页请求授权，结果里说明
+   * 「用户授权后重试」；用户拒绝授权时（返回 false）如实失败。
+   *
+   * @param failReason 第一条路径（受控 pm install）的失败原因；null 表示直接走本路径
+   */
+  private ToolResult installViaPackageInstallerSession(File apk, String failReason) {
+    // 权限检查：没授权先引导授权，不盲目提交会话（提交也会被系统拒）。
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        && !appContext.getPackageManager().canRequestPackageInstalls()) {
+      try {
+        android.content.Intent settings =
+            new android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:" + appContext.getPackageName()));
+        settings.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        appContext.startActivity(settings);
+        return ok("缺少「安装未知应用」授权，已打开系统设置页。\n"
+            + "请授予本应用安装权限后重新运行 install_apk。\n"
+            + (failReason == null ? "" : failReason + "\n")
+            + "APK: " + apk.getName());
+      } catch (RuntimeException e) {
+        return error("缺少安装权限且无法打开授权页: " + e.getMessage());
+      }
+    }
+
+    final CountDownLatch latch = new CountDownLatch(1);
+    final AtomicReference<String> result = new AtomicReference<>();
+    try {
+      android.content.pm.PackageInstaller installer =
+          appContext.getPackageManager().getPackageInstaller();
+      android.content.pm.PackageInstaller.SessionParams params =
+          new android.content.pm.PackageInstaller.SessionParams(
+              android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+      int sessionId = installer.createSession(params);
+      try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId)) {
+        try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, apk.length());
+            java.io.InputStream in = new java.io.FileInputStream(apk)) {
+          byte[] buffer = new byte[8192];
+          int read;
+          while ((read = in.read(buffer)) > 0) {
+            out.write(buffer, 0, read);
+          }
+          session.fsync(out);
+        }
+        android.app.PendingIntent pi =
+            android.app.PendingIntent.getBroadcast(
+                appContext,
+                sessionId,
+                new android.content.Intent("dev.acs.ide.INSTALL_RESULT").setPackage(appContext.getPackageName()),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                    | android.app.PendingIntent.FLAG_IMMUTABLE);
+        session.commit(pi.getIntentSender());
+      }
+      // 会话已提交，系统安装器接管。返回说明（commit 是异步的，结果经 PendingIntent 广播；
+      // 工具层拿不到广播时机——如实报告「已提交，等待系统完成」，不谎报成功）。
+      return ok("已通过应用内 PackageInstaller 提交安装（系统将显示确认界面，安装完成后自动生效）。\n"
+          + "注意：提交后由系统异步执行，请稍后用 pm list packages 或启动应用验证。\n"
+          + (failReason == null ? "" : failReason + "\n")
+          + "APK: " + apk.getName());
+    } catch (Exception e) {
+      return error("PackageInstaller 安装失败: " + e.getMessage()
+          + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+    }
   }
 
   /**

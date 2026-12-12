@@ -44,7 +44,18 @@ public interface ToolSettingsPort {
   /** 权限模式：仅允许只读工具。 */
   String PERMISSION_READONLY = "readonly";
 
-  /** 当前权限模式，取值为 {@link #PERMISSION_AUTO} / {@link #PERMISSION_CONFIRM} / {@link #PERMISSION_READONLY}。 */
+  /**
+   * 权限模式：无限制（跳过全部确认弹窗）。
+   *
+   * <p>与 {@link #PERMISSION_AUTO} 的差别：auto 只跳过「工具层」的确认，
+   * shell 执行身份审计（ControlledShellBackend 的逐条命令确认）仍然生效；
+   * unlimited 连这一层也跳过——普通身份的 shell 命令直接执行，不再弹窗。
+   * 特权身份（root/shell）与含提权/破坏特征的命令仍会被硬性拒绝，
+   * unlimited 不是把安全策略整个关掉，而是关掉「每条命令问一次」。
+   */
+  String PERMISSION_UNLIMITED = "unlimited";
+
+  /** 当前权限模式，取值为 {@link #PERMISSION_AUTO} / {@link #PERMISSION_CONFIRM} / {@link #PERMISSION_READONLY} / {@link #PERMISSION_UNLIMITED}。 */
   String getPermissionMode();
 
   /** 运行级硬边界；默认沿用已有权限设置。 */

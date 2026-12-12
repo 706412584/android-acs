@@ -489,29 +489,39 @@ open class ACSProvider(
     try {
       // 先问出各卷大小（HEAD Content-Length），用于把「第 N 卷的进度」折算成「整体
       // 的进度」——调用方（SDK 管理器的安装日志）看到的是 180MB 的包下载了百分之几，
-      // 而不是每卷各自从 0% 重新数一遍。HEAD 拿不到就当 0：卷下载完时仍以真实累计
-      // 字节报一次兜底，只是卷内实时进度没有可靠分母。
+      // 而不是每卷各自从 0% 重新数一遍。
       val partSizes = partUrls.map { url -> contentLengthOf(url) ?: 0L }
-      val totalBytes = partSizes.sum()
+      val wholeBytes = partSizes.sum()
       var finishedBytes = 0L
+      if (wholeBytes == 0L && callback != null) {
+        // 全部 HEAD 失败：分母未知。这不是错误（下载本身不受影响），但必须让
+        // 调用方知道——否则卷内进度按 0 分母全被吞掉，UI 停在「从镜像下载…」
+        // 干等到完成（PJA110 实测 NDK 分卷下不动，下载实际在跑）。
+        logger.warn("HEAD failed for all {} parts; no whole-size denominator", partUrls.size)
+      }
 
       partUrls.forEachIndexed { index, url ->
         val partFile = File(partsDir, String.format("%03d", index))
         logger.info("Part {}/{}: {}", index + 1, partUrls.size, url)
         val baseOffset = finishedBytes
-        // 折算成整体进度：baseOffset 是前面各卷的实际字节；本卷的 total 来自 GET
-        // 响应的 Content-Length（拿不到时回调本来就不会发）。
+        // 折算成整体进度：分母必须是 HEAD 预取的 wholeBytes（全部卷之和）——
+        // 不能用 baseOffset + 本卷 Content-Length：那是「还没下载的卷不算数」的
+        // 分母，每换一卷分母就涨一截，UI 上「总大小」会一直变（PJA110 实测
+        // 440MB 的 NDK 分卷显示 95→190→285MB 跳变）。
+        // HEAD 失败（wholeBytes=0）时退回「baseOffset + 本卷分母」：分母会随卷
+        // 增长，但**有进度**好过**零进度**——调用方至少看得到字节数在动。
         val partCallback =
             if (callback == null) null
             else
                 object : DownloadCallback {
                   override fun onProgress(bytesDownloaded: Long, totalBytes: Long, percentage: Int) {
-                    val wholeTotal = baseOffset + totalBytes
-                    if (wholeTotal > 0) {
+                    val denominator =
+                        if (wholeBytes > 0) wholeBytes else baseOffset + totalBytes
+                    if (denominator > 0) {
                       callback.onProgress(
                           baseOffset + bytesDownloaded,
-                          wholeTotal,
-                          (((baseOffset + bytesDownloaded) * 100) / wholeTotal).toInt(),
+                          denominator,
+                          (((baseOffset + bytesDownloaded) * 100) / denominator).toInt(),
                       )
                     }
                   }
@@ -522,11 +532,16 @@ open class ACSProvider(
                 }
         downloadFile(url, partFile, partCallback)
         finishedBytes += partFile.length()
-        // 卷完成后的兜底：以真实累计字节数报一次，HEAD 拿不到大小时进度不至于
-        // 整卷不动。
-        if (callback != null && totalBytes > 0) {
-          callback.onProgress(
-              finishedBytes, totalBytes, ((finishedBytes * 100) / totalBytes).toInt())
+        // 卷完成后的兜底：以真实累计字节数报一次——HEAD 全失败（分母 0）时这是
+        // 唯一的进度来源，不能省。
+        if (callback != null) {
+          val denominator =
+              if (wholeBytes > 0) wholeBytes
+              else if (finishedBytes > 0) finishedBytes else 0L
+          if (denominator > 0) {
+            callback.onProgress(
+                finishedBytes, denominator, ((finishedBytes * 100) / denominator).toInt())
+          }
         }
       }
 

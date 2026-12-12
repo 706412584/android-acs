@@ -229,7 +229,7 @@ public final class CloudBuildService {
 
     // ---- 1. 建远端仓库 ----
     GitRemoteParser.RepoSlug slug =
-        client.createRepository(name, isPrivate, "由 Android Code Studio 创建");
+        client.createRepository(name, isPrivate, "由 AndroidIDE-ACS 创建");
 
     // ---- 2. 本地仓库：初始化 + 提交 ----
     GitManager git = new GitManager(projectPath);
@@ -255,7 +255,7 @@ public final class CloudBuildService {
       if (!git.stageAllFiles()) {
         throw new Exception("无法暂存文件（git add 失败）。");
       }
-      if (!git.commit("由 Android Code Studio 创建的初始提交", "Android Code Studio", "acs@localhost")) {
+      if (!git.commit("由 AndroidIDE-ACS 创建的初始提交", "AndroidIDE-ACS", "acs@localhost")) {
         // 没有可提交内容时 JGit 的 commit 也会失败，此时不是错误——继续推送。
         // 真正的问题（无用户身份等）会在推送阶段以更明确的错误暴露。
       }
