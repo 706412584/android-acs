@@ -984,7 +984,13 @@ class TomIDEUpdater(private val context: Context) {
   }
 }
 
-/** 迁仓后修订号从 r01 重新开始，不能用最大编号推断本版，也不能丢掉编号更大的历史。 */
+/**
+ * 迁仓后修订号从 r01 重新开始，不能用最大编号推断本版，也不能丢掉编号更大的历史。
+ *
+ * <p><b>历史列表只显示新仓库编号</b>（2026-12-12 用户决策）：迁仓前的 r2~r41 与更早的
+ * v2.7.3 属于旧仓库的发布历史，新版里展示会让「新仓库 r01 装机、历史却列着 r41」显得
+ * 版本倒退。旧 whatsnew 文件保留在仓库（git 历史资产），只是 APK 的历史列表不再列出。
+ */
 internal class ChangelogIndex(installed: String, files: Array<out String>) {
   val currentVersion = installed.removePrefix("v").removeSuffix("-local")
   val currentFile: String?
@@ -1005,6 +1011,24 @@ internal class ChangelogIndex(installed: String, files: Array<out String>) {
         .map { it.value }
         .distinctBy { it.removePrefix("v") }
     currentFile = entries.firstOrNull { it.removePrefix("v") == "$currentVersion.md" }
-    history = entries.filterNot { it == currentFile }
+    // 只列新仓库编号（rNN，无旧式 -rX.Y 后缀）且不超过当前装机版本的历史条目：
+    // 编号重置后更大的 rNN 属于旧仓历史；r0 不是发行版本（排版残留），一并排除。
+    history = entries
+        .filterNot { it == currentFile }
+        .filter { entry ->
+          val m = release.matchEntire(entry) ?: return@filter false
+          // 新式 +gh.rNN 编号（group 4 非空且 ≥1）；旧式 -r1.02（v2.7.3 时代）一律排除。
+          val revision = m.groupValues[4].toIntOrNull()
+          m.groupValues[4].isNotEmpty() && revision != null && revision >= 1
+        }
+        .filter { entry ->
+          val m = release.matchEntire(entry) ?: return@filter false
+          val installedRevision =
+              Regex("""\+gh\.r(\d+)""").find(currentVersion)?.groupValues?.get(1)?.toIntOrNull()
+          val revision = m.groupValues[4].toIntOrNull()
+          // 装机版本带 rNN 时，历史只列编号更小的（都是新仓的历史）；
+          // 装机版本解析不出编号（极端情形）则退回全部新式编号。
+          installedRevision == null || (revision != null && revision <= installedRevision)
+        }
   }
 }

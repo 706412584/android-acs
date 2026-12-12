@@ -258,41 +258,60 @@ public final class InstallApkTool extends BaseTool {
       android.content.pm.PackageInstaller.SessionParams params =
           new android.content.pm.PackageInstaller.SessionParams(
               android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-      int sessionId = installer.createSession(params);
-      try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId)) {
-        try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, apk.length());
-            java.io.InputStream in = new java.io.FileInputStream(apk)) {
+      // 共享存储（/storage/emulated/0/...）是 FUSE 挂载，SELinux 不允许 system_server
+      // 读 fuse 上下文的文件——从那里直接 openWrite 会让 session 以
+      // STATUS_FAILURE(status=1) 失败且无消息（PJA110 实测，2026-12-12；
+      // root pm install 复现："System server has no access to read file context
+      // u:object_r:fuse:s0"）。先复制到应用私有 cacheDir 再写 session。
+      java.io.File staged = new java.io.File(appContext.getCacheDir(),
+          "install-staged-" + System.nanoTime() + ".apk");
+      try {
+        try (java.io.InputStream in = new java.io.FileInputStream(apk);
+            java.io.OutputStream out = new java.io.FileOutputStream(staged)) {
           byte[] buffer = new byte[8192];
           int read;
           while ((read = in.read(buffer)) > 0) {
             out.write(buffer, 0, read);
           }
-          session.fsync(out);
         }
-        android.app.PendingIntent pi =
-            android.app.PendingIntent.getBroadcast(
-                appContext,
-                sessionId,
-                new android.content.Intent(action).setPackage(appContext.getPackageName()),
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT
-                    | android.app.PendingIntent.FLAG_IMMUTABLE);
-        session.commit(pi.getIntentSender());
+        int sessionId = installer.createSession(params);
+        try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId)) {
+          try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, staged.length());
+              java.io.InputStream in = new java.io.FileInputStream(staged)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+              out.write(buffer, 0, read);
+            }
+            session.fsync(out);
+          }
+          android.app.PendingIntent pi =
+              android.app.PendingIntent.getBroadcast(
+                  appContext,
+                  sessionId,
+                  new android.content.Intent(action).setPackage(appContext.getPackageName()),
+                  android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                      | android.app.PendingIntent.FLAG_IMMUTABLE);
+          session.commit(pi.getIntentSender());
+        }
+        // 等结果：PENDING_USER_ACTION（弹确认）→ 用户操作 → SUCCESS/FAILURE。
+        // 用户在系统确认界面停留时间不定，INSTALL_TIMEOUT_MS（2 分钟）覆盖正常操作；
+        // 超时不判失败——会话仍在系统侧，如实报告「等待用户确认超时」。
+        if (latch.await(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+          String result = outcome.get();
+          return "SUCCESS".equals(result)
+              ? ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
+                  + "APK: " + apk.getName())
+              : error("系统安装器安装失败: " + result
+                  + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+        }
+        return ok("安装已提交，系统确认界面已弹出，等待用户操作超时（2 分钟）。\n"
+            + "用户确认后安装自动完成；请稍后验证。\n"
+            + (failReason == null ? "" : failReason + "\n")
+            + "APK: " + apk.getName());
+      } finally {
+        staged.delete();
       }
-      // 等结果：PENDING_USER_ACTION（弹确认）→ 用户操作 → SUCCESS/FAILURE。
-      // 用户在系统确认界面停留时间不定，INSTALL_TIMEOUT_MS（2 分钟）覆盖正常操作；
-      // 超时不判失败——会话仍在系统侧，如实报告「等待用户确认超时」。
-      if (latch.await(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-        String result = outcome.get();
-        return "SUCCESS".equals(result)
-            ? ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
-                + "APK: " + apk.getName())
-            : error("系统安装器安装失败: " + result
-                + (failReason == null ? "" : "\n首次失败原因: " + failReason));
-      }
-      return ok("安装已提交，系统确认界面已弹出，等待用户操作超时（2 分钟）。\n"
-          + "用户确认后安装自动完成；请稍后验证。\n"
-          + (failReason == null ? "" : failReason + "\n")
-          + "APK: " + apk.getName());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return error("安装等待被中断");
