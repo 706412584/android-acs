@@ -192,7 +192,11 @@ object FlutterSources {
           sdkRootDir?.let { File(it, "ndk/${'$'}v").isDirectory } ?: false
       }
       val deviceCmake =
-          if (isArm64Host) listOf("4.1.2", "4.5.1").firstOrNull(hasCmake) else null
+          // 4.5.1 优先：arm64 静态版（镜像装的）；4.1.2 是 sdkmanager 官方版，
+          // 只有 x86-64 二进制——arm64 设备上选它，compileFlutterBuildDebug
+          // 在 cmake 环节把 x86-64 ELF 当 sh 脚本执行，报 syntax error
+          // （PJA110 实测，2026-12-13）。
+          if (isArm64Host) listOf("4.5.1", "4.1.2").firstOrNull(hasCmake) else null
       // NDK 29 的设备版在 linux-x86_64/ 下也放了 arm64 工具（AGP 的 host tag
       // 固定找那个目录）；31 只有 linux-arm64/，AGP 找不到 llvm-strip，因此 29 优先。
       val deviceNdk =
