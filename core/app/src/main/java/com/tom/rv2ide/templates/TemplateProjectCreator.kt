@@ -171,6 +171,15 @@ object TemplateProjectCreator {
                   CoroutineScope(Dispatchers.IO).launch {
                     exportSlimConfig(template, dir, assets)
                     applyGradleMirror(dir)
+                    // 跨平台工程依赖「无感」安装（pub get / npm install）：IDE 同步
+                    // 依赖 node_modules/.dart_tool，缺依赖时首次打开必报「项目初始化
+                    // 失败」（RN 的 settings.gradle includeBuild 阶段就挂）。
+                    // 与创建流程并行、不阻塞 onResult——安装有自己的进度/失败闪条
+                    // （失败可见原因，工程照常打开）。
+                    if (template.isCrossPlatform) {
+                      com.tom.rv2ide.services.builder.CrossPlatformDependencyInstaller
+                          .installAfterCreation(dir)
+                    }
                     withContext(Dispatchers.Main) { onResult(true, message, dir) }
                   }
                 }
