@@ -293,8 +293,9 @@ public final class InstallApkTool extends BaseTool {
           + "用户确认后安装自动完成；请稍后验证。\n"
           + (failReason == null ? "" : failReason + "\n")
           + "APK: " + apk.getName());
-    } catch (java.util.concurrent.TimeoutException e) {
-      return error("安装等待超时");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return error("安装等待被中断");
     } catch (Exception e) {
       return error("PackageInstaller 安装失败: " + e.getMessage()
           + (failReason == null ? "" : "\n首次失败原因: " + failReason));
@@ -305,7 +306,6 @@ public final class InstallApkTool extends BaseTool {
         // 未注册成功或已注销；忽略。
       }
     }
-  }
   }
 
   /**
