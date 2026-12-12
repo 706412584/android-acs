@@ -169,17 +169,19 @@ object TemplateProjectCreator {
                   }
                   // 先完成 wrapper 换源再回调成功，避免初始化抢在改写前使用原地址。
                   CoroutineScope(Dispatchers.IO).launch {
-                    exportSlimConfig(template, dir, assets)
-                    applyGradleMirror(dir)
-                    // 跨平台工程依赖「无感」安装（pub get / npm install）：IDE 同步
-                    // 依赖 node_modules/.dart_tool，缺依赖时首次打开必报「项目初始化
-                    // 失败」（RN 的 settings.gradle includeBuild 阶段就挂）。
-                    // 与创建流程并行、不阻塞 onResult——安装有自己的进度/失败闪条
-                    // （失败可见原因，工程照常打开）。
+                    // 跨平台依赖安装**最先**启动（审查 M1：镜像探测每候选最坏
+                    // 5s×2 阶段，串行会推迟 npm/pub；审查 C1：安装与打开并行，
+                    // 首次同步可能撞上依赖未就绪——onReady 里装完触发 re-sync 兜回）。
                     if (template.isCrossPlatform) {
                       com.tom.rv2ide.services.builder.CrossPlatformDependencyInstaller
-                          .installAfterCreation(dir)
+                          .installAfterCreation(dir) {
+                            // 装完 re-sync：工程若已在编辑器且初始化失败过
+                            //（缺依赖的典型表现），这里自动恢复；普通成功/未打开则无副作用。
+                            tryResyncAfterDependencies(dir)
+                          }
                     }
+                    exportSlimConfig(template, dir, assets)
+                    applyGradleMirror(dir)
                     withContext(Dispatchers.Main) { onResult(true, message, dir) }
                   }
                 }
@@ -253,6 +255,27 @@ object TemplateProjectCreator {
       Log.i(TAG, "已为 ${projectDir.name} 选用 Gradle 镜像：${mirror.label}")
     } catch (e: Exception) {
       Log.w(TAG, "Gradle 镜像换源失败：${projectDir.name}", e)
+    }
+  }
+
+  /**
+   * 跨平台依赖装完后的 re-sync（审查 C1）：首次打开的 Tooling 同步可能与依赖安装
+   * 赛跑——RN 的 settings.gradle 在 includeBuild 阶段就要 node_modules，缺它时
+   * 同步已失败、用户看到「项目初始化失败」。装完依赖这里重发一次初始化：
+   * 工程在前台且失败过 → 自动恢复（用户只多等一次同步）；已成功/未打开 → 无副作用。
+   */
+  private fun tryResyncAfterDependencies(projectDir: File) {
+    try {
+      val manager = com.tom.rv2ide.projects.internal.ProjectManagerImpl.getInstance()
+      val active = manager.activeSession()?.projectDir ?: return
+      if (active.absolutePath != projectDir.absolutePath) return
+      val handler =
+          com.blankj.utilcode.util.ActivityUtils.getTopActivity()
+              as? com.tom.rv2ide.activities.editor.ProjectHandlerActivity ?: return
+      handler.initializeProject()
+      Log.i(TAG, "依赖安装完成，已触发 ${projectDir.name} 重新同步")
+    } catch (e: Exception) {
+      Log.d(TAG, "依赖装完的 re-sync 未触发（工程未打开或已初始化）", e)
     }
   }
 

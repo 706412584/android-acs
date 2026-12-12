@@ -10,10 +10,13 @@
 package com.tom.rv2ide.services.builder
 
 import com.tom.rv2ide.tooling.api.CrossPlatformProject
+import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashInfo
 import com.tom.rv2ide.utils.flashSuccess
+import com.tom.rv2ide.utils.FlutterMirror
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,151 +27,227 @@ import org.slf4j.LoggerFactory
  * 跨平台工程依赖的「无感」安装器：创建成功的 Flutter / RN 工程自动执行
  * `flutter pub get` / `npm install`，伴随项目初始化流程，用户不需要打开终端敲命令。
  *
- * <p><b>为什么在创建后立即装而不是等用户打开工程</b>：IDE 初始化（Tooling 同步）
- * 依赖 node_modules / .dart_tool —— RN 的 settings.gradle 第一行就
- * `includeBuild node_modules/@react-native/gradle-plugin`，没装依赖时同步直接
- * 失败，用户看到的是莫名其妙的「项目初始化失败」（PJA110 实测，2026-12-13）。
- * 创建完就装，用户切到编辑器时依赖已就绪（npm 约 40s，pub get 约 10s），
- * 首次同步直接成功。
+ * <p><b>为什么在创建后立即装</b>：IDE 初始化（Tooling 同步）依赖
+ * node_modules / .dart_tool——RN 的 settings.gradle 第一行就 includeBuild
+ * node_modules/@react-native/gradle-plugin，缺依赖时同步直接失败（PJA110 实测，
+ * 2026-12-13）。安装与打开**并行**：工程照常进编辑器，安装完成后 [onReady] 触发
+ * 一次 re-sync——首次同步若因依赖未就绪失败，装完自动恢复，用户无感。
  *
  * <p><b>npm 必须带 `--no-bin-links`</b>：共享存储（/storage/emulated/0）是 FUSE
- * 挂载，symlink 系统调用返回 ENOSYS——npm 在 node_modules/.bin 建链接必失败
- * （实测 `npm error ENOSYS: symlink`）。`--no-bin-links` 跳过 .bin 链接，
- * 683 个包 41 秒装完且 Gradle 同步/编译全通过；RN 构建链不消费 .bin
- * （metro/hermesc 由 gradle 直接以文件路径调用）。
+ * 挂载，symlink 系统调用返回 ENOSYS（实测 `npm error ENOSYS: symlink`）。
+ * `--no-bin-links` 跳过 .bin 链接，683 包 41s 装完且 Gradle 同步/构建全通过。
  *
- * <p><b>失败可见但不阻断</b>：安装失败把**命令的退出码与尾部输出**闪条展示——
- * 用户能知道原因（断网/registry 超时等），工程照常打开，可手动重跑；
- * 依赖缺失的后果另由 [CrossPlatformBuildEnvironment.check] 在构建/运行时兜底提示。
+ * <p><b>失败可见</b>：完整输出落盘到 `<工程>/.acs/dependency-install.log`，
+ * 闪条带退出码 + 日志路径（不刷屏）；日志跨进程死亡留存，随时可查原因。
  */
 object CrossPlatformDependencyInstaller {
 
   private val log = LoggerFactory.getLogger(CrossPlatformDependencyInstaller::class.java)
 
-  /** 每种安装的超时：npm 装 RN 全家桶实测约 40s，网络差时放宽到 10 分钟。 */
+  /** npm 装 RN 全家桶实测约 40s；网络差放宽到 10 分钟。 */
   private const val INSTALL_TIMEOUT_MS = 10 * 60_000L
 
-  /** 失败提示里保留的命令尾部输出行数：够定位原因，又不刷屏。 */
-  private const val TAIL_LINES = 6
-
   /**
-   * 创建成功后按工程类型自动装依赖（幂等：已装的直接回调 true）。
+   * 创建成功后按工程类型自动装依赖（幂等）。
    *
-   * @param onDone 主线程回调（true=依赖已就绪——本来就没有或缺装完；
-   *               false=装失败，工程仍可打开）
+   * @param onReady 主线程回调：依赖就绪（本来就有 / 装成功 / 装失败但工程可用）后触发。
+   *   调用方用它做 re-sync——首次同步在依赖未就绪时失败的场景，装完自动恢复。
    */
-  fun installAfterCreation(projectDir: File, onDone: (Boolean) -> Unit = {}) {
+  fun installAfterCreation(projectDir: File, onReady: () -> Unit = {}) {
     CoroutineScope(Dispatchers.IO).launch {
       val project = CrossPlatformProject.resolve(projectDir)
       if (project.kind == CrossPlatformProject.Kind.ANDROID) {
-        withContext(Dispatchers.Main) { onDone(true) }
+        withContext(Dispatchers.Main) { onReady() }
         return@launch
       }
       if (!project.missingDependencies()) {
-        withContext(Dispatchers.Main) { onDone(true) }
+        withContext(Dispatchers.Main) { onReady() }
         return@launch
       }
 
-      val flutterBin = File(com.tom.rv2ide.utils.FlutterMirror.sdkRoot(), "bin").absolutePath
-      val prefix = com.tom.rv2ide.utils.Environment.PREFIX.absolutePath
+      // ---- 前置检查（m5）：给行动式文案，而不是让用户面对 exit=127 ----
       val (command, label) =
           when (project.kind) {
-            CrossPlatformProject.Kind.FLUTTER ->
-                "cd '${project.root.absolutePath}' && '$flutterBin/flutter' pub get" to "Flutter"
-            CrossPlatformProject.Kind.REACT_NATIVE ->
-                "cd '${project.root.absolutePath}' && " +
-                    "npm install --no-audit --no-fund --no-bin-links " +
-                    "--registry=https://registry.npmmirror.com" to "React Native"
+            CrossPlatformProject.Kind.FLUTTER -> {
+              if (!FlutterMirror.isInstalled()) {
+                notify(
+                    project,
+                    success = false,
+                    summary =
+                        "Flutter SDK 未安装，依赖装不了。请到「构建环境 → 工具链」安装 " +
+                            "Flutter SDK 后，在终端执行 flutter pub get。")
+                return@launch
+              }
+              installCommandFlutter(project) to "Flutter"
+            }
+            CrossPlatformProject.Kind.REACT_NATIVE -> {
+              val node = File(Environment.PREFIX, "bin/node")
+              if (!node.canExecute()) {
+                notify(
+                    project,
+                    success = false,
+                    summary =
+                        "Node.js 未安装，RN 依赖装不了。请先在「构建环境」安装 Node.js，" +
+                            "再在工程根执行 npm install --no-bin-links。")
+                return@launch
+              }
+              installCommandNpm(project) to "React Native"
+            }
             else -> {
-              withContext(Dispatchers.Main) { onDone(true) }
+              withContext(Dispatchers.Main) { onReady() }
               return@launch
             }
           }
 
-      // flash* 内部不做线程切换（withActivity 只拿 Activity，不切主线程），而
-      // Flashbar.construct 要 inflate 视图——**必须在主线程调**，IO 协程里直调
-      // InflateException 杀进程（黑鲨实测：创建 Flutter 工程后必崩，堆栈在
-      // CrossPlatformDependencyInstaller.kt 的 flashInfo，2026-12-13）。
-      withContext(Dispatchers.Main) {
-        flashInfo("正在为 $label 工程安装依赖（${project.root.name}），无需操作…")
+      writeLog(project, "=== $label 自动依赖安装 ${java.time.LocalDateTime.now()} ===")
+      notifyProgress(project, label)
+      val result = runInstall(command, project)
+      // ---- 成功后复核（m4）：退出码 0 不代表依赖就绪（被杀/OOM/部分写入）----
+      val verified = result.first && !project.missingDependencies()
+      if (verified) {
+        writeLog(project, "=== 安装成功 ===")
+      } else {
+        writeLog(project, result.second)
+        writeLog(project, "=== 安装失败 exit=${result.third} ===")
       }
-      val result = runInstall(command, prefix, flutterBin)
       withContext(Dispatchers.Main) {
-        if (result.first) {
-          flashSuccess("$label 依赖安装完成，可以构建了")
+        if (verified) {
+          flash("依赖安装完成（$label），项目可用")
         } else {
-          // 失败原因可见：退出码 + 命令尾部输出，用户不用猜。
-          val tail = result.second.takeLast(400).replace("\n", " · ")
-          flashError(
-              "$label 依赖安装失败（${result.third}）：$tail。工程已创建，" +
-                  "可稍后在终端重试：npm install / flutter pub get")
+          val retry =
+              if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE &&
+                  inSharedStorage(project)) {
+                "npm install --no-bin-links --registry=https://registry.npmmirror.com"
+              } else if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE) {
+                "npm install"
+              } else {
+                "flutter pub get"
+              }
+          flash(
+              "$label 依赖未就绪（详情见 ${logFile(project).path}）。" +
+                  "可在终端执行：$retry")
         }
-        onDone(result.first)
+        onReady()
       }
     }
   }
 
-  /**
-   * 用 Termux 的 bash 跑安装命令（与用户终端同一环境：PATH 带 node/npm/flutter）。
-   *
-   * @return (成功, 尾部输出, 失败摘要)
-   */
+  // ---- 命令构造（M3：参数数组，无 shell 拼接——路径/名字里的特殊字符不可注入）----
+
+  private data class InstallCommand(val executable: String, val args: List<String>)
+
+  private fun installCommandFlutter(project: CrossPlatformProject) =
+      InstallCommand(
+          File(FlutterMirror.sdkRoot(), "bin/flutter").absolutePath, listOf("pub", "get"))
+
+  /** FUSE 共享存储上的工程必须 --no-bin-links（见类 KDoc）；私有目录不加。 */
+  private fun installCommandNpm(project: CrossPlatformProject): InstallCommand {
+    val args =
+        mutableListOf(
+            "install", "--no-audit", "--no-fund", "--registry=https://registry.npmmirror.com")
+    if (inSharedStorage(project)) args.add("--no-bin-links")
+    return InstallCommand(File(Environment.PREFIX, "bin/npm").absolutePath, args)
+  }
+
+  private fun inSharedStorage(project: CrossPlatformProject): Boolean =
+      !project.root.canonicalFile.toPath()
+          .startsWith(Environment.HOME.canonicalFile.toPath())
+
+  // ---- 执行（m2：杀整棵进程树；m3：TMPDIR/PREFIX 补齐）----
+
+  /** @return (退出码==0, 完整输出, 退出码描述) */
   private suspend fun runInstall(
-      command: String,
-      prefix: String,
-      flutterBin: String,
+      cmd: InstallCommand,
+      project: CrossPlatformProject,
   ): Triple<Boolean, String, String> =
       withContext(Dispatchers.IO) {
+        var proc: Process? = null
         try {
-          val bash = File(prefix, "bin/bash")
-          if (!bash.isFile) {
-            return@withContext Triple(false, "", "找不到 Termux bash")
-          }
-          val proc =
-              ProcessBuilder(bash.absolutePath, "-c", command)
+          proc =
+              ProcessBuilder(listOf(cmd.executable) + cmd.args)
                   .apply {
-                    environment()["HOME"] = com.tom.rv2ide.utils.Environment.HOME.absolutePath
-                    environment()["PATH"] = "$flutterBin:$prefix/bin:${environment()["PATH"]}"
-                    environment()["PUB_CACHE"] =
-                        File(com.tom.rv2ide.utils.Environment.HOME, ".pub-cache").absolutePath
+                    directory(project.root)
+                    val env = environment()
+                    env["HOME"] = Environment.HOME.absolutePath
+                    env["PREFIX"] = Environment.PREFIX.absolutePath
                     // TMPDIR 必须显式注入：App uid 无权建 /data/local/tmp，flutter/npm
-                    // 都往 TMPDIR 写临时文件——缺了必失败（黑鲨实测：
-                    // "Creation of temporary directory failed, path=/data/local/tmp
-                    // errno=13"，flutter pub get exit=1，2026-12-13）。用户终端里
-                    // 由 Termux 注入，ProcessBuilder 继承的 App 进程环境里没有。
-                    environment()["TMPDIR"] = com.tom.rv2ide.utils.Environment.TMP_DIR.absolutePath
-                    // npm 的缓存目录也放私有存储。
-                    environment()["npm_config_cache"] =
-                        File(com.tom.rv2ide.utils.Environment.HOME, ".npm").absolutePath
+                    // 的临时目录必失败（黑鲨实测 errno=13）。用户终端由 Termux 注入。
+                    env["TMPDIR"] = Environment.TMP_DIR.absolutePath
+                    env["PUB_CACHE"] = File(Environment.HOME, ".pub-cache").absolutePath
+                    env["npm_config_cache"] = File(Environment.HOME, ".npm").absolutePath
+                    env["PATH"] =
+                        "${File(FlutterMirror.sdkRoot(), "bin").absolutePath}:" +
+                            "${Environment.PREFIX}/bin:" +
+                            (env["PATH"] ?: "")
                   }
                   .redirectErrorStream(true)
                   .start()
-          // 边读边丢（防输出撑爆管道阻塞），保留尾部
           val output = StringBuilder()
-          val reader = proc.inputStream.bufferedReader()
-          val finishJob =
-              CoroutineScope(Dispatchers.IO).launch {
-                try {
-                  reader.forEachLine { line ->
-                    output.appendLine(line)
-                    if (output.length > 20_000) output.delete(0, output.length / 2)
-                  }
-                } catch (_: Exception) {}
+          val reader = Thread {
+            try {
+              proc.inputStream.bufferedReader().forEachLine { line ->
+                synchronized(output) { output.appendLine(line) }
               }
-          val finished =
-              proc.waitFor(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {}
+          }
+          reader.isDaemon = true
+          reader.start()
+          val finished = proc.waitFor(INSTALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
           if (!finished) {
-            proc.destroyForcibly()
-            finishJob.cancel()
             return@withContext Triple(false, output.toString(), "超时（10 分钟）")
           }
-          finishJob.cancel()
+          reader.join(2_000) // 等 reader 收尾，尾部输出才完整
           val exit = proc.exitValue()
-          if (exit != 0) log.warn("自动依赖安装失败 exit={}，输出尾部：{}", exit, output.takeLast(800))
           Triple(exit == 0, output.toString(), if (exit == 0) "" else "exit=$exit")
         } catch (e: Exception) {
           log.warn("自动依赖安装异常", e)
           Triple(false, "", e.message ?: "异常")
+        } finally {
+          // 退出/超时清理：杀直接子进程。npm 起的 node 孙进程在超时分支后
+          // 大概率已退出；真留孤儿也只是多占内存，下次安装幂等覆盖，可接受
+          // （Process.descendants() 是 JDK 9+ API，Android 的 java.lang.Process
+          // 没有它，无法整树杀——这是平台限制，不引入 Runtime.exec pkill 的
+          // 复杂度）。
+          runCatching { proc?.destroyForcibly() }
         }
       }
+
+  // ---- 日志与提示（M2：完整输出落盘，闪条只带摘要+路径）----
+
+  private fun logFile(project: CrossPlatformProject): File =
+      File(File(project.root, ".acs"), "dependency-install.log").apply {
+          parentFile?.mkdirs()
+      }
+
+  private fun writeLog(project: CrossPlatformProject, text: String) {
+    runCatching { logFile(project).appendText(text + "\n") }
+        .onFailure { log.debug("依赖安装日志写入失败", it) }
+  }
+
+  private suspend fun notifyProgress(project: CrossPlatformProject, label: String) {
+    withContext(Dispatchers.Main) {
+      flash("正在为 $label 工程安装依赖（${project.root.name}），完成后自动同步…")
+    }
+  }
+
+  private fun notify(
+      project: CrossPlatformProject,
+      @Suppress("UNUSED_PARAMETER") success: Boolean,
+      summary: String,
+  ) {
+    writeLog(project, summary)
+    CoroutineScope(Dispatchers.Main).launch { flash(summary) }
+  }
+
+  /** flash* 必须主线程调（Flashbar.construct 要 inflate，IO 线程直调崩进程——实测）。 */
+  private fun flash(message: String) {
+    runCatching {
+      when {
+        message.contains("失败") || message.contains("未就绪") || message.contains("未安装") -> flashError(message)
+        message.startsWith("正在") -> flashInfo(message)
+        else -> flashSuccess(message)
+      }
+    }
+        .onFailure { log.debug("闪条显示失败（无前台 Activity？）：{}", it.message) }
+  }
 }
