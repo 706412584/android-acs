@@ -99,21 +99,31 @@ object TemplateProjectCreator {
     val template = request.template
     val projectDir = File(request.saveLocation, request.projectName)
 
-    // 已存在一律拒绝（与向导 validateInputs 同语义）：模板可能覆盖既有文件，
-    // 失败清理也绝不能碰既有目录。
+    // 已存在的**非空**目录一律拒绝（模板可能覆盖既有文件，失败清理也绝不能碰
+    // 既有项目）。空目录放行：可能是向导旧流程/上次失败清理的残留空壳，直接用。
+    // r02 发布实测：向导先 mkdirs 预建目录再调本方法，若「已存在一律拒绝」，
+    // 向导 100% 撞上自己刚建的目录，所有项目创建都报「目录已存在」。
     if (projectDir.exists()) {
-      onResult(false, "目录已存在: $projectDir", null)
-      return
-    }
-    val created =
-        try {
-          projectDir.mkdirs()
-        } catch (_: SecurityException) {
-          false
-        }
-    if (!created || !projectDir.isDirectory) {
-      onResult(false, "无法创建目录: $projectDir", null)
-      return
+      if (!projectDir.isDirectory) {
+        onResult(false, "目标路径被同名文件占用: $projectDir", null)
+        return
+      }
+      val leftover = projectDir.listFiles()
+      if (leftover != null && leftover.isNotEmpty()) {
+        onResult(false, "目录已存在且非空: $projectDir", null)
+        return
+      }
+    } else {
+      val created =
+          try {
+            projectDir.mkdirs()
+          } catch (_: SecurityException) {
+            false
+          }
+      if (!created || !projectDir.isDirectory) {
+        onResult(false, "无法创建目录: $projectDir", null)
+        return
+      }
     }
 
     WizardPreferences.setLastSaveLocation(context, request.saveLocation.absolutePath)

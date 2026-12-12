@@ -124,12 +124,14 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
           "min_sdk(${request.minSdk}) 不能高于 compileSdk(${Options.OPT_COMPILE_SDK})。")
     }
 
-    // 目录已存在：与向导 validateInputs 同语义，直接拒绝（模板可能覆盖/混入
-    // 既有文件，失败清理还会误删它——见审查 M4）。
+    // 已存在的**非空**目录直接拒绝（模板可能覆盖/混入既有文件，失败清理还会
+    // 误删它——见审查 M4）。空目录放行：可能是上次失败清理的残留空壳，TemplateProjectCreator
+    // 的同语义检查会用掉它（两边判定必须一致，否则 AI 路径先拦、向导路径放行会分叉）。
     val projectDir = File(request.parentDir, request.projectName)
-    if (projectDir.exists()) {
+    if (projectDir.exists() &&
+        (!projectDir.isDirectory || projectDir.listFiles()?.isNotEmpty() == true)) {
       throw ProjectCreationPort.ProjectCreationException(
-          "目录已存在：${projectDir.absolutePath}。请换一个项目名或目录。")
+          "目录已存在且非空：${projectDir.absolutePath}。请换一个项目名或目录。")
     }
 
     val language = resolveLanguage(template, request.language)
