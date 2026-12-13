@@ -159,13 +159,23 @@ public final class SdkListTool extends BaseTool {
 
     StringBuilder sb = new StringBuilder();
     sb.append(installedSection()).append('\n');
-    sb.append("可安装（来自官方仓库；某项为空表示已装齐或该组件不适用）：\n");
+    MirrorVersions mirror = fetchMirrorVersions();
+    boolean armDevice = isArmDevice();
+    // 与 SDK 管理器 UI 的列表过滤对齐（同一次决策，2026-12-14）：arm 设备上
+    // 官方 ndk/cmake 全是 x86-64 宿主包（装了跑不了），「可安装」段只列镜像
+    // arm64 版本。此前全量列出官方版本再靠尾部文字警示，低推理档模型实测
+    // 会无视警示照着列表选（sdk_install 拦截兜底，但多一轮注定失败的调用）。
+    // x86 设备（官方包能跑）与镜像清单拉取失败的窗口期保持全量，不做误导性隐藏。
+    sb.append("可安装（来自官方仓库；某项为空表示已装齐或该组件不适用）");
+    if (armDevice && mirror.online) {
+      sb.append("；ndk/cmake 在 arm64 设备只列镜像 arm64 版（官方 x86-64 已隐藏）");
+    }
+    sb.append("：\n");
     appendAvailable(sb, "build-tools", available.getBuildTools());
     appendAvailable(sb, "platforms", available.getPlatforms());
-    appendAvailable(sb, "ndk", available.getNdk());
-    appendAvailable(sb, "cmake", available.getCmake());
+    appendAvailable(sb, "ndk", filterNativeForArm(armDevice, mirror, available.getNdk(), mirror.ndk));
+    appendAvailable(sb, "cmake", filterNativeForArm(armDevice, mirror, available.getCmake(), mirror.cmake));
     appendAvailable(sb, "platform-tools", available.getPlatformTools());
-    MirrorVersions mirror = fetchMirrorVersions();
     sb.append("\n镜像可装（arm64，IDE Release，走 install_build_tool 装或设置页）")
         .append(mirror.online ? "：\n" : "（离线快照，可能与在线清单有出入）：\n");
     sb.append("  ndk: ").append(String.join(", ", mirror.ndk)).append('\n');
@@ -265,6 +275,35 @@ public final class SdkListTool extends BaseTool {
       sb.append(String.join(", ", list));
     }
     sb.append('\n');
+  }
+
+  /** arm64 / armeabi-v7a 设备：官方 ndk/cmake 宿主包只有 x86-64，装了跑不了。 */
+  private static boolean isArmDevice() {
+    String abi = android.os.Build.SUPPORTED_ABIS.length > 0
+        ? android.os.Build.SUPPORTED_ABIS[0] : "";
+    return "arm64-v8a".equals(abi) || "armeabi-v7a".equals(abi);
+  }
+
+  /**
+   * arm 设备上把官方仓库的 ndk/cmake 版本收敛到镜像 arm64 交集（对齐 SDK 管理器 UI）。
+   *
+   * <p>只在前两个条件都成立时过滤：arm 设备 + 镜像清单在线。离线快照兜底时不滤
+   * （宁可多列也不列空）；x86 设备原样返回。镜像独有的版本（官方仓库下架的）也要
+   * 出现——union，不是纯交集，否则「镜像有但官方列表没有」的版本就丢了一次曝光。
+   */
+  private static List<String> filterNativeForArm(
+      boolean armDevice, MirrorVersions mirror, List<String> official, List<String> mirrorList) {
+    if (!armDevice || !mirror.online) {
+      return official;
+    }
+    java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+    for (String v : official) {
+      if (mirrorList.contains(v)) {
+        out.add(v);
+      }
+    }
+    out.addAll(mirrorList); // 镜像独有（官方仓库没有的版本）
+    return new ArrayList<>(out);
   }
 
   /** 在线拉取结果：两组版本 + 是否来自在线清单。 */
