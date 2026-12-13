@@ -10,6 +10,18 @@ import java.io.File
 class MissingHermesException(val rnVersion: String) :
     IllegalStateException("缺少 RN $rnVersion 的 arm64 hermesc，请到「构建环境 → 工具链」安装 Hermes 工具链后再构建。")
 
+/**
+ * Flutter 工程缺 `.dart_tool`（pub get 没跑过）——弹窗可直接就地执行 `flutter pub get`
+ * 修复（区别于其他 require 失败）。
+ *
+ * <p><b>为什么值得弹窗接管</b>：无感安装（`CrossPlatformDependencyInstaller`）只覆盖
+ * **创建时**；存量工程（修复上线前创建的）每次点运行都被预检拦下，提示语让用户去
+ * 终端手敲——弹窗里跑同一条命令并自动重试构建，用户就不用离开构建流程。
+ */
+class MissingFlutterDepsException(val projectRoot: File) :
+    IllegalStateException(
+        "Flutter 依赖尚未安装，请先在工程根执行 flutter pub get（需要允许执行依赖代码），再同步项目。")
+
 /** 编辑器与后台连接共用；不修改终端或进程级环境。 */
 object CrossPlatformBuildEnvironment {
   fun apply(projectPath: String, base: Map<String, String>): Map<String, String> {
@@ -92,6 +104,8 @@ object CrossPlatformBuildEnvironment {
       check(project)
     } catch (e: MissingHermesException) {
       throw e  // 弹窗路径：文案在 MissingToolDialog 里
+    } catch (e: MissingFlutterDepsException) {
+      throw e  // 同上：弹窗就地 pub get，toast 会与弹窗重复
     } catch (e: IllegalStateException) {
       activity.runOnUiThread { com.tom.rv2ide.utils.flashError(e.message) }
       throw e
@@ -112,8 +126,10 @@ object CrossPlatformBuildEnvironment {
       require(sdk.resolve("bin/flutter").canExecute()) {
         "缺少可执行的 Flutter SDK，请先到「构建环境 → 工具链」安装 Flutter SDK。"
       }
-      require(!project.missingDependencies()) {
-        "Flutter 依赖尚未安装，请先在工程根执行 flutter pub get（需要允许执行依赖代码），再同步项目。"
+      if (project.missingDependencies()) {
+        // 存量工程（无感安装上线前创建）缺 .dart_tool：交给 MissingToolDialog
+        // 弹窗就地跑 flutter pub get 并自动重试，而不是只丢一句提示。
+        throw MissingFlutterDepsException(project.root)
       }
     } else {
       // /sdcard（FUSE）上 symlink 硬链接被禁，npm install 本身就会失败——但历史上

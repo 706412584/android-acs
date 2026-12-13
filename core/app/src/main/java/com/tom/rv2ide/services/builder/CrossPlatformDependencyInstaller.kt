@@ -134,6 +134,31 @@ object CrossPlatformDependencyInstaller {
 
   // ---- 命令构造（M3：参数数组，无 shell 拼接——路径/名字里的特殊字符不可注入）----
 
+  /**
+   * 弹窗就地修复：为**存量** Flutter 工程跑 `flutter pub get`（预检发现缺
+   * `.dart_tool` 时由 [MissingToolDialog] 调用）。与创建期安装共用命令构造、
+   * 环境注入与超时；输出写同一份 `.acs/dependency-install.log`。
+   *
+   * @param onLine 进度回调（IO 线程）；弹窗把每行透传给进度区
+   * @return true=装好且复核通过（.dart_tool 就位）
+   */
+  suspend fun installFlutterDeps(
+      projectRoot: File,
+      onLine: (String) -> Unit = {},
+  ): Boolean {
+    val project = CrossPlatformProject.resolve(projectRoot)
+    if (project.kind != CrossPlatformProject.Kind.FLUTTER) return false
+    if (!project.missingDependencies()) return true
+    if (!FlutterMirror.isInstalled()) return false
+    writeLog(project, "=== 弹窗修复：flutter pub get ${java.time.LocalDateTime.now()} ===")
+    val result = runInstall(installCommandFlutter(project), project)
+    result.second.lineSequence().forEach { onLine(it) }
+    val verified = result.first && !project.missingDependencies()
+    writeLog(project, result.second)
+    writeLog(project, "=== 弹窗修复 ${if (verified) "成功" else "失败 exit=${result.third}"} ===")
+    return verified
+  }
+
   private data class InstallCommand(val executable: String, val args: List<String>)
 
   private fun installCommandFlutter(project: CrossPlatformProject) =
