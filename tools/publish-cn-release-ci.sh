@@ -144,10 +144,17 @@ upload_apk_parts() {
     fi
     log "上传 $upload_name ($(du -m "$work/$p" | cut -f1) MB)…" >&2
     local resp
+    # filename= 必须显式给：multipart 里不带它时 Gitee 按 form 编码规则把文件名里的
+    # + 解码成空格（r03 实测附件名变成「...1.0.0 gh.r03...」，清单手拼的连字符 URL 404）。
     resp=$(curl -sS --http1.1 -X POST "${API}/repos/${CN_REPO}/releases/${release_id}/attach_files" \
-      -F "access_token=${GITEE_TOKEN}" -F "file=@${work}/$p" || echo '')
+      -F "access_token=${GITEE_TOKEN}" -F "file=@${work}/$p;filename=${upload_name}" || echo '')
     echo "$resp" | grep -q '"id"' || die "上传 $upload_name 失败: $resp"
     echo "$resp" | grep -qi 'malicious' && die "Gitee 误判 $upload_name 为恶意文件"
+    # 服务端实际存储名必须与预期逐字一致（空格版附件也带 id，只查 id 不够——
+    # r03 实测：附件存成「...1.0.0 gh.r03...」，带 id 的成功响应掩盖了坏名）。
+    local stored_name
+    stored_name=$(echo "$resp" | python3 -c "import json,sys; print(json.load(sys.stdin).get('name',''))" 2>/dev/null || true)
+    [ "$stored_name" = "$upload_name" ] || die "附件存储名不符：期望 $upload_name，实际 '$stored_name'"
   done
 
   # stdout 输出上传后的附件名（+ 已替换 -）
