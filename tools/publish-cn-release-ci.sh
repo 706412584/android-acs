@@ -64,13 +64,16 @@ fi
 # 分卷仓混有旧仓编号的 release 壳（r09~r40，无附件）与新仓版本；壳不删（无成本），
 # 只对「能解析出编号且排不进保留窗口」的版本清空附件。GitHub 保留全部整包，
 # Gitee 历史分卷没有任何引用方，删除安全。
+# 注意：不能写成 `echo "$releases_json" | python3 - ... <<'PY'`——管道与 heredoc
+# 都重定向 stdin，heredoc 优先，脚本从 heredoc 读完后 json.load(sys.stdin) 只能
+# 读到空（r03 发布实测：Expecting value: char 0）。JSON 走环境变量，stdin 专供脚本。
 log "清理旧版本附件（保留 $KEEP_RELEASES 个版本）…"
 releases_json=$(curl -sS --fail "${API}/repos/${CN_REPO}/releases?access_token=${GITEE_TOKEN}&per_page=100" || die "拉取 release 列表失败")
-to_clean=$(echo "$releases_json" | python3 - "$KEEP_RELEASES" <<'PY'
-import json, sys
+to_clean=$(RELEASES_JSON="$releases_json" python3 - "$KEEP_RELEASES" <<'PY'
+import json, os, sys
 keep = int(sys.argv[1])
 rows = []
-for r in json.load(sys.stdin):
+for r in json.loads(os.environ['RELEASES_JSON']):
     tag = r.get('tag_name', '')
     if not tag.startswith('cn-v1.0.0+gh.r'):
         continue
