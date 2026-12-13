@@ -112,7 +112,9 @@ else
 fi
 
 # ---------- 分卷上传（单个 APK） ----------
-# 输出到 stdout：分卷名列表（+ → - 已替换），供清单拼接。
+# stdout 只输出分卷名列表（+ → - 已替换）供清单拼接；**所有日志必须走
+# stderr**——此函数整体被命令替换捕获，log(echo) 进 stdout 会污染 parts
+# 数组（r03 实测：清单里混入「上传 xxx (95 MB)…」片段，用户端必 404）。
 upload_apk_parts() {
   local apk="$1"
   local work="/tmp/cn-parts-$(basename "$apk" | tr '+' '-')"
@@ -138,9 +140,9 @@ upload_apk_parts() {
       | python3 -c "import json,sys; print(next((str(a['id']) for a in json.load(sys.stdin) if a.get('name')=='$upload_name'),''))" 2>/dev/null || true)
     if [ -n "$old_id" ]; then
       curl -sS -X DELETE "${API}/repos/${CN_REPO}/releases/${release_id}/attach_files/${old_id}?access_token=${GITEE_TOKEN}" -o /dev/null
-      log "删除旧附件 $upload_name"
+      log "删除旧附件 $upload_name" >&2
     fi
-    log "上传 $upload_name ($(du -m "$work/$p" | cut -f1) MB)…"
+    log "上传 $upload_name ($(du -m "$work/$p" | cut -f1) MB)…" >&2
     local resp
     resp=$(curl -sS --http1.1 -X POST "${API}/repos/${CN_REPO}/releases/${release_id}/attach_files" \
       -F "access_token=${GITEE_TOKEN}" -F "file=@${work}/$p" || echo '')
