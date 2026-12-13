@@ -143,6 +143,28 @@ class PermissionsFragment : OnboardingMultiActionFragment(), SlidePolicy {
     recyclerView?.adapter = createAdapter()
   }
 
+  /**
+   * 从系统设置页返回时重新评估权限。
+   *
+   * <p>「所有文件访问」「安装未知应用」都是跳系统设置页授权。个别 ROM（MIUI/ColorOS
+   * 实测报告）上该设置页的返回**不会触发** [settingsTogglePermissionRequestLauncher] 的
+   * ActivityResult 回调（设置页可能以 singleTask/New-Task 启动，或 resultCode 时序早于
+   * Fragment 的 onActivityResult 分发），导致：
+   * <ul>
+   *   <li>权限条目上的 ✓ 不刷新（adapter 还是旧状态）；
+   *   <li>而 [isPolicyRespected] 读的是同一份快照列表 → next 保持「拒绝翻页」，用户
+   *       明明已授权却永远卡在权限页。
+   * </ul>
+   * onResume 兜底重评一次：即使 launcher 回调缺失，回到本页也会拿到真实授权状态。
+   * 重复执行是幂等的（只是重写 isGranted 并重建 adapter）。
+   */
+  override fun onResume() {
+    super.onResume()
+    if (view != null) {
+      onPermissionsUpdated()
+    }
+  }
+
   private fun requestPermission(permission: String) {
     when (permission) {
       Manifest.permission_group.STORAGE -> requestStoragePermission()

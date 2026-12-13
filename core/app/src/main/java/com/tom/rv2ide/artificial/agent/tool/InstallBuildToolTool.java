@@ -8,14 +8,17 @@
  */
 package com.tom.rv2ide.artificial.agent.tool;
 
+import com.blankj.utilcode.util.Utils;
 import com.tom.rv2ide.ai.tool.BaseTool;
 import com.tom.rv2ide.ai.tool.ToolContext;
 import com.tom.rv2ide.ai.tool.api.ToolCategory;
 import com.tom.rv2ide.ai.tool.api.ToolDisplayCategory;
 import com.tom.rv2ide.ai.tool.api.ToolNames;
 import com.tom.rv2ide.ai.tool.api.ToolResult;
+import com.tom.rv2ide.handlers.system.AcsSdkPackageInstaller;
 import com.tom.rv2ide.utils.FlutterMirror;
 import com.tom.rv2ide.utils.HermesMirror;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.json.JSONArray;
@@ -29,10 +32,16 @@ import org.json.JSONObject;
  * 就地补全：调用本工具 → 走同一 Gitee 镜像 + sha256 校验 → 装完直接重试
  * gradle_build。用户与 AI 共享同一条真实安装链路，不存在两套环境。
  *
- * <p><b>安装动作与手动入口完全同源</b>（HermesMirror/FlutterMirror/NodeMirror），
+ * <p><b>安装动作与手动入口完全同源</b>（HermesMirror/FlutterMirror/NodeMirror，
+ * ndk/cmake 走 AcsSdkPackageInstaller——SDK 管理器镜像兜底用的同一条链路），
  * 已安装的跳过（幂等），失败返回真实原因。下载量从 2MB（hermesc）到 1.3GB
  * （Flutter SDK）不等，因此 {@link #needsConfirmation()} 为 true——由现有权限
  * 层弹确认，不在这里重复实现。
+ *
+ * <p><b>ndk/cmake 为什么必须走这里而不是 sdk_install</b>：官方仓库的宿主工具是
+ * x86-64 Linux 二进制，arm64 设备上装了也跑不起来；镜像清单里的 arm64 分卷包
+ * 才是本机可运行的。CMake 4.5.1 是另一个可选包（CMakeOptionalInstaller，Kotlin
+ * internal），不在此列——引导用户走设置页。
  */
 public final class InstallBuildToolTool extends BaseTool {
 
@@ -41,9 +50,14 @@ public final class InstallBuildToolTool extends BaseTool {
     void accept(String line);
   }
 
-  /** 安装动作：输出行回调 → 是否成功。全部为长耗时操作，必须异步执行。 */
+  /**
+   * 安装动作：输出行回调 → 是否成功。全部为长耗时操作，必须异步执行。
+   *
+   * <p>InterruptedException：ndk/cmake 走 runBlocking 桥接 Kotlin suspend 安装，
+   * 中断时向上抛给 execute 统一恢复中断标记并报错。
+   */
   private interface Installer {
-    boolean install(String arg, OnLine onLine);
+    boolean install(String arg, OnLine onLine) throws InterruptedException;
   }
 
   /** 登记表里的一项：显示名、说明、参数说明与安装动作。 */
@@ -60,6 +74,47 @@ public final class InstallBuildToolTool extends BaseTool {
       this.argDescription = argDescription;
       this.installer = installer;
     }
+  }
+
+  /**
+   * 镜像清单里有的 arm64 NDK 版本（android-native-kit）。与 acs-manifest-github.json 同步；
+   * 不在表里的版本直接报错列版本，不发起注定失败的安装（清单拉取会空转一轮）。
+   */
+  private static final java.util.List<String> MIRROR_NDK_VERSIONS =
+      Arrays.asList("31.0.16996043", "29.0.14033849", "28.2.13676358", "27.3.13750724");
+
+  /** 镜像清单里有的 CMake 版本（android-cmake）。4.5.1 是可选包，走设置页，见 cmake 项说明。 */
+  private static final String MIRROR_CMAKE_VERSION = "4.1.2";
+
+  /**
+   * 调 [AcsSdkPackageInstaller.install]（Kotlin suspend）。agent 工具的 execute 是同步
+   * 返回 ToolResult 的模型，现有 flutter-sdk/node 项也是同步阻塞——安装本来就分钟级，
+   * 工具线程阻塞可接受，用 runBlocking 桥接。
+   *
+   * <p>Java 没有 suspend 语法：suspend 函数编译成带尾参 Continuation 的普通方法，
+   * 因此 lambda 直接把 runBlocking 给的 Continuation 透传给 install（标准的
+   * Java→Kotlin suspend 桥接写法），返回值由 runBlocking 解包成 Boolean。
+   *
+   * <p>context 取 [Utils.getApp]：与 NativeToolchainPreflight 同理由——install 目前不消费
+   * context（仅签名占位），utilcodex 的 Application 全局引用在 Java/Kotlin 两侧都可用。
+   *
+   * @throws InterruptedException runBlocking 的标准行为（工作线程被中断时抛出）
+   */
+  private static boolean installSdkPackage(String componentId, String version, OnLine onLine)
+      throws InterruptedException {
+    return kotlinx.coroutines.BuildersKt.runBlocking(
+        kotlinx.coroutines.Dispatchers.getIO(),
+        (kotlinx.coroutines.CoroutineScope scope,
+            kotlin.coroutines.Continuation<? super Boolean> continuation) ->
+            AcsSdkPackageInstaller.INSTANCE.install(
+                Utils.getApp(),
+                componentId,
+                version,
+                line -> {
+                  onLine.accept(line);
+                  return kotlin.Unit.INSTANCE;
+                },
+                continuation));
   }
 
   private static Map<String, ToolEntry> buildToolTable() {
@@ -112,10 +167,58 @@ public final class InstallBuildToolTool extends BaseTool {
               public boolean install(String arg, OnLine onLine) {
                 return com.tom.rv2ide.artificial.agent.codegraph.NodeMirror.INSTANCE
                     .install(
-                      line -> {
-                        onLine.accept(line);
-                        return kotlin.Unit.INSTANCE;
-                      });
+                        line -> {
+                          onLine.accept(line);
+                          return kotlin.Unit.INSTANCE;
+                        });
+              }
+            }));
+    table.put(
+        "ndk",
+        new ToolEntry(
+            "NDK (arm64 镜像)",
+            "原生工程的 NDK 工具链。arm64 镜像版，本机可运行（官方仓库的 NDK 是 x86-64"
+                + " 跑不了）。版本必须传镜像清单里有的："
+                + String.join(" / ", MIRROR_NDK_VERSIONS)
+                + "。构建报『The C compiler identification is unknown』或工程 ndkVersion"
+                + " 指向缺失版本时安装对应版本。",
+            "NDK 版本号（必填），如 29.0.14033849",
+            new Installer() {
+              @Override
+              public boolean install(String version, OnLine onLine) throws InterruptedException {
+                if (version == null || version.trim().isEmpty()) {
+                  onLine.accept("ndk 需要版本参数。可用版本：" + String.join(" / ", MIRROR_NDK_VERSIONS));
+                  return false;
+                }
+                String v = version.trim();
+                if (!MIRROR_NDK_VERSIONS.contains(v)) {
+                  onLine.accept(
+                      "ndk 版本 " + v + " 不在镜像清单里。可用版本："
+                          + String.join(" / ", MIRROR_NDK_VERSIONS));
+                  return false;
+                }
+                return installSdkPackage("ndk", v, onLine);
+              }
+            }));
+    table.put(
+        "cmake",
+        new ToolEntry(
+            "CMake 4.1.2 (arm64 镜像)",
+            "原生工程的 CMake。arm64 镜像版 4.1.2，本机可运行。构建报『Syntax error: \")\""
+                + " unexpected』或工程 cmake version 指向缺失/官方版本时安装。要 4.5.1 请到"
+                + " 设置→构建环境→CMake 安装可选版。",
+            "固定传 4.1.2（当前镜像只有这个版本）",
+            new Installer() {
+              @Override
+              public boolean install(String version, OnLine onLine) throws InterruptedException {
+                if (!version.trim().isEmpty() && !MIRROR_CMAKE_VERSION.equals(version.trim())) {
+                  onLine.accept(
+                      "镜像只有 CMake " + MIRROR_CMAKE_VERSION + "。要装 " + version.trim()
+                          + "：若是 4.5.1 可选版，请到设置→构建环境→CMake 安装可选版；"
+                          + "其他版本镜像没有。");
+                  return false;
+                }
+                return installSdkPackage("cmake", MIRROR_CMAKE_VERSION, onLine);
               }
             }));
     return table;
@@ -139,7 +242,9 @@ public final class InstallBuildToolTool extends BaseTool {
   public String getDescription() {
     return "安装构建环境工具链（与「构建环境 → 工具链」同一安装器，含镜像下载与 sha256 校验）。"
         + "构建预检报缺 hermesc / Flutter SDK / Node.js 时调用安装，装完可重试构建。"
-        + "已安装的会跳过。list 模式可查当前支持哪些工具。";
+        + "已安装的会跳过。list 模式可查当前支持哪些工具。"
+        + "NDK/CMake 是 arm64 镜像版（官方仓库的是 x86-64 跑不了）；arm64 设备的原生组件"
+        + "一律用这里装，不要用 sdk_install。";
   }
 
   @Override
@@ -176,7 +281,10 @@ public final class InstallBuildToolTool extends BaseTool {
                     "version",
                     new JSONObject()
                         .put("type", "string")
-                        .put("description", "hermesc 需要的 RN 版本号（如 0.81.4），其余工具忽略")))
+                        .put(
+                            "description",
+                            "hermesc 传 RN 版本号（如 0.81.4）；ndk 传镜像版本号（必填，"
+                                + "如 29.0.14033849）；cmake 固定传 4.1.2；其余工具忽略")))
         .put("required", new JSONArray().put("tool"));
   }
 
@@ -214,6 +322,10 @@ public final class InstallBuildToolTool extends BaseTool {
       ok = entry.installer.install(version, onLine);
     } catch (RuntimeException e) {
       return error("安装失败: " + e.getMessage());
+    } catch (InterruptedException e) {
+      // runBlocking 桥接 suspend 安装时可能抛；恢复中断标记，向模型报安装被中断。
+      Thread.currentThread().interrupt();
+      return error("安装被中断: " + entry.displayName);
     }
     String log = output.toString();
     if (ok) {

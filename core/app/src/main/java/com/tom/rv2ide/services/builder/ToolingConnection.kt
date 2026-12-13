@@ -437,7 +437,21 @@ internal class ToolingConnection(
 
   private fun <T> performBuildTasks(dispatch: () -> CompletableFuture<T>): CompletableFuture<T> {
     // 先占用本连接再发 RPC，不能先发请求、随后才异步检查 busy，也不能吞掉异常。
-    onPrepareBuildRequest()
+    //
+    // 但 `BuildInProgressException` / `ToolingServerNotStartedException` 不能同步抛出：
+    // `initializeProject` 的调用链（Activity 恢复时 `onGradleBuildServiceConnected` 与
+    // LSP 扫描回调会并发发起）在主线程回调里没有 try-catch，同步抛出直接打到未捕获
+    // 处理器杀进程。这两类「请求被拒」转为 failedFuture，走既有的异步错误路径；
+    // 其他异常保持同步抛（既有语义）。标志位未被触碰，无需恢复。
+    try {
+      onPrepareBuildRequest()
+    } catch (e: BuildInProgressException) {
+      logOutput("已有构建正在进行，本次请求被拒绝")
+      return CompletableFuture.failedFuture(e)
+    } catch (e: com.tom.rv2ide.services.ToolingServerNotStartedException) {
+      logOutput("Tooling server 未启动，本次请求被拒绝")
+      return CompletableFuture.failedFuture(e)
+    }
     val future = CompletableFuture.supplyAsync { dispatch() }.thenCompose { it }
     return future.whenComplete { _, error ->
       _isBuildInProgress = false

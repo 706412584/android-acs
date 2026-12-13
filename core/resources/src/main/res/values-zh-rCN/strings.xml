@@ -1240,6 +1240,8 @@
   <string name="sdk_component_cmake_desc">原生代码构建系统。ARM64 设备请选择 IDE 提供的兼容版本。</string>
   <string name="sdk_component_platform_tools_title">Platform-tools</string>
   <string name="sdk_component_platform_tools_desc">adb 等主机侧工具</string>
+  <string name="sdk_runnable_ok">%1$s · 可运行</string>
+  <string name="sdk_runnable_incompatible">%1$s · ✗ 架构不符（x86-64，本机无法执行）</string>
   <string name="sdk_platform_tools_action">安装</string>
   <string name="sdk_uninstall_confirm_title">卸载 %1$s？</string>
   <string name="sdk_uninstall_confirm_message">将从 SDK 目录删除该组件。卸载不可撤销，需要重新下载才能恢复。</string>

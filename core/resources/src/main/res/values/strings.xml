@@ -1286,6 +1286,8 @@
   <string name="sdk_component_cmake_desc">Native build system. On ARM64 devices, use a compatible version provided by the IDE.</string>
   <string name="sdk_component_platform_tools_title">Platform-tools</string>
   <string name="sdk_component_platform_tools_desc">adb and other host-side tools.</string>
+  <string name="sdk_runnable_ok">%1$s · runnable</string>
+  <string name="sdk_runnable_incompatible">%1$s · ✗ incompatible arch (x86-64)</string>
   <string name="sdk_platform_tools_action">Install</string>
   <string name="sdk_uninstall_confirm_title">Uninstall %1$s?</string>
   <string name="sdk_uninstall_confirm_message">This deletes the component from the SDK directory. Uninstalling is irreversible — you must download it again to restore it.</string>

@@ -30,6 +30,7 @@ import com.tom.rv2ide.handlers.system.AcsSdkPackageInstaller
 import com.tom.rv2ide.handlers.system.installer.CMakeOptionalInstaller
 import com.tom.rv2ide.handlers.system.installer.SdkManagerInstaller
 import com.tom.rv2ide.preferences.internal.BuildPreferences
+import com.tom.rv2ide.templates.android.etc.NativeCpp.Check
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -239,6 +240,9 @@ class SdkManagerFragment : Fragment() {
       installed -> R.string.jdk_installed_label
       else -> R.string.jdk_not_installed
     })
+    if (installed && component.id in NATIVE_RUNNABLE_COMPONENTS) {
+      annotateNativeRunnable(row, component, version)
+    }
     if (optional) row.environmentBadge(getString(R.string.build_env_optional))
     val label = "${getString(component.titleRes)} ${displayVersion(component, version)}"
     if (installed) {
@@ -279,6 +283,49 @@ class SdkManagerFragment : Fragment() {
       setOnClickListener { onClick() }
     }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT))
+  }
+
+  /**
+   * 给已装的 cmake / ndk 版本行做「能否在本机运行」试跑标注。
+   *
+   * <p><b>为什么必须试跑而不是看目录名</b>（黑鲨 2026-12-13 实测）：官方
+   * sdkmanager / AGP 下载的 cmake 3.22.1、4.1.2 与 NDK 28.2 都是 x86-64 ELF，
+   * arm64 设备 exec 直接 ENOEXEC；镜像装的 cmake 4.5.1 / NDK 29 目录名虽叫
+   * `linux-x86_64`，内部却是 arm64 工具，能正常跑。UI 只列版本号时用户和 AI
+   * 都无法分辨，照版本号选错构建就挂。
+   *
+   * <p>试跑真执行一次 `--version`（秒级）：cmake 复用 [Check.validateCMakeVersion]
+   * （返回非 null 即可运行），ndk 用 [Check.validateNdkRunnable]。IO 线程跑、
+   * 主线程回写。**结果不缓存**——每次进页面重试：换装版本后缓存的旧状态比
+   * 没有标注更有害，而单次 `--version` 成本可忽略。
+   *
+   * <p>x86 设备（CI / 模拟器）上官方包试跑会成功，自然显示 ✓，无需按架构特判。
+   *
+   * <p>防串行：versionContainer 每次 bindRow 都整体重建，回写前校验行还挂在
+   * 容器里且版本没变（不是 RecyclerView 的 position 回收，但「行被重建/复用」
+   * 的竞态等价——旧协程回写新行会显示错版本的状态）。
+   */
+  private fun annotateNativeRunnable(
+      row: LayoutBuildEnvironmentVersionBinding,
+      component: Component,
+      version: String,
+  ) {
+    // 初始显示中性「已安装」；试跑完成后原地替换为可运行/不可运行。
+    viewLifecycleOwner.lifecycleScope.launch {
+      val runnable = withContext(Dispatchers.IO) {
+        if (component.id == "cmake") Check.validateCMakeVersion(version) != null
+        else Check.validateNdkRunnable(version)
+      }
+      // 行已随容器重建/收起而失效：versionTitle 仍显示同一版本才回写，
+      // 否则丢弃（新行会发起新一轮试跑）。
+      val stale = row.root.parent == null || row.versionTitle.text.toString() != displayVersion(component, version)
+      if (stale) return@launch
+      row.versionMeta.text = getString(
+          if (runnable) R.string.sdk_runnable_ok else R.string.sdk_runnable_incompatible, version)
+      if (!runnable) {
+        row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorError))
+      }
+    }
   }
 
   private fun displayVersion(component: Component, version: String): String = when (component.id) {
@@ -455,6 +502,9 @@ class SdkManagerFragment : Fragment() {
     const val VISIBLE_VERSIONS = 4
     const val MIN_USEFUL_PLATFORM_API = 21
     val ACS_FALLBACK_COMPONENTS = setOf("ndk", "cmake")
+
+    /** 需要「可运行性」试跑标注的组件（宿主二进制有架构匹配问题的只有这两个）。 */
+    val NATIVE_RUNNABLE_COMPONENTS = setOf("ndk", "cmake")
 
     fun sdkVersionGreaterThan(a: String, b: String): Boolean {
       val pa = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
