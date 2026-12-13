@@ -23,10 +23,17 @@ import com.tom.rv2ide.ai.tool.api.ToolCategory;
 import com.tom.rv2ide.ai.tool.api.ToolDisplayCategory;
 import com.tom.rv2ide.ai.tool.api.ToolNames;
 import com.tom.rv2ide.ai.tool.api.ToolResult;
+import com.tom.rv2ide.activities.IdeConfigurations.AcsProvider;
 import com.tom.rv2ide.handlers.system.installer.SdkManagerInstaller;
 import com.tom.rv2ide.templates.android.etc.NativeCpp.Check;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONObject;
 
 /**
@@ -60,9 +67,9 @@ public final class SdkListTool extends BaseTool {
   /**
    * IDE 镜像（GitHub/Gitee Release）提供的 arm64 NDK 版本。
    *
-   * <p><b>与 acs-manifest-github.json 同步维护</b>（根目录该文件是生成源；改 Release 后
-   * 两边都要更新）。镜像清单是发布侧静态数据，install_build_tool 那边动态读在线清单，
-   * 这里静态列出仅作展示。
+   * <p><b>在线清单的离线回退快照</b>：正常路径在运行时读镜像清单（见
+   * {@link #fetchMirrorVersions()}，与 install_build_tool 同源）；网络不通时才用这份数组，
+   * 并在输出里标注「离线快照」。与 acs-manifest-github.json 手工同步。
    */
   private static final String[] MIRROR_NDK_VERSIONS = {
     "31.0.16996043", "29.0.14033849", "28.2.13676358", "27.3.13750724",
@@ -72,9 +79,10 @@ public final class SdkListTool extends BaseTool {
    * IDE 镜像提供的 arm64 CMake 版本：{@code ReleaseAssets.CMAKE_451} 的 4.5.1，加上
    * ndk-r28 Release 里的 4.1.2（{@code cmake-aarch64-linux-musl.tar.xz}）。
    *
-   * <p><b>与 acs-manifest-github.json 同步维护</b>。
+   * <p>在线清单的离线回退快照（4.5.1 不在清单里、由 ReleaseAssets 单独分发，行尾
+   * 恒定追加「设置页可选版」标注，见 {@link #fetchMirrorVersions()}）。
    */
-  private static final String[] MIRROR_CMAKE_VERSIONS = {"4.5.1", "4.1.2"};
+  private static final String[] MIRROR_CMAKE_VERSIONS = {"4.1.2"};
 
   @Override
   public String getName() {
@@ -157,9 +165,13 @@ public final class SdkListTool extends BaseTool {
     appendAvailable(sb, "ndk", available.getNdk());
     appendAvailable(sb, "cmake", available.getCmake());
     appendAvailable(sb, "platform-tools", available.getPlatformTools());
-    sb.append("\n镜像可装（arm64，IDE Release，走 install_build_tool 装或设置页）：\n");
-    sb.append("  ndk: ").append(String.join(", ", MIRROR_NDK_VERSIONS)).append('\n');
-    sb.append("  cmake: ").append(String.join(", ", MIRROR_CMAKE_VERSIONS)).append('\n');
+    MirrorVersions mirror = fetchMirrorVersions();
+    sb.append("\n镜像可装（arm64，IDE Release，走 install_build_tool 装或设置页）")
+        .append(mirror.online ? "：\n" : "（离线快照，可能与在线清单有出入）：\n");
+    sb.append("  ndk: ").append(String.join(", ", mirror.ndk)).append('\n');
+    sb.append("  cmake: ")
+        .append(String.join(", ", mirror.cmake))
+        .append("、4.5.1(设置页可选版)\n");
     sb.append("\n官方仓库的 ndk/cmake 是 x86-64，arm64 设备装了跑不了"
         + "——原生组件一律从上面这行选。");
     sb.append("\n安装用 sdk_install，包名形如 build-tools;36.0.0 / platforms;android-37.2 / "
@@ -253,5 +265,80 @@ public final class SdkListTool extends BaseTool {
       sb.append(String.join(", ", list));
     }
     sb.append('\n');
+  }
+
+  /** 在线拉取结果：两组版本 + 是否来自在线清单。 */
+  private static final class MirrorVersions {
+    final List<String> ndk;
+    final List<String> cmake;
+    final boolean online;
+
+    MirrorVersions(List<String> ndk, List<String> cmake, boolean online) {
+      this.ndk = ndk;
+      this.cmake = cmake;
+      this.online = online;
+    }
+  }
+
+  /**
+   * 在线读镜像清单的 ndk/cmake 可装版本（本机架构）。
+   *
+   * <p><b>为什么动态读</b>：镜像清单随发布更新（hard-code 的静态数组两处维护必漂移，
+   * AI 按 sdk_list 的镜像段建议版本、镜像却已下架时就是死路）。与
+   * {@code install_build_tool} 的安装同源（同一份在线 manifest），保证「列出的可装」。
+   *
+   * <p><b>回退</b>：网络/解析失败（10s 超时）退 {@link #MIRROR_NDK_VERSIONS}/
+   * {@link #MIRROR_CMAKE_VERSIONS} 静态快照，调用方在输出里标注「离线快照」。
+   * cmake 4.5.1 不在清单里（走 ReleaseAssets），由调用方恒定追加，这里不管。
+   */
+  private static MirrorVersions fetchMirrorVersions() {
+    String abi = android.os.Build.SUPPORTED_ABIS.length > 0
+        ? android.os.Build.SUPPORTED_ABIS[0] : "arm64-v8a";
+    try {
+      URL url = new URL(AcsProvider.INSTANCE.getManifestUrl());
+      HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+      conn.setConnectTimeout(10_000);
+      conn.setReadTimeout(10_000);
+      try (InputStream in = conn.getInputStream();
+          ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+          out.write(buf, 0, n);
+        }
+        JSONObject manifest = new JSONObject(out.toString("UTF-8"));
+        Set<String> ndk = new LinkedHashSet<>();
+        Set<String> cmake = new LinkedHashSet<>();
+        org.json.JSONArray packages = manifest.getJSONArray("packages");
+        for (int i = 0; i < packages.length(); i++) {
+          JSONObject pkg = packages.getJSONObject(i);
+          if (!abi.equals(pkg.optString("architecture", ""))) {
+            continue;
+          }
+          String version = pkg.optString("version", "");
+          if (version.isEmpty()) {
+            continue;
+          }
+          // 传统 if-else，不用箭头 switch：kapt 的 stub 生成对 switch 表达式语法
+          // 支持不全（实测触发 DataBinding 处理器 NPE，全仓库 Java 亦无先例）。
+          String id = pkg.optString("id", "");
+          if ("android-native-kit".equals(id)) {
+            ndk.add(version);
+          } else if ("android-cmake".equals(id)) {
+            cmake.add(version);
+          }
+        }
+        if (ndk.isEmpty() && cmake.isEmpty()) {
+          return new MirrorVersions(
+              List.of(MIRROR_NDK_VERSIONS), List.of(MIRROR_CMAKE_VERSIONS), false);
+        }
+        return new MirrorVersions(List.copyOf(ndk), List.copyOf(cmake), true);
+      } finally {
+        conn.disconnect();
+      }
+    } catch (Exception e) {
+      return new MirrorVersions(
+          List.of(MIRROR_NDK_VERSIONS), List.of(MIRROR_CMAKE_VERSIONS), false);
+    }
   }
 }

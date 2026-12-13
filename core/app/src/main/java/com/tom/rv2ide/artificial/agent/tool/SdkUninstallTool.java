@@ -24,6 +24,8 @@ import com.tom.rv2ide.ai.tool.api.ToolDisplayCategory;
 import com.tom.rv2ide.ai.tool.api.ToolNames;
 import com.tom.rv2ide.ai.tool.api.ToolResult;
 import com.tom.rv2ide.handlers.system.installer.SdkManagerInstaller;
+import com.tom.rv2ide.utils.Environment;
+import java.io.File;
 import org.json.JSONObject;
 
 /**
@@ -48,11 +50,13 @@ public final class SdkUninstallTool extends BaseTool {
 
   @Override
   public String getDescription() {
-    return "卸载一个 Android SDK 组件包（走官方 sdkmanager --uninstall）。"
+    return "卸载一个 Android SDK 组件包（官方 sdkmanager --uninstall；镜像装的目录由本工具直接清理）。"
         + "packageId 用分号形式的完整包名，例如 build-tools;35.0.1、platforms;android-37.2、"
-        + "ndk;26.1.10909125、cmake;4.1.2、platform-tools。"
+        + "ndk;29.0.14033849、cmake;4.1.2、cmake;4.5.1、platform-tools。"
         + "用 sdk_list 查已装的确切包名（API 36 起平台有次要版本，"
         + "如 android-36.1 / android-37.2，包名必须带小数后缀才匹配得上）。"
+        + "**官方与镜像装的都支持**：sdkmanager 不认的目录（IDE 镜像装的 ndk/cmake，"
+        + "含 4.5.1 可选版）会直接删除对应 $ANDROID_HOME/<组件>/<版本> 目录。"
         + "**不可逆**：删掉后只能重新下载，且 SDK 目录在应用私有空间、用户无法手动恢复。"
         + "只该在「清理装错的版本」或「用户明确要求」时使用；不要为了省空间删除项目构建需要的版本"
         + "（build-tools 低于 AGP 要求的版本会让构建直接失败）。"
@@ -102,30 +106,75 @@ public final class SdkUninstallTool extends BaseTool {
       return error("packageId 不能为空，例如 build-tools;35.0.1。");
     }
 
-    String unavailable = SdkManagerInstaller.unavailableReason();
-    if (unavailable != null) {
-      return error("sdkmanager 不可用，无法卸载：" + unavailable);
-    }
-
     if (context != null) {
       context.reportProgress("卸载 SDK 组件 " + packageId);
     }
 
     StringBuilder tail = new StringBuilder();
     boolean ok;
-    try {
-      ok =
-          installer.uninstall(
-              packageId,
-              line -> {
-                tail.append(line).append('\n');
-                if (tail.length() > MAX_OUTPUT_CHARS) {
-                  tail.delete(0, tail.length() - MAX_OUTPUT_CHARS);
-                }
-                return kotlin.Unit.INSTANCE;
-              });
-    } catch (RuntimeException e) {
-      return error("卸载 " + packageId + " 失败（异常）：" + e.getMessage());
+    // sdkmanager 不可用时不再直接失败：镜像装的目录本来就不归它管，
+    // 直接目录清理也能完成卸载（PJA110 实测：镜像装的 cmake 4.5.1 无 sdkmanager 记录）。
+    if (SdkManagerInstaller.unavailableReason() != null) {
+      tail.append("[sdkmanager 不可用，跳过官方渠道：").append(SdkManagerInstaller.unavailableReason()).append("]\n");
+      ok = false;
+    } else {
+      try {
+        ok =
+            installer.uninstall(
+                packageId,
+                line -> {
+                  tail.append(line).append('\n');
+                  if (tail.length() > MAX_OUTPUT_CHARS) {
+                    tail.delete(0, tail.length() - MAX_OUTPUT_CHARS);
+                  }
+                  return kotlin.Unit.INSTANCE;
+                });
+      } catch (RuntimeException e) {
+        return error("卸载 " + packageId + " 失败（异常）：" + e.getMessage());
+      }
+    }
+
+    // ---- 镜像目录兜底清理 ----
+    // sdkmanager 卸载失败/未执行，且目标目录仍存在：直接删除（镜像装的 ndk/cmake
+    // 不在 sdkmanager 的注册表里，官方渠道对它们必然失败；cmake 4.5.1 带 .acs-cmake
+    // 标记同样不认——AcsSdkPackageInstaller/CMakeOptionalInstaller 装的都走这里）。
+    // 破坏性与官方卸载同级，needsConfirmation 已覆盖。
+    String[] parts = packageId.split(";", 2);
+    if (parts.length == 2 && parts[0].matches("ndk|cmake")) {
+      File targetDir = new File(new File(Environment.ANDROID_HOME, parts[0]), parts[1]);
+      boolean insideTree = false;
+      try {
+        String sdkCanonical = Environment.ANDROID_HOME.getCanonicalPath();
+        String targetCanonical = targetDir.getCanonicalPath();
+        insideTree =
+            targetCanonical.equals(sdkCanonical)
+                || targetCanonical.startsWith(sdkCanonical + File.separator);
+      } catch (Exception ignored) {
+        // canonical 失败按不安全处理，拒绝删除。
+      }
+      if (!insideTree) {
+        return error("拒绝卸载 " + packageId + "：解析出的目录不在 SDK 树内：" + targetDir);
+      }
+      if (targetDir.isDirectory()) {
+        if (deleteRecursively(targetDir)) {
+          return ok(
+              "已卸载 " + packageId + "（镜像目录已删除：" + targetDir + "）。\n"
+                  + "（若项目仍引用该版本，下次构建预检会尝试从镜像重装。）\n"
+                  + tail);
+        }
+        return error("卸载 " + packageId + " 失败：目录删除不彻底：" + targetDir + "\n" + tail);
+      }
+      // 目录不存在：sdkmanager 成功（已由它处理）或本来就未装。
+      if (ok) {
+        return ok(
+            "已卸载 " + packageId + "。\n"
+                + "（若项目仍引用该版本，下次构建会报缺少组件——需要的话用 sdk_install 装回。）\n"
+                + "sdkmanager 输出尾部：\n"
+                + tail);
+      }
+      return error(
+          "未找到 " + packageId + " 的安装目录（sdkmanager 亦未报告成功卸载）。"
+              + "确认包名与 sdk_list 的已装清单一致。\n" + tail);
     }
 
     if (!ok) {
@@ -136,5 +185,22 @@ public final class SdkUninstallTool extends BaseTool {
             + "（若项目仍引用该版本，下次构建会报缺少组件——需要的话用 sdk_install 装回。）\n"
             + "sdkmanager 输出尾部：\n"
             + tail);
+  }
+
+  /** 递归删除；任何一级失败返回 false（不谎报成功，剩余目录留给用户核查）。 */
+  private static boolean deleteRecursively(File dir) {
+    File[] children = dir.listFiles();
+    if (children != null) {
+      for (File child : children) {
+        if (child.isDirectory()) {
+          if (!deleteRecursively(child)) {
+            return false;
+          }
+        } else if (!child.delete()) {
+          return false;
+        }
+      }
+    }
+    return dir.delete();
   }
 }
