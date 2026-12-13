@@ -308,7 +308,9 @@ jobs:
       - name: Create GitHub Release
         # cn_only=补发模式：GitHub 侧已完成，跳过（gh release create 对已存在
         # tag 会失败）；只跑后面的 CN 步骤。
-        if: env.PUBLISH == 'true' && inputs.cn_only != 'true'
+        # cn_only 是 type:boolean——表达式里是真布尔，与字符串 'true' 比较恒不等
+        # （r03 补发实测：release 已存在报错）。必须用 !inputs.cn_only。
+        if: env.PUBLISH == 'true' && !inputs.cn_only
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -340,7 +342,7 @@ jobs:
 
       - name: Sync updater.json
         # cn_only=补发模式：updater.json 已同步过，跳过。
-        if: env.PUBLISH == 'true' && inputs.cn_only != 'true'
+        if: env.PUBLISH == 'true' && !inputs.cn_only
         run: |
           # 应用内更新（TomIDEUpdater）读 updater.json 的 baseUrl/apkUrl 拼下载地址，
           # 因此 baseVersionCode 必须等于 APK 的 versionCode，否则用户每次启动都误报更新。
