@@ -287,6 +287,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         DrawerLayout drawerLayout = rootView.findViewById(R.id.drawer_layout);
         mSessionsButton.setOnClickListener(v -> {
+            updateSessionChrome();
             if (drawerLayout != null) drawerLayout.openDrawer(GravityCompat.START);
         });
         mNewSessionButton.setOnClickListener(v -> {
@@ -357,6 +358,26 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             -1, null, -1, null, null);
     }
 
+    /**
+     * 会话显示名：自定义名称 > 当前目录名 > shell 标题 > Session。
+     *
+     * <p>Termux 原生抽屉只显示 [序号]，未命名会话看起来只有数字；补一层回退，
+     * 让每个会话至少能看出是哪个工程目录。
+     */
+    protected String sessionDisplayName(TerminalSession session) {
+        if (session == null) return "Session";
+        if (!TextUtils.isEmpty(session.mSessionName)) return session.mSessionName;
+        // cwd 比 shell 标题稳定：Termux 的标题常停留在启动目录（如 "home"），
+        // 与用户实际所在的工程目录对不上。
+        String cwd = session.getCwd();
+        if (!TextUtils.isEmpty(cwd)) {
+            String name = new File(cwd).getName();
+            if (!TextUtils.isEmpty(name)) return name;
+        }
+        if (!TextUtils.isEmpty(session.getTitle())) return session.getTitle();
+        return "Session";
+    }
+
     /** 刷新会话抽屉列表与顶栏标题。 */
     protected void updateSessionChrome() {
         if (mSessionListView == null) return;
@@ -364,12 +385,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             if (mSessionListAdapter != null) mSessionListAdapter.notifyDataSetChanged();
             if (mSessionTitleView != null) {
                 TerminalSession currentSession = getCurrentSession();
-                String title = null;
-                if (currentSession != null) {
-                    title = currentSession.mSessionName;
-                    if (TextUtils.isEmpty(title)) title = currentSession.getTitle();
-                }
-                mSessionTitleView.setText(TextUtils.isEmpty(title) ? "Terminal" : title);
+                mSessionTitleView.setText(sessionDisplayName(currentSession));
             }
         });
     }
@@ -417,13 +433,12 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
                 return view;
             }
 
+            String displayName = sessionDisplayName(session);
             StringBuilder text = new StringBuilder();
-            text.append('[').append(position + 1).append(']');
-            if (!TextUtils.isEmpty(session.mSessionName)) {
-                text.append(' ').append(session.mSessionName);
-            }
-            if (!TextUtils.isEmpty(session.getTitle())) {
-                text.append('\n').append(session.getTitle());
+            text.append('[').append(position + 1).append(']').append(' ').append(displayName);
+            String sessionTitle = session.getTitle();
+            if (!TextUtils.isEmpty(sessionTitle) && !sessionTitle.equals(displayName)) {
+                text.append('\n').append(sessionTitle);
             }
             titleView.setText(text.toString());
 
@@ -476,6 +491,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             mTerminalView.onScreenUpdated();
 
         updateTerminalTheme();
+        updateSessionChrome();
     }
 
     @Override
@@ -608,6 +624,9 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
         } catch (Exception e) {
             Logger.logError(LOG_TAG, "Failed to navigate to project directory: " + e.getMessage());
         }
+
+        // cd 是异步的，会话名/标题会在 shell 处理后才稳定；延迟刷新顶栏与抽屉。
+        mHandler.postDelayed(this::updateSessionChrome, 800);
     }
 
     protected void setTerminalViewClient() {
@@ -1022,22 +1041,22 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         @Override
         public void onResume() {
-            // Simplified version without keyboard showing
+            // 与独立 Termux 一致：回到前台恢复光标闪烁
+            setTerminalCursorBlinkerState(true);
         }
 
         @Override
         public void onStop() {
-            // Simplified version
+            // 离开前台时停止闪烁，避免后台空转
+            setTerminalCursorBlinkerState(false);
         }
 
         @Override
         public void onEmulatorSet() {
-            // Override to prevent NullPointerException when trying to access activity
-            // Simplified version that doesn't try to set cursor blinker state through activity
-            if (mFragment.mTerminalView != null && mFragment.mTerminalView.mEmulator != null) {
-                // Just set basic emulator properties without accessing the activity
-                mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
-            }
+            // 必须先 setTerminalCursorBlinkerRate() 再 setTerminalCursorBlinkerState()；
+            // 直接调 setTerminalCursorBlinkerState(true, true) 时 rate 仍是默认 0，
+            // TerminalView 不会启动 blinker，表现就是光标不闪。
+            setTerminalCursorBlinkerState(true);
         }
 
         @Override
@@ -1048,10 +1067,14 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
                     // Set default blink rate and enable cursor blinker
                     if (mFragment.mProperties != null) {
                         int blinkRate = mFragment.mProperties.getTerminalCursorBlinkRate();
+                        // Termux 属性默认 0 = 常亮光标；嵌入控制台按 ACS 习惯默认开启闪烁。
+                        // 用户显式配置 100-2000 时仍以配置为准。
+                        if (blinkRate <= 0) blinkRate = 600;
                         if (mFragment.mTerminalView.setTerminalCursorBlinkerRate(blinkRate)) {
                             mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
                         }
                     } else {
+                        mFragment.mTerminalView.setTerminalCursorBlinkerRate(600);
                         mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
                     }
                 } else {
