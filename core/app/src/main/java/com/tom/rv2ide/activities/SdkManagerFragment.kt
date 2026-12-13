@@ -204,17 +204,16 @@ class SdkManagerFragment : Fragment() {
     // 预发布后缀（36-ext18 / 38.0-beta1）要先剥掉再取主版本，否则 substringBefore('.')
     // 对无小数点的后缀版本返回原串，toIntOrNull()=null → 0，会被 API 下限误杀。
     //
-    // ndk：并列编译目标（不同工程钉不同 ndkVersion），与 platforms 同理取消
-    // 「高于已装」筛选——装了 31 后 29/28.2/27.3 照样要能装（PJA110 实测反馈：
-    // 只显示 31，镜像低版本无法从 UI 安装）。
-    // cmake：arm 设备上官方包全是 x86-64（装了跑不了），直接只留镜像可装版本
-    // （含 4.5.1/4.1.2）；x86 设备保持原逻辑。
+    // ndk/cmake（arm 设备）：官方仓库全是 x86-64 宿主包，装了跑不了——可装
+    // 列表只留镜像 arm64 版本；同时取消「高于已装」筛选（二者是并列编译目标，
+    // 不同工程钉不同版本，装了 31 也要能装 29/28.2/27.3——PJA110 实测反馈）。
+    // mirrorNative 为 null（清单还没拉到）时不过滤，避免短暂窗口显示不全；
+    // x86 设备（官方包能跑）保持原逻辑。
     val toInstall = when {
       component.id == "platforms" -> all.filter {
         (it.substringBefore('.').substringBefore('-').toIntOrNull() ?: 0) >= MIN_USEFUL_PLATFORM_API
       }
-      component.id == "ndk" -> all
-      component.id == "cmake" && isArmDevice() -> {
+      component.id in NATIVE_RUNNABLE_COMPONENTS && isArmDevice() -> {
         val mirror = mirrorNative
         if (mirror == null) all else all.filter { it in mirror }
       }
