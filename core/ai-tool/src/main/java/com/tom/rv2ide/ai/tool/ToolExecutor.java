@@ -153,9 +153,11 @@ public final class ToolExecutor {
       return ToolResult.of(callId, toolName, contextPermission.getReason(), true);
     }
     if (!effectiveContext.allowsTool(toolName)) {
+      // 拒绝必须带可执行指引：只说「不能执行」模型得靠猜找出路（实测 gpt-6.1-sol
+      // 连猜三轮说「没有这个工具」）。toolBlockedReason 给出绑定的正确路径与环境工具替代。
       return ToolResult.of(callId, toolName,
-          "当前会话未绑定项目，不能执行 " + toolName
-              + "。需要工程操作时可使用 request_project_binding，用户拒绝后继续普通聊天。", true);
+          "当前会话未绑定项目，不能执行 " + toolName + "。"
+              + effectiveContext.toolBlockedReason(toolName), true);
     }
 
     PermissionResult permission = permissionService.canExecuteTool(toolName, tool.getCategory());

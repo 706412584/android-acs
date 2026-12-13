@@ -178,6 +178,14 @@ final class ToolContextCopyTest {
     assertTrue(unbound.allowsTool("web_fetch"));
     assertTrue(unbound.allowsTool("todo_update"));
     assertTrue(unbound.allowsTool("conversation_read"));
+    // 只读环境工具：动作对象是全局环境（$ANDROID_HOME、设备日志），与项目绑定无关。
+    assertTrue(unbound.allowsTool("sdk_list"));
+    assertTrue(unbound.allowsTool("install_build_tool"));
+    assertTrue(unbound.allowsTool("ide_log_read"));
+    assertTrue(unbound.allowsTool("ssh_info"));
+    // 改设备状态的环境工具不进未绑定白名单（审查 R5：AUTO/UNLIMITED 下无确认静默操作）。
+    assertFalse(unbound.allowsTool("sdk_install"));
+    assertFalse(unbound.allowsTool("sdk_uninstall"));
     assertFalse(unbound.allowsTool("read"));
     assertFalse(unbound.allowsTool("bash"));
     assertFalse(unbound.allowsTool("file_write"));

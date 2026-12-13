@@ -37,7 +37,8 @@ import org.json.JSONObject;
  * 图片输入、原生工具调用与独立压缩（见 [OpenAiResponsesCompactionProtocol]）。
  *
  * <p>协议版本头/originator 沿用上游 Codex CLI 的取值——部分网关按 UA 放行
- * Responses 端点，改掉会 401/404。
+ * Responses 端点，改掉会 401/404。这只是 HTTP 头的兼容取值，不代表本协议
+ * 是 Codex 专属：/v1/responses 是 OpenAI 的公开接口类型。
  */
 public final class CodexResponsesProtocol extends AbstractHttpModelProtocol {
 

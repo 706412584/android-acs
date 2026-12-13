@@ -430,7 +430,7 @@
   <string name="manage_provider_url_scheme">The URL must start with http(s)://</string>
   <string name="manage_provider_main_required">Enter the main model</string>
   <string name="manage_provider_protocol_openai">OpenAI compatible</string>
-  <string name="manage_provider_protocol_codex">OpenAI Responses (Codex)</string>
+  <string name="manage_provider_protocol_codex">OpenAI Responses</string>
   <string name="manage_provider_url_hint_anthropic">For the Anthropic protocol just enter the domain (e.g. https://api.anthropic.com) or the anthropic segment of a third-party gateway (e.g. https://api.deepseek.com/anthropic) — /v1/messages is appended automatically; a pasted full path is used as is.</string>
   <string name="manage_provider_url_hint_openai">OpenAI-compatible protocols usually need the version segment (e.g. .../v1).</string>
   <string name="manage_provider_slots_hint">The main model is used for chat; leave the other three empty to reuse it. Tap “Fetch models” to load the real list from the provider\'s /models endpoint.</string>

@@ -616,8 +616,9 @@ private fun ProviderEditPage(
         listOf(
                 ModelProtocolType.OPENAI_COMPATIBLE to
                     stringResource(R.string.manage_provider_protocol_openai),
-                // Responses API（/v1/responses）：Codex 系等只开该端点的网关走它；
-                // baseUrl 填 /v1 即可，/responses 由协议层追加。
+                // OpenAI Responses API（/v1/responses）：公开接口类型，非 Codex
+                // 专属——任何提供该端点的兼容网关都走它。baseUrl 填 /v1 即可，
+                // /responses 由协议层追加。
                 ModelProtocolType.CODEX_RESPONSES to
                     stringResource(R.string.manage_provider_protocol_codex),
                 ModelProtocolType.ANTHROPIC_MESSAGES to "Anthropic Messages",

@@ -174,8 +174,18 @@ public final class AgentPromptBuilder {
 
     values.put(
         "WORKSPACE_CONTEXT",
-        homePath == null || homePath.isEmpty()
-            ? ""
+        homePath == null || homePath.trim().isEmpty()
+            // 未绑定会话：不是空白一段了事——模型必须事前知道「工作区工具不可用、
+            // 出路是 request_project_binding」（实测 gpt-6.1-sol 连猜三轮才被用户
+            // 点醒）。环境/设备工具（sdk_list 等）未绑定也可用，见
+            // ToolContext.allowsTool 的白名单。
+            // 仅在有工具的模式下渲染（审查 R1）：CHAT 模式禁全部工具、PLAN/READONLY
+            // 的白名单另算——在那些模式下宣称「sdk_list 可用」会与工具列表矛盾，
+            // 模型按提示词发起调用仍会被拒。CHAT 下该段整个为空（工具本来就不存在
+            // 于它的世界）。
+            ? (mode.allowsTools()
+                ? PromptRenderer.render(PromptTemplates.UNBOUND_WORKSPACE_CONTEXT, values)
+                : "")
             : PromptRenderer.render(templates.resolve(PromptTemplates.WORKSPACE_CONTEXT), values));
 
     values.put(
