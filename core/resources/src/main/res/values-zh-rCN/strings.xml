@@ -421,6 +421,7 @@
   <string name="manage_provider_url_scheme">地址需以 http(s):// 开头</string>
   <string name="manage_provider_main_required">请填写主模型</string>
   <string name="manage_provider_protocol_openai">OpenAI 兼容</string>
+  <string name="manage_provider_protocol_codex">OpenAI Responses（Codex）</string>
   <string name="manage_provider_url_hint_anthropic">Anthropic 协议的地址只填域名即可（如 https://api.anthropic.com），或第三方网关的 anthropic 段（如 https://api.deepseek.com/anthropic）——/v1/messages 由应用自动补全；若已粘贴完整路径也原样使用。</string>
   <string name="manage_provider_url_hint_openai">OpenAI 兼容协议通常需要带版本段（如 .../v1）。</string>
   <string name="manage_provider_slots_hint">主模型用于对话；其余三个留空表示「与主模型相同」。点「拉取模型」从服务商的 /models 取真实清单。</string>

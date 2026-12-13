@@ -52,6 +52,7 @@ import compose.icons.feathericons.Cpu
  */
 enum class ProviderProtocol {
     OPENAI_COMPATIBLE,
+    CODEX_RESPONSES,
     ANTHROPIC_MESSAGES,
 }
 
@@ -81,6 +82,7 @@ fun providerBrandKey(provider: ProviderSelectionTarget?): String? {
     if (brandLogoRes(nameKey) != null) return nameKey
     return when (provider.protocol) {
         ProviderProtocol.OPENAI_COMPATIBLE -> "openai"
+        ProviderProtocol.CODEX_RESPONSES -> "openai"
         ProviderProtocol.ANTHROPIC_MESSAGES -> "anthropic"
     }
 }

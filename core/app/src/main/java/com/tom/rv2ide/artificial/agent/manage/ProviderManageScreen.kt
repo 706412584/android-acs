@@ -616,6 +616,10 @@ private fun ProviderEditPage(
         listOf(
                 ModelProtocolType.OPENAI_COMPATIBLE to
                     stringResource(R.string.manage_provider_protocol_openai),
+                // Responses API（/v1/responses）：Codex 系等只开该端点的网关走它；
+                // baseUrl 填 /v1 即可，/responses 由协议层追加。
+                ModelProtocolType.CODEX_RESPONSES to
+                    stringResource(R.string.manage_provider_protocol_codex),
                 ModelProtocolType.ANTHROPIC_MESSAGES to "Anthropic Messages",
             )
             .forEach { (p, name) ->
@@ -643,6 +647,10 @@ private fun ProviderEditPage(
               stringResource(
                   if (protocol == ModelProtocolType.ANTHROPIC_MESSAGES)
                       R.string.manage_provider_url_hint_anthropic
+                  else if (protocol == ModelProtocolType.CODEX_RESPONSES)
+                      // Responses 端点与 chat 同根（.../v1），/responses 由协议追加；
+                      // 复用 chat/completions 结尾的地址也能自动替换。
+                      R.string.manage_provider_url_hint_openai
                   else R.string.manage_provider_url_hint_openai
               ),
           style = MaterialTheme.typography.bodySmall,
@@ -793,8 +801,11 @@ private fun ProviderEditPage(
 
 /** 把本地 ProviderProtocol 投影给 ProviderLogoIcon 用的 UI 协议枚举。 */
 private fun ModelProtocolType.toUi(): ProviderProtocol =
-    if (this == ModelProtocolType.ANTHROPIC_MESSAGES) ProviderProtocol.ANTHROPIC_MESSAGES
-    else ProviderProtocol.OPENAI_COMPATIBLE
+    when (this) {
+      ModelProtocolType.ANTHROPIC_MESSAGES -> ProviderProtocol.ANTHROPIC_MESSAGES
+      ModelProtocolType.CODEX_RESPONSES -> ProviderProtocol.CODEX_RESPONSES
+      else -> ProviderProtocol.OPENAI_COMPATIBLE
+    }
 
 /** 预设 → 管理页草稿（id 用预设 id，见 ManageProviderItem.draft 的说明）。 */
 private fun com.tom.rv2ide.artificial.agent.ProviderPresets.Preset.toManageDraft(): ManageProviderItem =
