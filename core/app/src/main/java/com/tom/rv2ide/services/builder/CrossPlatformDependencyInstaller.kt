@@ -48,6 +48,51 @@ object CrossPlatformDependencyInstaller {
   private const val INSTALL_TIMEOUT_MS = 10 * 60_000L
 
   /**
+   * 跨工程并发闸：同一时间只允许一个安装流程（创建期 / 打开期 / 弹窗兜底共用）。
+   * `flutter pub get` / `npm install` 同时跑同一工程会互相覆盖 .dart_tool /
+   * node_modules，实测出现半成品状态。第二路进来直接走 onReady（不等待——
+   * 在跑的那一路装完会自己触发 re-sync）。
+   */
+  private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+  /** 本进程已自动尝试过的工程（成功/失败都算）——防止打开期每次 rebind 重试。 */
+  private val attempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+  /**
+   * 打开工程后的**无感**依赖修复（存量工程入口）。
+   *
+   * <p>与 [installAfterCreation] 的区别：不弹任何提示的创建期流程不同，这里给
+   * 一条闪条（「正在拉取依赖，完成后自动同步」），失败也只落日志不再打扰；
+   * 同一工程本进程只自动尝试一次——失败后用户主动点构建/安装（弹窗路径）仍可重试。
+   *
+   * <p>调用方：编辑器 `initializeProject`（fire-and-forget，不阻塞同步）。
+   */
+  fun ensureOnOpen(projectDir: File, onReady: () -> Unit = {}) {
+    CoroutineScope(Dispatchers.IO).launch {
+      val project = runCatching { CrossPlatformProject.resolve(projectDir) }.getOrNull()
+          ?: return@launch
+      if (project.kind == CrossPlatformProject.Kind.ANDROID) return@launch
+      if (!project.missingDependencies()) {
+        withContext(Dispatchers.Main) { onReady() }
+        return@launch
+      }
+      if (!attempted.add(projectDir.absolutePath)) return@launch
+      if (!installing.compareAndSet(false, true)) {
+        withContext(Dispatchers.Main) { onReady() }
+        return@launch
+      }
+      try {
+        // 闪条提示「正在安装」（与创建期同文案）：无感≠不可见，用户至少知道
+        // 构建前在等什么；installInternal 成功后另有「依赖安装完成」闪条。
+        notifyProgress(project, if (project.kind == CrossPlatformProject.Kind.FLUTTER) "Flutter" else "React Native")
+        installInternal(project, projectDir, onReady)
+      } finally {
+        installing.set(false)
+      }
+    }
+  }
+
+  /**
    * 创建成功后按工程类型自动装依赖（幂等）。
    *
    * @param onReady 主线程回调：依赖就绪（本来就有 / 装成功 / 装失败但工程可用）后触发。
@@ -64,71 +109,93 @@ object CrossPlatformDependencyInstaller {
         withContext(Dispatchers.Main) { onReady() }
         return@launch
       }
+      // 与打开期/弹窗期互斥（见 [installing] 的说明）；抢不到锁就不等——在跑的
+      // 那一路装完会触发 onReady 链。
+      if (!installing.compareAndSet(false, true)) {
+        withContext(Dispatchers.Main) { onReady() }
+        return@launch
+      }
+      try {
+        installInternal(project, projectDir, onReady)
+      } finally {
+        installing.set(false)
+      }
+    }
+  }
 
-      // ---- 前置检查（m5）：给行动式文案，而不是让用户面对 exit=127 ----
-      val (command, label) =
-          when (project.kind) {
-            CrossPlatformProject.Kind.FLUTTER -> {
-              if (!FlutterMirror.isInstalled()) {
-                notify(
-                    project,
-                    success = false,
-                    summary =
-                        "Flutter SDK 未安装，依赖装不了。请到「构建环境 → 工具链」安装 " +
-                            "Flutter SDK 后，在终端执行 flutter pub get。")
-                return@launch
-              }
-              installCommandFlutter(project) to "Flutter"
-            }
-            CrossPlatformProject.Kind.REACT_NATIVE -> {
-              val node = File(Environment.PREFIX, "bin/node")
-              if (!node.canExecute()) {
-                notify(
-                    project,
-                    success = false,
-                    summary =
-                        "Node.js 未安装，RN 依赖装不了。请先在「构建环境」安装 Node.js，" +
-                            "再在工程根执行 npm install --no-bin-links。")
-                return@launch
-              }
-              installCommandNpm(project) to "React Native"
-            }
-            else -> {
+  /**
+   * 安装主体（IO 线程、已持 [installing] 锁）。创建期与打开期共用：前置检查 →
+   * 执行 → 复核 → 主线程通知（成功/失败文案 + onReady）。
+   */
+  private suspend fun installInternal(
+      project: CrossPlatformProject,
+      projectDir: File,
+      onReady: () -> Unit,
+  ) {
+    // ---- 前置检查（m5）：给行动式文案，而不是让用户面对 exit=127 ----
+    val (command, label) =
+        when (project.kind) {
+          CrossPlatformProject.Kind.FLUTTER -> {
+            if (!FlutterMirror.isInstalled()) {
+              notify(
+                  project,
+                  success = false,
+                  summary =
+                      "Flutter SDK 未安装，依赖装不了。请到「构建环境 → 工具链」安装 " +
+                          "Flutter SDK 后，在终端执行 flutter pub get。")
               withContext(Dispatchers.Main) { onReady() }
-              return@launch
+              return
             }
+            installCommandFlutter(project) to "Flutter"
           }
-
-      writeLog(project, "=== $label 自动依赖安装 ${java.time.LocalDateTime.now()} ===")
-      notifyProgress(project, label)
-      val result = runInstall(command, project)
-      // ---- 成功后复核（m4）：退出码 0 不代表依赖就绪（被杀/OOM/部分写入）----
-      val verified = result.first && !project.missingDependencies()
-      if (verified) {
-        writeLog(project, "=== 安装成功 ===")
-      } else {
-        writeLog(project, result.second)
-        writeLog(project, "=== 安装失败 exit=${result.third} ===")
-      }
-      withContext(Dispatchers.Main) {
-        if (verified) {
-          flash("依赖安装完成（$label），项目可用")
-        } else {
-          val retry =
-              if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE &&
-                  inSharedStorage(project)) {
-                "npm install --no-bin-links --registry=https://registry.npmmirror.com"
-              } else if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE) {
-                "npm install"
-              } else {
-                "flutter pub get"
-              }
-          flash(
-              "$label 依赖未就绪（详情见 ${logFile(project).path}）。" +
-                  "可在终端执行：$retry")
+          CrossPlatformProject.Kind.REACT_NATIVE -> {
+            val node = File(Environment.PREFIX, "bin/node")
+            if (!node.canExecute()) {
+              notify(
+                  project,
+                  success = false,
+                  summary =
+                      "Node.js 未安装，RN 依赖装不了。请先在「构建环境」安装 Node.js，" +
+                          "再在工程根执行 npm install --no-bin-links。")
+              withContext(Dispatchers.Main) { onReady() }
+              return
+            }
+            installCommandNpm(project) to "React Native"
+          }
+          else -> {
+            withContext(Dispatchers.Main) { onReady() }
+            return
+          }
         }
-        onReady()
+
+    writeLog(project, "=== $label 自动依赖安装 ${java.time.LocalDateTime.now()} ===")
+    val result = runInstall(command, project)
+    // ---- 成功后复核（m4）：退出码 0 不代表依赖就绪（被杀/OOM/部分写入）----
+    val verified = result.first && !project.missingDependencies()
+    if (verified) {
+      writeLog(project, "=== 安装成功 ===")
+    } else {
+      writeLog(project, result.second)
+      writeLog(project, "=== 安装失败 exit=${result.third} ===")
+    }
+    withContext(Dispatchers.Main) {
+      if (verified) {
+        flash("依赖安装完成（$label），项目可用")
+      } else {
+        val retry =
+            if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE &&
+                inSharedStorage(project)) {
+              "npm install --no-bin-links --registry=https://registry.npmmirror.com"
+            } else if (project.kind == CrossPlatformProject.Kind.REACT_NATIVE) {
+              "npm install"
+            } else {
+              "flutter pub get"
+            }
+        flash(
+            "$label 依赖未就绪（详情见 ${logFile(project).path}）。" +
+                "可在终端执行：$retry")
       }
+      onReady()
     }
   }
 
@@ -150,13 +217,23 @@ object CrossPlatformDependencyInstaller {
     if (project.kind != CrossPlatformProject.Kind.FLUTTER) return false
     if (!project.missingDependencies()) return true
     if (!FlutterMirror.isInstalled()) return false
-    writeLog(project, "=== 弹窗修复：flutter pub get ${java.time.LocalDateTime.now()} ===")
-    val result = runInstall(installCommandFlutter(project), project)
-    result.second.lineSequence().forEach { onLine(it) }
-    val verified = result.first && !project.missingDependencies()
-    writeLog(project, result.second)
-    writeLog(project, "=== 弹窗修复 ${if (verified) "成功" else "失败 exit=${result.third}"} ===")
-    return verified
+    // 弹窗兜底也要过并发闸（与创建期/打开期互斥）。抢不到锁=打开期已在装，
+    // 弹窗提示「正在安装中」比两条 pub get 并发跑安全（覆盖 .dart_tool 半成品）。
+    if (!installing.compareAndSet(false, true)) {
+      writeLog(project, "=== 弹窗修复跳过：另一路安装进行中 ===")
+      return false
+    }
+    try {
+      writeLog(project, "=== 弹窗修复：flutter pub get ${java.time.LocalDateTime.now()} ===")
+      val result = runInstall(installCommandFlutter(project), project)
+      result.second.lineSequence().forEach { onLine(it) }
+      val verified = result.first && !project.missingDependencies()
+      writeLog(project, result.second)
+      writeLog(project, "=== 弹窗修复 ${if (verified) "成功" else "失败 exit=${result.third}"} ===")
+      return verified
+    } finally {
+      installing.set(false)
+    }
   }
 
   private data class InstallCommand(val executable: String, val args: List<String>)

@@ -414,6 +414,18 @@ fun initializeProject(buildVariants: Map<String, String>) {
           }
         }
 
+    // 存量跨平台工程的无感依赖修复（PJA110「跨平台测试」实测 2026-12-14）：无感
+    // 安装只覆盖创建时——修复上线前创建的工程每次点运行都被预检拦下「请手动
+    // flutter pub get」。打开即自动装（幂等 + 进程内每工程只试一次），装完触发
+    // re-sync；预检弹窗降级为兜底（用户在安装进行中就点构建时才出现）。
+    com.tom.rv2ide.services.builder.CrossPlatformDependencyInstaller.ensureOnOpen(projectDir) {
+      // 主线程回调：与 preflight 同判据——仅在本次同步还没完成时重发。
+      if (editorViewModel.isInitializing) {
+        log.info("[deps] 存量依赖装好，重发同步：{}", projectDir.name)
+        initializeProject()
+      }
+    }
+
     // 多标签页切换项目后，新项目的连接可能还没有启动 tooling server。
     // 此时直接 initializeProject 会抛 ToolingServerNotStartedException（真机上是崩溃）。
     //

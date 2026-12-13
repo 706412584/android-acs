@@ -203,9 +203,20 @@ class SdkManagerFragment : Fragment() {
     // 平台是不同项目的并列编译目标；其他组件保留原来的「高于已装版本」筛选。
     // 预发布后缀（36-ext18 / 38.0-beta1）要先剥掉再取主版本，否则 substringBefore('.')
     // 对无小数点的后缀版本返回原串，toIntOrNull()=null → 0，会被 API 下限误杀。
+    //
+    // ndk：并列编译目标（不同工程钉不同 ndkVersion），与 platforms 同理取消
+    // 「高于已装」筛选——装了 31 后 29/28.2/27.3 照样要能装（PJA110 实测反馈：
+    // 只显示 31，镜像低版本无法从 UI 安装）。
+    // cmake：arm 设备上官方包全是 x86-64（装了跑不了），直接只留镜像可装版本
+    // （含 4.5.1/4.1.2）；x86 设备保持原逻辑。
     val toInstall = when {
       component.id == "platforms" -> all.filter {
         (it.substringBefore('.').substringBefore('-').toIntOrNull() ?: 0) >= MIN_USEFUL_PLATFORM_API
+      }
+      component.id == "ndk" -> all
+      component.id == "cmake" && isArmDevice() -> {
+        val mirror = mirrorNative
+        if (mirror == null) all else all.filter { it in mirror }
       }
       latestInstalled == null -> all
       else -> all.filter { sdkVersionGreaterThan(it, latestInstalled) }
