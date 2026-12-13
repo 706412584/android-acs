@@ -383,14 +383,28 @@ class SdkManagerInstaller {
     fun isPlatformToolsInstalled(): Boolean =
         File(Environment.ANDROID_HOME, "platform-tools/adb").exists()
 
-    /** 读 `$ANDROID_HOME/<name>/` 下的版本目录名（升序）。 */
+    /**
+     * 读 `$ANDROID_HOME/<name>/` 下的版本目录名（升序）。
+     *
+     * <p>过滤 `.installer` 空壳（PJA110 2026-12-13 实测）：官方安装器中断会在
+     * `ndk/<版本>/` 只留下 `.installer/.installData` 元数据——目录存在但包不存在。
+     * 仓库清单里没有这种「版本」，`--uninstall` 对它返回成功却什么都不删，UI 就永远
+     * 显示一个卸不掉的假版本。判据：目录里除 `.installer` 外无任何内容即空壳
+     * （真实安装至少有 source.properties / bin 等结构）。
+     */
     private fun installedDirs(name: String): List<String> =
         File(Environment.ANDROID_HOME, name)
             .listFiles()
-            ?.filter { it.isDirectory }
+            ?.filter { it.isDirectory && !isInstallerOnlyHusk(it) }
             ?.map { it.name }
             ?.sortedWith(versionComparator)
             ?: emptyList()
+
+    /** 目录是否只剩官方安装器的 `.installer` 元数据（无实际包内容）。 */
+    private fun isInstallerOnlyHusk(dir: File): Boolean {
+      val children = dir.listFiles() ?: return false
+      return children.isNotEmpty() && children.all { it.name == ".installer" }
+    }
 
     /** 按数字段比较版本号（"9" > "10" 这类字符串排序错误由此避免）。 */
     private val versionComparator = versionStringComparator

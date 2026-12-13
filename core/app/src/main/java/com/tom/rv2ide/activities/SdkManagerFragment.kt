@@ -23,6 +23,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tom.rv2ide.R
+import com.tom.rv2ide.activities.IdeConfigurations.AcsProvider
+import com.tom.rv2ide.activities.IdeConfigurations.getCpuArchitecture
 import com.tom.rv2ide.databinding.FragmentSdkManagerBinding
 import com.tom.rv2ide.databinding.LayoutBuildEnvironmentVersionBinding
 import com.tom.rv2ide.databinding.LayoutSdkComponentRowBinding
@@ -45,6 +47,8 @@ class SdkManagerFragment : Fragment() {
   private val installer = SdkManagerInstaller()
   private val rows = LinkedHashMap<String, LayoutSdkComponentRowBinding>()
   private var available: SdkManagerInstaller.AvailableSdk? = null
+  /** 镜像清单（本机架构）可装的 ndk/cmake 版本；null=还没拉到，空集=本机架构无镜像包。 */
+  private var mirrorNative: Set<String>? = null
   private var listLoaded = false
   private val expandedComponents = linkedSetOf("cmake")
   private val expandedVersions = mutableSetOf<String>()
@@ -242,6 +246,20 @@ class SdkManagerFragment : Fragment() {
     })
     if (installed && component.id in NATIVE_RUNNABLE_COMPONENTS) {
       annotateNativeRunnable(row, component, version)
+    } else if (!installed && !optional && component.id in NATIVE_RUNNABLE_COMPONENTS
+        && isArmDevice()) {
+      // 未安装行无法试跑，按「镜像清单有没有该版本的 arm64 包」标注来源——
+      // 官方包在 arm 设备上是已知的 x86-64（不可运行），不提前说清楚就是让用户
+      // 装完才发现踩坑（PJA110 2026-12-11 实测：4.1.0/4.1.2/30.x 装完全 ✗）。
+      // optional cmake 行（4.5.1）有自己的「可选」标注，不在此覆盖。
+      val mirror = mirrorNative
+      if (mirror != null && version !in mirror) {
+        row.versionMeta.text = getString(R.string.sdk_available_official_x86)
+        row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorError))
+      } else if (mirror != null) {
+        row.versionMeta.text = getString(R.string.sdk_available_mirror_arm)
+        row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorPrimary))
+      }
     }
     if (optional) row.environmentBadge(getString(R.string.build_env_optional))
     val label = "${getString(component.titleRes)} ${displayVersion(component, version)}"
@@ -360,14 +378,46 @@ class SdkManagerFragment : Fragment() {
 
   private fun confirmInstall(component: Component, version: String) {
     if (!host.canStartOperation()) return
+    // arm 设备上官方 ndk/cmake 是 x86-64：默认安装流程会装进一个跑不了的包
+    // （PJA110 2026-12-11 实测踩坑）。镜像有该版本时直接换镜像源装（arm64 可运行），
+    // 镜像没有的版本给出警示但仍允许安装——官方 sdkmanager 失败后的回退路径
+    // （startInstall 的 ACS_FALLBACK_COMPONENTS）处理「版本镜像也没有」的情形。
+    // optional cmake（4.5.1）走 CMakeOptionalInstaller 专属安装，不参与镜像路由。
+    val mirror = mirrorNative
+    val optional = isOptionalCMake(component, version)
+    val armNative = component.id in NATIVE_RUNNABLE_COMPONENTS && isArmDevice() && !optional
+    val useMirror = armNative && mirror != null && version in mirror
+    if (armNative && !useMirror && mirror != null) {
+      MaterialAlertDialogBuilder(requireContext())
+          .setTitle(getString(R.string.sdk_install_confirm_title, packageId(component, version)))
+          .setMessage(getString(R.string.sdk_install_confirm_arch_warning,
+              mirror.filter { it != CMakeOptionalInstaller.VERSION }.joinToString(", ")))
+          .setPositiveButton(android.R.string.ok) { _, _ -> startInstall(component, version) }
+          .setNegativeButton(android.R.string.cancel, null)
+          .show()
+      return
+    }
     MaterialAlertDialogBuilder(requireContext())
         .setTitle(getString(R.string.sdk_install_confirm_title, packageId(component, version)))
-        .setMessage(if (isOptionalCMake(component, version))
+        .setMessage(if (optional)
           getString(R.string.cfg_cmake_optional_install, version)
           else getString(R.string.sdk_install_confirm_message))
-        .setPositiveButton(android.R.string.ok) { _, _ -> startInstall(component, version) }
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          if (useMirror) startMirrorInstall(component, version) else startInstall(component, version)
+        }
         .setNegativeButton(android.R.string.cancel, null)
         .show()
+  }
+
+  /** 走 IDE 镜像安装 ndk/cmake（arm64 包，官方仓库装不出来的版本）。 */
+  private fun startMirrorInstall(component: Component, version: String) {
+    val context = requireContext()
+    performOperation(R.string.sdk_installing, R.string.sdk_install_ok, R.string.sdk_install_failed,
+        packageId(component, version)) { log ->
+      withContext(Dispatchers.IO) {
+        AcsSdkPackageInstaller.install(context, component.id, version, log::append)
+      }
+    }
   }
 
   private fun confirmUninstall(component: Component, version: String) {
@@ -383,8 +433,54 @@ class SdkManagerFragment : Fragment() {
   private fun loadAvailable() {
     viewLifecycleOwner.lifecycleScope.launch {
       available = withContext(Dispatchers.IO) { runCatching { installer.listAvailable() }.getOrNull() }
+      // 镜像可装版本（本机架构）：与 loadAvailable 并行不必要——一次 IO 顺序拉即可
+      // （10s 超时；失败置空，未安装行只显示中性的「未安装」而不是误导性的标注）。
+      mirrorNative = withContext(Dispatchers.IO) { fetchMirrorNativeVersions() }
       listLoaded = true
       refreshStatusAndRows()
+    }
+  }
+
+  /**
+   * 镜像清单里**本机架构**可装的 ndk/cmake 版本（CMakeOptionalInstaller 的 4.5.1 恒定
+   * 追加——它不在 manifest 里，走 ReleaseAssets 分发）。
+   *
+   * <p>用途：未安装的 ndk/cmake 行的「官方包 x86-64 / 镜像包可运行」标注，与
+   * `confirmInstall` 的架构警示。与 SdkListTool.fetchMirrorVersions 同源同构
+   * （同一份在线 manifest）；网络失败返回静态兜底（与 AI 工具的离线快照一致）。
+   */
+  private fun fetchMirrorNativeVersions(): Set<String> {
+    val fallback =
+        setOf("31.0.16996043", "29.0.14033849", "28.2.13676358", "27.3.13750724",
+            "4.1.2", CMakeOptionalInstaller.VERSION)
+    return try {
+      val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: return fallback
+      val url = java.net.URL(AcsProvider.getManifestUrl())
+      val conn = url.openConnection() as java.net.HttpURLConnection
+      conn.connectTimeout = 10_000
+      conn.readTimeout = 10_000
+      try {
+        val text = conn.inputStream.bufferedReader().use { it.readText() }
+        val root = org.json.JSONObject(text)
+        val packages = root.optJSONArray("packages") ?: return fallback
+        val out = mutableSetOf<String>()
+        for (i in 0 until packages.length()) {
+          val pkg = packages.optJSONObject(i) ?: continue
+          if (abi != pkg.optString("architecture")) continue
+          val id = pkg.optString("id")
+          if (id == "android-native-kit" || id == "android-cmake") {
+            pkg.optString("version").takeIf { it.isNotEmpty() }?.let { out.add(it) }
+          }
+        }
+        out.add(CMakeOptionalInstaller.VERSION)
+        // 拉到了清单但本机架构没有原生包（x86 设备）：保持空集，UI 按「官方包」
+        // 正常显示安装——x86 设备上官方包本来就能跑，不标警告。
+        out
+      } finally {
+        conn.disconnect()
+      }
+    } catch (e: Exception) {
+      fallback
     }
   }
 
@@ -505,6 +601,10 @@ class SdkManagerFragment : Fragment() {
 
     /** 需要「可运行性」试跑标注的组件（宿主二进制有架构匹配问题的只有这两个）。 */
     val NATIVE_RUNNABLE_COMPONENTS = setOf("ndk", "cmake")
+
+    /** arm 设备：官方仓库的 ndk/cmake 宿主工具只有 x86-64，装了也跑不了。 */
+    fun isArmDevice(): Boolean =
+        getCpuArchitecture() == "arm64-v8a" || getCpuArchitecture() == "armeabi-v7a"
 
     fun sdkVersionGreaterThan(a: String, b: String): Boolean {
       val pa = a.split('.', '-').map { it.toIntOrNull() ?: 0 }

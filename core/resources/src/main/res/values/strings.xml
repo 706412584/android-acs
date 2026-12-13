@@ -1306,6 +1306,9 @@
   <string name="sdk_show_less">Show less</string>
   <string name="sdk_install_confirm_title">Install %1$s?</string>
   <string name="sdk_install_confirm_message">This downloads the component from the Google SDK repository.</string>
+  <string name="sdk_install_confirm_arch_warning">The Google repository ships this component as x86-64 binaries, which cannot run on this ARM device — builds using it will fail. The IDE mirror provides runnable versions (%1$s). Install anyway?</string>
+  <string name="sdk_available_official_x86">Official package · x86-64, will not run on this device</string>
+  <string name="sdk_available_mirror_arm">Mirror package · runs on this device</string>
   <string name="sdk_loading_available">Loading available versions…</string>
   <string name="sdk_all_installed">All available versions are installed</string>
   <string name="sdk_list_failed">Could not fetch available versions (offline?)</string>
