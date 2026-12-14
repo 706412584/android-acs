@@ -79,25 +79,21 @@ internal class LocalModelApt(context: Context, private val directory: File) {
         }
         throw e
       }
-      val offlineDir = File(work, "offline").apply { mkdir() }
-      val offline = aptConfig(offlineDir)
-      // apt 2.8.4 的 --no-download 在模拟时接受任意本地路径，真正解包时却只在
-      // Dir::Cache::archives 里解析绝对路径。只移入本次已校验的包，不使用全局缓存。
-      val archive = Files.move(deb.toPath(), File(offlineDir, "archives/${manifest.filename}").toPath())
+      // 不用 apt 模拟安装：终端里其它包遗留的未满足依赖（如 clang 缺 ndk-sysroot）会让 apt 拒绝
+      // 任何安装，与本包无关。改为确认本包不声明任何包关系，再交给 dpkg 只装这一个包。
+      val relations = execute("dpkg-deb", listOf("-f", deb.absolutePath) + RELATION_FIELDS, work,
+          cancelled = cancelled)
+      if (relations.exit != 0 || !declaresNoRelations(relations.output)) {
+        throw IOException("运行时安装将影响其它软件包，已取消。请检查终端的软件包状态。")
+      }
       val audit = execute("dpkg", listOf("--audit"), work, cancelled = cancelled)
       if (audit.exit != 0 || audit.output.isNotBlank()) {
         throw IOException("现有软件包未配置完整，请先在终端检查 apt/dpkg 状态。")
       }
-      val args = listOf("--no-download", "--no-remove", "--no-install-recommends", "--reinstall",
-          "install", archive.toString())
-      val simulation = execute("apt-get", listOf("-s") + args, work, offline, cancelled)
-      if (simulation.exit != 0 || !onlyRuntimeChanges(simulation.output, manifest.version)) {
-        throw IOException("运行时安装将影响其它软件包，已取消。请检查终端的软件包状态。")
-      }
       if (cancelled()) throw CancellationException()
       onInstallTransaction()
       // dpkg 正在修改前缀时不杀进程；停止请求在事务收尾后处理。
-      val install = execute("apt-get", listOf("-y") + args, work, offline, timeoutSeconds = null)
+      val install = execute("dpkg", listOf("-i", deb.absolutePath), work, timeoutSeconds = null)
       if (install.exit != 0) {
         if (install.output.contains("lock", ignoreCase = true)) {
           throw IOException("终端正在安装其它软件包，请稍后重试。")
@@ -247,14 +243,11 @@ internal class LocalModelApt(context: Context, private val directory: File) {
       return if (MirrorSources.prefersGitee()) listOf(GITEE) + github else github + GITEE
     }
 
-    internal fun onlyRuntimeChanges(output: String, version: String): Boolean {
-      val install = Regex("^Inst ${Regex.escape(PACKAGE)}(?:\\s+\\[[^]]+])? \\(${Regex.escape(version)}(?:\\s|\\)).*")
-      val configure = Regex("^Conf ${Regex.escape(PACKAGE)} \\(${Regex.escape(version)}(?:\\s|\\)).*")
-      val changes = output.lineSequence().filter {
-        it.startsWith("Inst ") || it.startsWith("Conf ") || it.startsWith("Remv ") || it.startsWith("Purg ")
-      }.toList()
-      return changes.count(install::matches) == 1 && changes.count(configure::matches) == 1 && changes.size == 2
-    }
+    /** 会让 dpkg 牵动其它包的控制字段；本包一个都不能声明。 */
+    internal val RELATION_FIELDS = listOf("Pre-Depends", "Depends", "Conflicts", "Breaks", "Replaces", "Provides")
+
+    /** `dpkg-deb -f <deb> <多个字段>` 只为存在的字段输出 `字段: 值`，没有任何关系字段时输出为空。 */
+    internal fun declaresNoRelations(output: String): Boolean = output.isBlank()
 
     private fun cleanBootstrapDirectory(prefix: File): Boolean {
       if (!prefix.exists()) return !Files.isSymbolicLink(prefix.toPath())

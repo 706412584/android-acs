@@ -210,13 +210,15 @@ class LocalModelRuntimeTest {
     assertEquals(1, child.stops)
   }
 
-  @Test fun simulationMustOnlyChangePinnedRuntime() {
-    val version = "1.1.1-1+acs1"
-    val safe = "Inst acs-llama-server ($version local-deb [aarch64])\nConf acs-llama-server ($version local-deb [aarch64])"
-    assertTrue(LocalModelApt.onlyRuntimeChanges(safe, version))
-    assertFalse(LocalModelApt.onlyRuntimeChanges(safe + "\nRemv other [1]", version))
-    assertFalse(LocalModelApt.onlyRuntimeChanges(safe + "\nInst other (2 local-deb [aarch64])", version))
-    assertFalse(LocalModelApt.onlyRuntimeChanges(safe, "1.1.1-1+acs2"))
+  @Test fun runtimePackageMustDeclareNoRelations() {
+    // 与 WSL 上 dpkg-deb 1.23.7 的实测输出一致：没有关系字段时输出为空，有则逐行给出。
+    assertEquals(listOf("Pre-Depends", "Depends", "Conflicts", "Breaks", "Replaces", "Provides"),
+        LocalModelApt.RELATION_FIELDS)
+    assertTrue(LocalModelApt.declaresNoRelations(""))
+    assertTrue(LocalModelApt.declaresNoRelations("\n"))
+    assertFalse(LocalModelApt.declaresNoRelations("Depends: libc++\nBreaks: y\n"))
+    assertFalse(LocalModelApt.declaresNoRelations("Conflicts: acs-llama-server-old"))
+    assertFalse(LocalModelApt.declaresNoRelations("Provides: llama-server"))
   }
 
   @Test fun prefixMatchesByFileIdentityNotPathString() {
