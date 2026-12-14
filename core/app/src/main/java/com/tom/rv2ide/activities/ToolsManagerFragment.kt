@@ -27,6 +27,7 @@ import com.tom.rv2ide.databinding.LayoutBuildEnvironmentVersionBinding
 import com.tom.rv2ide.utils.FlutterMirror
 import com.tom.rv2ide.utils.PythonMirror
 import com.tom.rv2ide.utils.RgMirror
+import com.tom.rv2ide.utils.UbuntuEnvironment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,6 +118,36 @@ class ToolsManagerFragment : Fragment() {
       withContext(Dispatchers.IO) { com.tom.rv2ide.utils.HermesMirror.install(rnVersion, log::append) }
     } }
 
+    container.addEnvironmentDivider()
+
+    // Ubuntu（proot）：已安装时右侧是「管理」，菜单里是安装基础工具与卸载。
+    // 支持 arm64 与 v7a，所以不可用时的文案不能用通用的「仅 arm64 可用」。
+    val appContext = requireContext().applicationContext
+    val ubuntuInstalled = UbuntuEnvironment.isInstalled(appContext)
+    val ubuntuRow =
+        addToolRow(
+            container,
+            title = getString(R.string.tools_ubuntu_title),
+            meta = getString(R.string.tools_ubuntu_meta),
+            installed = ubuntuInstalled,
+            unavailable = !UbuntuEnvironment.isSupported(appContext),
+            unavailableMeta = getString(R.string.tools_ubuntu_unavailable),
+            onManage = { showUbuntuMenu() },
+        ) { confirmInstall(R.string.tools_ubuntu_title, R.string.tools_ubuntu_confirm,
+            R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
+          withContext(Dispatchers.IO) { UbuntuEnvironment.install(appContext, log::append) }
+        } }
+    if (ubuntuInstalled) {
+      // 统计要遍历上万个文件，放到后台；算完再回填，界面先显示「已安装」。
+      viewLifecycleOwner.lifecycleScope.launch {
+        val bytes = withContext(Dispatchers.IO) { UbuntuEnvironment.diskUsageBytes(appContext) }
+        if (_binding != null) {
+          ubuntuRow.versionMeta.text =
+              getString(R.string.tools_ubuntu_installed_size, com.tom.rv2ide.utils.MirrorSources.sizeText(bytes))
+        }
+      }
+    }
+
     container.addEnvironmentHint(R.string.tools_install_hint)
   }
 
@@ -145,15 +176,23 @@ class ToolsManagerFragment : Fragment() {
   private fun fallbackReactNativeVersion(): String =
       com.tom.rv2ide.utils.HermesMirror.defaultReactNativeVersion()
 
-  /** 复用版本行布局：图标 + 标题 + 描述 + 右侧动作按钮。 */
+  /**
+   * 复用版本行布局：图标 + 标题 + 描述 + 右侧动作按钮。
+   *
+   * @param unavailableMeta 不可用时的说明；为 null 时用通用的「仅 arm64 设备可用」
+   * @param onManage 已安装时右侧显示「管理」并调用它；为 null 时已安装的行没有按钮
+   * @return 这一行的视图，调用方可以稍后更新描述（例如异步算出的占用空间）
+   */
   private fun addToolRow(
       container: LinearLayout,
       title: String,
       meta: String,
       installed: Boolean,
       unavailable: Boolean,
+      unavailableMeta: String? = null,
+      onManage: (() -> Unit)? = null,
       onInstall: () -> Unit,
-  ) {
+  ): LayoutBuildEnvironmentVersionBinding {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     row.versionIcon.isVisible = true
     row.versionIcon.environmentBackground(
@@ -162,7 +201,7 @@ class ToolsManagerFragment : Fragment() {
     row.versionMeta.text =
         when {
           installed -> getString(R.string.tools_installed)
-          unavailable -> getString(R.string.tools_unavailable_arch)
+          unavailable -> unavailableMeta ?: getString(R.string.tools_unavailable_arch)
           else -> meta
         }
     if (installed) {
@@ -170,7 +209,12 @@ class ToolsManagerFragment : Fragment() {
       val padding = resources.getDimensionPixelSize(R.dimen.acs_ui_space_sm)
       row.root.setPaddingRelative(padding, padding, padding, padding)
       row.environmentBadge(getString(R.string.tools_installed_badge), current = true)
-      row.versionAction.isVisible = false
+      row.versionAction.isVisible = onManage != null
+      if (onManage != null) {
+        row.versionAction.setText(R.string.tools_manage_action)
+        row.versionAction.contentDescription = "${getString(R.string.tools_manage_action)} $title"
+        row.versionAction.setOnClickListener { onManage() }
+      }
     } else {
       row.versionAction.isVisible = true
       row.versionAction.setText(R.string.jdk_install_action)
@@ -182,6 +226,46 @@ class ToolsManagerFragment : Fragment() {
       row.versionAction.setOnClickListener { onInstall() }
     }
     container.addView(row.root)
+    return row
+  }
+
+  /** 已安装 Ubuntu 时的「管理」菜单：安装基础工具、卸载。 */
+  private fun showUbuntuMenu() {
+    if (!host.canStartOperation()) return
+    val appContext = requireContext().applicationContext
+    val items =
+        arrayOf(getString(R.string.tools_ubuntu_base_tools), getString(R.string.jdk_uninstall_action))
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(R.string.tools_ubuntu_title)
+        .setItems(items) { _, which ->
+          when (which) {
+            0 ->
+                confirmInstall(R.string.tools_ubuntu_base_title, R.string.tools_ubuntu_base_confirm,
+                    R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
+                  withContext(Dispatchers.IO) { UbuntuEnvironment.installBaseTools(appContext, log::append) }
+                }
+            1 -> confirmUninstallUbuntu(appContext)
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun confirmUninstallUbuntu(appContext: android.content.Context) {
+    val title = getString(R.string.tools_ubuntu_title)
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(title)
+        .setMessage(R.string.tools_ubuntu_uninstall_confirm)
+        .setPositiveButton(R.string.jdk_uninstall_action) { _, _ ->
+          performOperation(title, R.string.tools_uninstalling, R.string.tools_uninstall_ok,
+              R.string.tools_uninstall_failed) { log ->
+            val error = withContext(Dispatchers.IO) { UbuntuEnvironment.uninstall(appContext) }
+            error?.let(log::append)
+            error == null
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
   }
 
   private fun confirmInstall(

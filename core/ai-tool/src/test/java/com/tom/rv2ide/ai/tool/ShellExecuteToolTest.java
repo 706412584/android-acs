@@ -132,6 +132,48 @@ final class ShellExecuteToolTest {
     }
   }
 
+  /** 具有 root 或 adb 能力的后端：模型不能通过 backend 参数自行切换过去。 */
+  private static final class PrivilegedBackend extends RecordingBackend {
+    private final String name;
+    private final boolean root;
+
+    PrivilegedBackend(String id, boolean available, boolean root) {
+      super(id, available);
+      this.name = id;
+      this.root = root;
+    }
+
+    @Override
+    public String displayName() {
+      return name;
+    }
+
+    @Override
+    public boolean hasRootPrivileges() {
+      return root;
+    }
+
+    @Override
+    public boolean hasAdbPrivileges() {
+      return !root;
+    }
+  }
+
+  /** 显示名等于 id 的普通后端，便于从结果首行认出实际用了哪个后端。 */
+  private static final class NamedBackend extends RecordingBackend {
+    private final String name;
+
+    NamedBackend(String id, boolean available) {
+      super(id, available);
+      this.name = id;
+    }
+
+    @Override
+    public String displayName() {
+      return name;
+    }
+  }
+
   private static ToolContext context() {
     return ToolContext.builder().homePath(System.getProperty("java.io.tmpdir")).build();
   }
@@ -286,6 +328,133 @@ final class ShellExecuteToolTest {
     assertFalse(out.contains("已回退"), "空白 backend 等同省略，不应回退: " + out);
   }
 
+  // ---- 模型不能自行切到特权后端 ----
+
+  private static ToolResult runOn(ShellBackendRegistry registry, String requested) {
+    JSONObject args = new JSONObject().put("command", "true");
+    if (requested != null) {
+      args.put("backend", requested);
+    }
+    return new ShellExecuteTool(registry).execute(args, context());
+  }
+
+  @Test
+  void requestingRootOrAdbBackendIsRejectedWithoutRunningAnything() {
+    for (String privileged : new String[] {"root", "shizuku"}) {
+      ShellBackendRegistry registry = new ShellBackendRegistry();
+      NamedBackend termux = new NamedBackend("termux", true);
+      RecordingBackend root = new PrivilegedBackend("root", true, true);
+      RecordingBackend shizuku = new PrivilegedBackend("shizuku", true, false);
+      registry.register(termux);
+      registry.register(root);
+      registry.register(shizuku);
+      registry.setActiveId("termux");
+
+      ToolResult result = runOn(registry, privileged);
+
+      assertTrue(result.isError(), privileged + " 应被拒绝: " + result.getContent());
+      assertTrue(result.getContent().contains(privileged), result.getContent());
+      assertTrue(
+          result.getContent().contains("默认 shell 后端"),
+          "应说明由用户在设置里选择: " + result.getContent());
+      assertTrue(
+          termux.timeouts.isEmpty()
+              && root.timeouts.isEmpty()
+              && shizuku.timeouts.isEmpty(),
+          "被拒绝的调用不应执行任何后端");
+    }
+  }
+
+  @Test
+  void unavailablePrivilegedBackendIsRejectedInsteadOfSilentlyReplaced() {
+    // root 不可用时不能悄悄落到别的后端：模型会以为自己拿到了 root 身份。
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    NamedBackend termux = new NamedBackend("termux", true);
+    registry.register(termux);
+    registry.register(new PrivilegedBackend("root", false, true));
+    registry.setActiveId("termux");
+
+    ToolResult result = runOn(registry, "root");
+
+    assertTrue(result.isError(), result.getContent());
+    assertTrue(termux.timeouts.isEmpty(), "不应静默改用其他后端");
+  }
+
+  @Test
+  void switchingBetweenOrdinaryBackendsIsAllowed() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", true));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.register(new NamedBackend("ssh", true));
+    registry.setActiveId("termux");
+
+    ToolResult result = runOn(registry, "ubuntu");
+
+    assertFalse(result.isError(), result.getContent());
+    // 临时切换的后端在首行标「非默认」，界面据此显示强调色标签。
+    assertTrue(result.getContent().startsWith("[后端: ubuntu，非默认]"), result.getContent());
+  }
+
+  @Test
+  void defaultBackendHasNoNonDefaultMark() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", true));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.setActiveId("ubuntu");
+
+    // 不填 backend 与显式填默认后端，都不算切换。
+    for (String wanted : new String[] {null, "ubuntu"}) {
+      ToolResult result = runOn(registry, wanted);
+      assertFalse(result.isError(), result.getContent());
+      assertTrue(result.getContent().startsWith("[后端: ubuntu]"), result.getContent());
+    }
+  }
+
+  @Test
+  void switchingAwayFromPrivilegedDefaultIsAllowed() {
+    // 从特权默认后端切到普通后端是降低身份，不受限制。
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    RecordingBackend shizuku = new PrivilegedBackend("shizuku", true, false);
+    registry.register(shizuku);
+    registry.register(new NamedBackend("termux", true));
+    registry.setActiveId("shizuku");
+
+    ToolResult result = runOn(registry, "termux");
+
+    assertFalse(result.isError(), result.getContent());
+    assertTrue(result.getContent().startsWith("[后端: termux，非默认]"), result.getContent());
+    assertTrue(shizuku.timeouts.isEmpty(), "默认的特权后端不应被调用");
+    assertEquals("shizuku", registry.activeId(), "临时切换不得改动用户设置");
+  }
+
+  @Test
+  void privilegedDefaultStillRunsWhenOmittedOrNamedExplicitly() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    RecordingBackend root = new PrivilegedBackend("root", true, true);
+    registry.register(root);
+    registry.setActiveId("root");
+
+    assertFalse(runOn(registry, null).isError());
+    assertFalse(runOn(registry, "root").isError());
+    assertEquals(2, root.timeouts.size(), "用户选定的特权默认后端应正常执行");
+  }
+
+  @Test
+  void fallbackOntoPrivilegedBackendIsRejected() {
+    // 非受控注册表会回退：默认后端不可用、回退目标是特权后端时，不能让模型意外拿到特权身份。
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", false));
+    RecordingBackend root = new PrivilegedBackend("root", true, true);
+    registry.register(root);
+    registry.setActiveId("termux");
+
+    ToolResult result = runOn(registry, null);
+
+    assertTrue(result.isError(), result.getContent());
+    assertTrue(result.getContent().contains("root"), result.getContent());
+    assertTrue(root.timeouts.isEmpty(), "回退到特权后端的调用不应执行");
+  }
+
   // ---- 失败时的换后端提示 ----
 
   private static String runFailing(ShellBackendRegistry registry, String stderr) {
@@ -363,6 +532,48 @@ final class ShellExecuteToolTest {
     assertEquals(null, new ShellExecuteTool(null).promptSupplement("agent"));
     assertEquals(
         null, new ShellExecuteTool(new ShellBackendRegistry()).promptSupplement("agent"));
+  }
+
+  @Test
+  void promptSupplementDoesNotOfferPrivilegedBackendsToTheModel() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", true));
+    registry.register(new PrivilegedBackend("root", true, true));
+    registry.setActiveId("termux");
+
+    String supplement = new ShellExecuteTool(registry).promptSupplement("agent");
+
+    assertFalse(supplement.contains("- root:"), "不应向模型列出可切换的特权后端: " + supplement);
+    assertTrue(supplement.contains("- termux:"), supplement);
+    assertTrue(
+        supplement.contains("只能由用户在设置里选用"),
+        "应说明特权后端由用户选择: " + supplement);
+  }
+
+  @Test
+  void promptSupplementStillNamesAPrivilegedDefaultSoTheModelKnowsTheIdentity() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new PrivilegedBackend("shizuku", true, false));
+    registry.register(new NamedBackend("termux", true));
+    registry.setActiveId("shizuku");
+
+    String supplement = new ShellExecuteTool(registry).promptSupplement("agent");
+
+    assertTrue(supplement.contains("- shizuku:"), "默认后端必须列出: " + supplement);
+    assertTrue(supplement.contains("当前默认"), supplement);
+    assertTrue(supplement.contains("- termux:"), "可切换的普通后端应列出: " + supplement);
+  }
+
+  @Test
+  void backendParameterDescriptionDoesNotPromiseAutomaticFallback() throws Exception {
+    String description =
+        new ShellExecuteTool(null)
+            .getParameters()
+            .getJSONObject("properties")
+            .getJSONObject("backend")
+            .getString("description");
+    assertFalse(description.contains("自动回退"), description);
+    assertTrue(description.contains("报错"), description);
   }
 
   // ---- 元数据 / 失败分支 / 后台执行 / 输出截断 ----
@@ -618,15 +829,29 @@ final class ShellExecuteToolTest {
   }
 
   @Test
-  void permissionDeniedAlsoTriggersTheBackendHint() {
-    // 权限拒绝与「找不到命令」一样，换个后端往往能解决。
+  void backendHintNeverSuggestsPrivilegedBackends() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new FailingBackend("termux", "git: command not found", true));
+    registry.register(new PrivilegedBackend("root", true, true));
+    registry.setActiveId("termux");
+
+    String out = runFailing(registry, "not found");
+    assertTrue(out.contains("提示"), out);
+    assertFalse(out.contains("换后端可能解决"), "没有可切换的后端时不应建议换后端: " + out);
+    assertFalse(out.contains("- root:"), "不应建议特权后端: " + out);
+  }
+
+  @Test
+  void permissionDeniedDoesNotTriggerTheBackendHint() {
+    // permission denied 多半是「命令在，但当前身份没权限」，换后端不一定能解决；
+    // 把它算作「找不到命令」等于引导模型去要权限更高的后端。
     ShellBackendRegistry registry = new ShellBackendRegistry();
     registry.register(new FailingBackend("shizuku", "sh: /data/x: Permission denied", false));
     registry.register(new FailingBackend("termux", "", true));
     registry.setActiveId("shizuku");
 
     String out = runFailing(registry, "Permission denied");
-    assertTrue(out.contains("提示"), out);
+    assertFalse(out.contains("[提示"), out);
   }
 
   @Test

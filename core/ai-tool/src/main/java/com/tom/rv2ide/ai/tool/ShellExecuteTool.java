@@ -31,13 +31,19 @@ import org.json.JSONObject;
 /**
  * 执行 shell 命令。
  *
- * <p>后端由 {@link ShellBackendRegistry} 决定：优先用配置选定的后端，不可用时回退，
- * 并在结果里如实说明实际使用的后端——权限级别不同，能执行的命令也不同。
+ * <p>后端由 {@link ShellBackendRegistry} 决定：优先用配置选定的后端；不可用时是否
+ * 回退由注册表决定（受控模式不回退）。结果里如实说明实际使用的后端——身份不同，
+ * 能执行的命令也不同。
  *
  * <p><b>模型可临时指定后端</b>（{@code backend} 参数）：默认走用户设置的后端，
- * 但「这条命令需要 adb 权限」还是「需要 git」只有模型自己知道，因此允许它为单次
- * 调用指定后端，且不改动用户设置。指定不可用的后端会回退并在结果里说明原因——
- * 直接失败会让模型卡在「选对了却执行不了」，而它往往不知道那台设备没装该后端。
+ * 但「这条命令依赖另一个后端独有的能力」只有模型自己知道，因此允许它为单次
+ * 调用指定后端，且不改动用户设置。
+ *
+ * <p><b>模型不能自行切到特权后端</b>：具有 root 或 adb 能力的后端只能由用户在设置里
+ * 选为默认。模型用 {@code backend} 参数指定它们，或注册表回退落到它们时，一律拒绝
+ * 执行——是否以特权身份运行必须由用户决定，不能由一次模型调用自行提权。反向不受
+ * 限制：默认后端是特权后端时，模型仍可为单条命令改用普通后端（降低身份），结果里
+ * 如实标出实际后端。
  *
  * <p>命令因找不到可执行文件而失败时，结果里追加「可换哪个后端」的提示，但
  * **不自动重试**：同一条命令在两个后端各跑一次可能重复副作用，且「命令找不到」
@@ -71,6 +77,9 @@ public final class ShellExecuteTool extends BaseTool {
    */
   private static final long MIN_TIMEOUT_MS = 1_000L;
 
+  /** 结果首行 {@code [后端: 名称，非默认]} 里的「非默认」标记，界面按它显示强调色标签。 */
+  public static final String NON_DEFAULT_MARK = "，非默认";
+
   private final ShellBackendRegistry registry;
 
   public ShellExecuteTool(ShellBackendRegistry registry) {
@@ -86,8 +95,7 @@ public final class ShellExecuteTool extends BaseTool {
   public String getDescription() {
     return "在本机执行 shell 命令并返回退出码与输出。"
         + "可用于运行脚本、查看文件、调用系统命令。"
-        + "命令由「后端」执行：一个提供 adb/root 权限（pm/am/logcat），"
-        + "另一个提供命令行工具链（git/node/python）。"
+        + "命令由「后端」执行，后端决定这条命令能用到的工具和权限，有哪些见工具说明。"
         + "默认用用户设置的后端；需要另一个后端的能力时，用 backend 参数临时指定。"
         + "命令耗时长且你暂时不需要结果时，用 run_in_background 后台执行："
         + "立即返回任务 id，完成时会自动通知，中间可以继续做别的事。";
@@ -122,7 +130,12 @@ public final class ShellExecuteTool extends BaseTool {
    * 事实，静态模板写不出来；而模型恰恰需要这个事实才能一次选对后端。不写清楚的话，
    * 它会用默认后端跑 {@code git}，失败后反复重试同一条命令。
    *
-   * <p>只有一个可用后端时不啰嗦——直接说明没有可选项，避免模型浪费时间纠结。
+   * <p>只有一个可切换的后端时不啰嗦——直接说明没有可选项，避免模型浪费时间纠结。
+   *
+   * <p><b>特权后端不向模型推荐</b>：具有 root 或 adb 能力的后端只能由用户选为默认，
+   * 模型不能通过 {@code backend} 参数切过去，所以除「它就是当前默认」之外一律不列出。
+   * 默认后端是特权后端时仍要列出并标明——模型必须知道「不填 backend 时命令以什么
+   * 身份执行」。
    */
   @Override
   public String promptSupplement(String executionMode) {
@@ -139,15 +152,26 @@ public final class ShellExecuteTool extends BaseTool {
     // 就足够标出「当前默认」。
     String activeId = registry.activeId();
     ShellBackend active = activeId == null ? null : registry.get(activeId);
-    // 「当前默认」标记只在有得选时才有意义——单后端下它既无信息量，也没有配套的
-    // 选择指引（见下），只会让输出显得自相矛盾。
-    boolean hasChoice = available.size() > 1;
+
+    List<ShellBackend> offered = new java.util.ArrayList<>();
+    boolean hasUnselectablePrivileged = false;
+    for (ShellBackend backend : available) {
+      if (isPrivileged(backend) && backend != active) {
+        hasUnselectablePrivileged = true;
+        continue;
+      }
+      offered.add(backend);
+    }
+
+    // 「当前默认」标记与选择指引只在有得选时才有意义——单后端下既无信息量，
+    // 也会和「用 backend 参数切换」的指引自相矛盾。
+    boolean hasChoice = offered.size() > 1;
 
     StringBuilder sb = new StringBuilder();
     sb.append("后端决定这条命令能用到什么：");
-    for (ShellBackend backend : available) {
+    for (ShellBackend backend : offered) {
       sb.append("\n- ").append(backend.id()).append(": ").append(backend.capabilitySummary());
-      if (hasChoice && active != null && active == backend) {
+      if (hasChoice && backend == active) {
         sb.append("（当前默认）");
       }
     }
@@ -158,6 +182,9 @@ public final class ShellExecuteTool extends BaseTool {
               + "仅当命令依赖另一个后端的独有能力时，才在本次调用里填 backend 参数指定它"
               + "——它只作用于这一次调用，不会改动用户设置，用完不必切回。"
               + "若拿不准，先用默认后端试一次：失败时结果里会提示可换的后端。");
+    }
+    if (hasUnselectablePrivileged) {
+      sb.append("\n以 root 或 adb 身份执行的后端只能由用户在设置里选用，你不能用 backend 参数切换过去。");
     }
     return sb.toString();
   }
@@ -205,7 +232,7 @@ public final class ShellExecuteTool extends BaseTool {
                             "**通常不需要填**——省略即用用户设置的后端。"
                                 + "仅当本次命令依赖某个后端独有的能力时才指定，"
                                 + "用完不必切回（它只作用于这一次调用，不改用户设置）。"
-                                + "取值见工具说明；指定不可用的后端会自动回退并说明原因。"))
+                                + "只能填工具说明里列出的后端；指定不可用的后端会报错并说明原因。"))
                 .put(
                     "run_in_background",
                     new JSONObject()
@@ -232,11 +259,34 @@ public final class ShellExecuteTool extends BaseTool {
 
     // 模型可为单次调用临时指定后端（见 backend 参数说明）；省略时用用户配置的后端。
     String requestedBackend = input.optString("backend", "").trim();
-    ShellBackendRegistry.Resolution resolution = registry.forContext(context).resolve(requestedBackend);
+    ShellBackendRegistry scoped = registry.forContext(context);
+    // 模型点名要特权后端（root/adb）时直接拒绝，不看它可不可用：否则「要 root 但 root
+    // 不可用」会落到别的后端，模型以为自己拿到了特权身份。唯一的例外是用户自己把
+    // 特权后端设成了默认——此时点名它等同于不填，放行。
+    ShellBackend requested = requestedBackend.isEmpty() ? null : scoped.get(requestedBackend);
+    if (isPrivileged(requested) && !requested.id().equals(scoped.activeId())) {
+      return error(
+          "AI 不能自行切换到「"
+              + requested.displayName()
+              + "」后端：以 root 或 adb 身份执行只能由用户选择。如需使用，"
+              + "请让用户在 AI 设置里把默认 shell 后端改为「"
+              + requested.displayName()
+              + "」。");
+    }
+    ShellBackendRegistry.Resolution resolution = scoped.resolve(requestedBackend);
     if (!resolution.isUsable()) {
       return error("没有可用的 shell 后端。" + resolution.getFallbackReason());
     }
     ShellBackend backend = resolution.getBackend();
+    // 非受控的注册表会回退。落点是特权后端、而用户选的默认又不是它时同样拒绝——
+    // 用户没有选择以特权身份运行，回退不能替用户做这个决定。
+    if (isPrivileged(backend) && !backend.id().equals(scoped.activeId())) {
+      return error(
+          "没有可用的 shell 后端：原后端不可用，而回退目标「"
+              + backend.displayName()
+              + "」以 root 或 adb 身份执行，AI 不能自行切换。"
+              + "可改用其他后端，或让用户在 AI 设置里调整默认 shell 后端。");
+    }
 
     String cwd = input.optString("cwd", "").trim();
     if (cwd.isEmpty() && context != null) {
@@ -275,7 +325,14 @@ public final class ShellExecuteTool extends BaseTool {
     }
 
     StringBuilder sb = new StringBuilder();
-    sb.append("[后端: ").append(backend.displayName()).append("]\n");
+    // 实际后端不是用户的默认后端时标「非默认」：模型能看出这条命令换了执行环境，
+    // 界面的工具卡片也按这一行显示后端标签（格式改动要同步 ToolMessageComponents）。
+    boolean nonDefault = registry != null && !backend.id().equals(registry.activeId());
+    sb.append("[后端: ").append(backend.displayName());
+    if (nonDefault) {
+      sb.append(NON_DEFAULT_MARK);
+    }
+    sb.append("]\n");
     // 回显工作目录：让模型**看到**自己站在哪，而不是只能从参数描述里推断。
     //
     // 实测问题：模型不知道默认 cwd 就是项目根，于是每次都在命令里写
@@ -364,22 +421,25 @@ public final class ShellExecuteTool extends BaseTool {
   private void appendBackendHintIfExecutableMissing(
       StringBuilder sb, ShellRequest.ShellResult result, ShellBackend backend) {
     String combined = (result.getStdout() + "\n" + result.getStderr()).toLowerCase();
+    // 不含 permission denied：它多半表示「命令在，但当前身份没权限」，换个普通后端
+    // 未必能解决；把它算进来等于引导模型去要权限更高的后端。
     boolean missing =
         combined.contains("inaccessible or not found")
             || combined.contains("command not found")
             || combined.contains("not found")
-            || combined.contains("no such file or directory")
-            || combined.contains("permission denied");
+            || combined.contains("no such file or directory");
     if (!missing) {
       return;
     }
 
-    // 列出**其它**可用后端的能力，让模型知道还有什么选择；没有别的可用后端时只说明现状。
+    // 列出**其它**可切换后端的能力，让模型知道还有什么选择；没有别的可用后端时只说明现状。
     StringBuilder others = new StringBuilder();
     // 用 isPresent() 而不是 isAvailable()：这里只是给模型列「还能试哪些」，
     // 不该为它 fork su 触发一次 root 授权探测。
     for (ShellBackend candidate : registry.all()) {
-      if (candidate == backend || !candidate.isPresent()) {
+      // 按 id 排除当前后端：实际执行用的可能是注册表里那个后端的受控包装，不是同一个实例。
+      // 特权后端不列：模型不能自行切换过去，列了只会诱导它去尝试。
+      if (candidate.id().equals(backend.id()) || !candidate.isPresent() || isPrivileged(candidate)) {
         continue;
       }
       others.append("\n- ").append(candidate.id()).append(": ").append(candidate.capabilitySummary());
@@ -395,6 +455,15 @@ public final class ShellExecuteTool extends BaseTool {
       sb.append("\n换后端可能解决，填 backend 参数即可（仅作用于本次调用）：").append(others);
     }
     sb.append("]");
+  }
+
+  /**
+   * 是否为模型不能自行切换到的特权后端（root 或 adb 身份）。
+   *
+   * <p>按能力标志判断而不按 id：以后新增的特权后端会自动归入，不必再改这里。
+   */
+  static boolean isPrivileged(ShellBackend backend) {
+    return backend != null && (backend.hasRootPrivileges() || backend.hasAdbPrivileges());
   }
 
   /** 中间截断：保留首尾，中间标注省略量。大输出优先走 {@link ToolOutputSpill} 落盘。 */

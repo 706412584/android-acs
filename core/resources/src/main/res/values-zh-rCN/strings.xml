@@ -192,6 +192,14 @@
   <string name="ai_agent_shell_backend_shizuku">Shizuku（adb；以 root 启动时为 root）</string>
   <string name="ai_agent_shell_backend_root">Root（su，需要设备已 root）</string>
   <string name="ai_agent_shell_backend_ssh">远程服务器 (SSH)</string>
+  <string name="ai_agent_shell_backend_ubuntu">Ubuntu（proot，有 apt；无 adb/root）</string>
+  <string name="ubuntu_env_title">Ubuntu 环境</string>
+  <string name="ubuntu_env_need_install">使用 Ubuntu 后端前需要先安装 Ubuntu 环境（下载约 35MB，安装后约 150MB）。现在安装吗？</string>
+  <string name="ubuntu_env_install">安装</string>
+  <string name="ubuntu_env_installing">正在安装 Ubuntu 环境</string>
+  <string name="ubuntu_env_install_done">Ubuntu 环境已安装</string>
+  <string name="ubuntu_env_install_failed">安装失败，原因见上方日志</string>
+  <string name="ubuntu_env_unsupported">当前安装包不含本机架构的 proot，无法使用 Ubuntu 环境</string>
 
   <!-- AI Agent: SSH 连接设置 -->
   <string name="ai_agent_ssh_title">SSH 连接</string>

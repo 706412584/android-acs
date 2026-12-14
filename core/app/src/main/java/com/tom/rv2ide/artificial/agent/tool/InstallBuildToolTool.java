@@ -156,6 +156,33 @@ public final class InstallBuildToolTool extends BaseTool {
                       });
               }
             }));
+    // ubuntu：arg 可选，填 base-tools 时装好后接着安装基础工具。安装与工具链页、设置页同源
+    // （UbuntuEnvironment），context 取 Utils.getApp()，理由见 installSdkPackage。
+    table.put(
+        "ubuntu",
+        new ToolEntry(
+            "Ubuntu 26.04（proot）",
+            "完整的 Ubuntu 用户空间，有 apt，可装 Termux 装不上的 glibc 软件。装好后 shell_execute "
+                + "可用 backend=ubuntu。下载约 35MB，安装后约 150MB。",
+            "可选。填 base-tools 时装好后再安装基础工具（curl、git、python3-pip 等）",
+            new Installer() {
+              @Override
+              public boolean install(String arg, OnLine onLine) {
+                android.content.Context app = Utils.getApp();
+                kotlin.jvm.functions.Function1<String, kotlin.Unit> out =
+                    line -> {
+                      onLine.accept(line);
+                      return kotlin.Unit.INSTANCE;
+                    };
+                if (!com.tom.rv2ide.utils.UbuntuEnvironment.install(app, out)) {
+                  return false;
+                }
+                if (arg != null && "base-tools".equals(arg.trim())) {
+                  return com.tom.rv2ide.utils.UbuntuEnvironment.installBaseTools(app, out);
+                }
+                return true;
+              }
+            }));
     table.put(
         "node",
         new ToolEntry(

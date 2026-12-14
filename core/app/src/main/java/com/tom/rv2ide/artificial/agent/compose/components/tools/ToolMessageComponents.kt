@@ -136,6 +136,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import androidx.compose.foundation.layout.widthIn
 
 internal val DiffAddBg: Color
     @Composable get() = MaterialTheme.semanticColors.diffAddBg
@@ -287,6 +288,10 @@ internal fun ToolMessageBody(
                     notifications =
                         if (!running) parseToolNotifications(message.content) else emptyList(),
                     filePath = extractFilePathArg(message.toolArgs),
+                    shellBackend =
+                        if (!running && message.toolName == "shell_execute") {
+                          parseShellBackendTag(message.content)
+                        } else null,
                 )
               }
         }
@@ -298,6 +303,7 @@ internal fun ToolMessageBody(
   val todoData = derived?.todo
   val webSearchData = derived?.webSearch
   val notifications = derived?.notifications.orEmpty()
+  val shellBackend = derived?.shellBackend
 
   // 执行中也可折叠/展开（如 bash 刷屏时可收起只看标题行），无论当前是否有输出；无输出时折叠态无内容，但保持可点击与箭头一致
   val hasLiveOutput = !liveOutput.isNullOrBlank()
@@ -397,6 +403,11 @@ internal fun ToolMessageBody(
                     modifier = Modifier.weight(1f, fill = false))
               }
             }
+          }
+          if (shellBackend != null) {
+            Spacer(Modifier.width(Spacing.sm))
+            ShellBackendBadge(shellBackend)
+            Spacer(Modifier.width(Spacing.xs))
           }
           if (running) {
             // 运行中的这条：行尾用统一的涟漪场景文案说明「正在做什么」。工具名在开始执行前
@@ -630,7 +641,48 @@ private data class ToolMessageDerived(
     val webSearch: ParsedWebSearchResult?,
     val notifications: List<ToolNotificationInfo>,
     val filePath: String?,
+    val shellBackend: ShellBackendTag? = null,
 )
+
+/** shell_execute 结果首行里的后端：显示名，以及它是不是用户的默认后端。 */
+internal data class ShellBackendTag(val label: String, val nonDefault: Boolean)
+
+/**
+ * 从 shell_execute 结果首行 `[后端: 名称]` 或 `[后端: 名称，非默认]` 取出后端。
+ *
+ * <p>格式由 [com.tom.rv2ide.ai.tool.ShellExecuteTool] 生成，「非默认」标记直接引用它的常量，
+ * 两边不会各写一份。首行不是这个格式（旧会话、报错结果）时返回 null，标题行不显示标签。
+ */
+internal fun parseShellBackendTag(content: String): ShellBackendTag? {
+  val first = content.lineSequence().firstOrNull()?.trim() ?: return null
+  val prefix = "[后端: "
+  if (!first.startsWith(prefix) || !first.endsWith("]")) {
+    return null
+  }
+  val body = first.removePrefix(prefix).removeSuffix("]")
+  val mark = com.tom.rv2ide.ai.tool.ShellExecuteTool.NON_DEFAULT_MARK
+  val nonDefault = body.endsWith(mark)
+  val label = body.removeSuffix(mark).trim()
+  return if (label.isEmpty()) null else ShellBackendTag(label, nonDefault)
+}
+
+/** 标题行里的后端标签。非默认后端用强调色：命令换了执行环境，用户一眼就能看出来。 */
+@Composable
+private fun ShellBackendBadge(tag: ShellBackendTag) {
+  val colors = MaterialTheme.colorScheme
+  Text(
+      text = tag.label,
+      color = if (tag.nonDefault) colors.onTertiaryContainer else colors.onSurfaceVariant,
+      style = MaterialTheme.typography.labelSmall,
+      fontWeight = if (tag.nonDefault) FontWeight.SemiBold else FontWeight.Normal,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier =
+          Modifier.widthIn(max = 140.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(if (tag.nonDefault) colors.tertiaryContainer else colors.surfaceVariant)
+              .padding(horizontal = 6.dp, vertical = 2.dp))
+}
 
 internal data class ToolNotificationInfo(
     val summary: String,

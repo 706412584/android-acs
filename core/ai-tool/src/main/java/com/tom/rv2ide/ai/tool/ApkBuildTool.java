@@ -114,7 +114,7 @@ public final class ApkBuildTool extends BaseTool {
     String unsigned = inputDir + ".unsigned.apk";
 
     String cwd = context == null ? "" : context.getHomePath();
-    ShellBackendRegistry.Resolution resolution = registry.forContext(context).resolveActive();
+    ShellBackendRegistry.Resolution resolution = ToolchainBackend.resolve(registry, context);
     if (!resolution.isUsable()) {
       return error("没有可用的 shell 后端。请在设置里启用 Termux 或 Shizuku 后端。");
     }

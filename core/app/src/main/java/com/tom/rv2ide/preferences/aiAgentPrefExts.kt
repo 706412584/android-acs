@@ -3373,12 +3373,14 @@ private class ShellBackendPreference(
     override val summary: Int? = null,
 ) : BasePreference() {
 
-  private val values = arrayOf("termux", "shizuku", "root", SSH_BACKEND_ID)
+  private val values =
+      arrayOf("termux", com.tom.rv2ide.utils.UbuntuEnvironment.BACKEND_ID, "shizuku", "root", SSH_BACKEND_ID)
 
   /** 选项文案走字符串资源（新增的 ssh 项不能硬编码中文）。 */
   private fun shown(context: Context) =
       arrayOf(
           context.getString(R.string.ai_agent_shell_backend_termux),
+          context.getString(R.string.ai_agent_shell_backend_ubuntu),
           context.getString(R.string.ai_agent_shell_backend_shizuku),
           context.getString(R.string.ai_agent_shell_backend_root),
           context.getString(R.string.ai_agent_shell_backend_ssh))
@@ -3400,6 +3402,18 @@ private class ShellBackendPreference(
     com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
         .setTitle(R.string.ai_agent_shell_backend_title)
         .setSingleChoiceItems(labels, values.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+          val ubuntuId = com.tom.rv2ide.utils.UbuntuEnvironment.BACKEND_ID
+          if (values[which] == ubuntuId &&
+              !com.tom.rv2ide.utils.UbuntuEnvironment.isInstalled(context)) {
+            // 与 ssh 同理：没装好就切过去，AI 每次执行命令都会报「后端不可用」。
+            // 这里不落盘，先引导安装，装好后再切换（那是用户刚刚表达的意图）。
+            dialog.dismiss()
+            UbuntuInstallDialog.confirmAndInstall(context) {
+              agentPrefs(context).edit().putString("shell_backend", ubuntuId).apply()
+              preference.summary = labels[values.indexOf(ubuntuId)]
+            }
+            return@setSingleChoiceItems
+          }
           if (values[which] == SSH_BACKEND_ID && sshProfiles(context).active() == null) {
             // 没配置连接就切到 ssh，会让 AI 每次执行命令都失败且看不出原因。
             // 这里不落盘、不切换，直接引导用户去配置（而不是静默切换）。

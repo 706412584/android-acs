@@ -18,7 +18,8 @@
 /*
  * 通用助手 —— 终端（PTY 渲染 + 容器执行）。
  *
- * **本模块不得依赖任何 ACS 模块**（与 assistant:ui 同一约束）。
+ * **本模块不得依赖任何 ACS 模块**（与 assistant:ui 同一约束）。`:proot` 是例外：
+ * 它自己不依赖任何 ACS 模块，IDE 与本模块共用它，不会把 IDE 的底座带进来。
  *
  * 终端能力由两部分组成：
  *
@@ -27,9 +28,8 @@
  *    不自己编译 native、也不搬那 22 个源文件——参考实现
  *    D:/app/android/android 已验证这条路可行（见其 app/build.gradle.kts:169-171）。
  *
- * 2. **执行体**：proot 进 Linux 容器（rootfs 运行时下载）。
- *    proot 全套以 lib*.so 形式放 jniLibs（nativeLibraryDir 是 App 私有目录里
- *    唯一允许 execve 的位置，targetSdk 29+ 下 filesDir 会被 W^X 拒绝）。
+ * 2. **执行体**：proot 进 Linux 容器（rootfs 运行时下载）。实现在 `:proot` 模块，
+ *    proot 二进制也随它打包。
  */
 
 import com.tom.rv2ide.build.config.BuildConfig
@@ -78,7 +78,7 @@ dependencies {
   implementation(libs.common.kotlin)
   implementation(libs.androidx.annotation)
 
-  // tar.gz 解压：Android 框架没有 tar 解析（只有 toybox 的 tar 命令，
-  // 旧版本选项不全且要额外 spawn 进程）。版本与 core/app 保持一致。
-  implementation("org.apache.commons:commons-compress:1.21")
+  // 容器运行时（proot 启动、rootfs 安装）。用 api：独立助手的终端页直接使用
+  // LinuxContainer 与 RootfsInstaller 这两个类型。
+  api(projects.proot)
 }

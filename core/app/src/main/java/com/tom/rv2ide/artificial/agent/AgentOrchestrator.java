@@ -2673,6 +2673,11 @@ public final class AgentOrchestrator {
   public ShellBackendRegistry buildShellBackends() {
     ShellBackendRegistry registry = new ShellBackendRegistry();
     registry.register(new TermuxShellBackend(appContext));
+    // Ubuntu 紧跟 Termux：它不可用（未安装）时回退到 Termux 最合理。安装包不含本机架构的
+    // proot 时不注册，已保存的默认后端 ubuntu 会被注册表当作未知 id，自动回到 Termux。
+    if (UbuntuShellBackend.isSupported(appContext)) {
+      registry.register(new UbuntuShellBackend(appContext));
+    }
     registry.register(new ShizukuShellBackend(appContext));
     // 共享实例：探测缓存跨运行复用（见 RootShellBackend.shared 的说明）。
     registry.register(com.tom.rv2ide.ai.tool.RootShellBackend.shared());

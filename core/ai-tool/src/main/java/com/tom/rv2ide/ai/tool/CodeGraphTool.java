@@ -190,7 +190,7 @@ public final class CodeGraphTool extends BaseTool {
       return error("action=" + action + " 需要 query 参数。");
     }
 
-    ShellBackendRegistry.Resolution resolution = registry.forContext(context).resolveActive();
+    ShellBackendRegistry.Resolution resolution = ToolchainBackend.resolve(registry, context);
     if (!resolution.isUsable()) {
       return error(
           "没有可用的 shell 后端，无法执行 codegraph。请在设置里启用 Termux 或 Shizuku 后端。");

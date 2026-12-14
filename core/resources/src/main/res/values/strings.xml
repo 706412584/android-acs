@@ -197,6 +197,14 @@
   <string name="ai_agent_shell_backend_shizuku">Shizuku (adb; root when started as root)</string>
   <string name="ai_agent_shell_backend_root">Root (su, device must be rooted)</string>
   <string name="ai_agent_shell_backend_ssh">Remote server (SSH)</string>
+  <string name="ai_agent_shell_backend_ubuntu">Ubuntu (proot, with apt; no adb/root)</string>
+  <string name="ubuntu_env_title">Ubuntu environment</string>
+  <string name="ubuntu_env_need_install">The Ubuntu backend needs the Ubuntu environment first (about 35 MB download, about 150 MB installed). Install it now?</string>
+  <string name="ubuntu_env_install">Install</string>
+  <string name="ubuntu_env_installing">Installing Ubuntu environment</string>
+  <string name="ubuntu_env_install_done">Ubuntu environment installed</string>
+  <string name="ubuntu_env_install_failed">Installation failed, see the log above</string>
+  <string name="ubuntu_env_unsupported">This build has no proot for this device architecture, so the Ubuntu environment is unavailable</string>
 
   <!-- AI Agent: SSH connection settings -->
   <string name="ai_agent_ssh_title">SSH connection</string>

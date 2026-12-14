@@ -31,8 +31,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import com.assistant.termux.AssistantSessionClient
 import com.assistant.termux.AssistantViewClient
-import com.assistant.termux.LinuxContainer
-import com.assistant.termux.RootfsInstaller
+import com.assistant.termux.TerminalColors
+import com.tom.rv2ide.proot.LinuxContainer
+import com.tom.rv2ide.proot.RootfsInstaller
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import kotlin.concurrent.thread
@@ -87,7 +88,7 @@ class TerminalActivity : ComponentActivity() {
           "proot 组件缺失：${missing.joinToString("、")}\n" +
               "这通常是打包问题（jniLibs 未被解压到 nativeLibraryDir）。"
         }
-        else -> "还没有 Linux 环境。需要下载一次 Ubuntu 系统（约 30MB），之后可离线使用。"
+        else -> "还没有 Linux 环境。需要下载一次 Ubuntu 系统（约 35MB），之后可离线使用。"
       }
 
   private fun buildSetupLayer(): LinearLayout =
@@ -131,7 +132,7 @@ class TerminalActivity : ComponentActivity() {
   }
 
   private fun installRootfs() {
-    // 安装要下载 30MB 并解压上万个文件，绝不能放主线程。
+    // 安装要下载 35MB 并解压上万个文件，绝不能放主线程。
     thread(name = "rootfs-install") {
       val installer = RootfsInstaller(container)
       val error =
@@ -168,7 +169,7 @@ class TerminalActivity : ComponentActivity() {
   private fun startTerminal(root: ViewGroup) {
     // 必须在建 TerminalSession **之前**：emulator 构造时会把当时的配色方案拷进实例，
     // 改晚了这一屏就是白字白底（实测过）。
-    container.applyDarkColorScheme()
+    TerminalColors.applyDarkColorScheme()
 
     val tv =
         TerminalView(this, null).apply {
@@ -193,8 +194,8 @@ class TerminalActivity : ComponentActivity() {
         } else {
           listOf("/bin/bash", "-lc", runCmd)
         }
-    val argv = container.buildArgv(guestArgs)
-    val env = container.buildEnv()
+    val argv = container.terminalArgv(guestArgs)
+    val env = container.terminalEnvironment()
     val sess =
         TerminalSession(
             argv.first(),

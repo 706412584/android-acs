@@ -1,0 +1,58 @@
+# PRoot 二进制的来源与校验值
+
+本目录 `src/main/jniLibs/` 下的 `lib*.so` 不是共享库，而是可执行程序与它们的运行库。
+改名成 `lib*.so` 只是为了通过 Android 安装器的文件名规则：`nativeLibraryDir` 是 App
+私有目录里唯一允许 execve 的位置。
+
+## 许可证
+
+proot 以 GPL-2.0-or-later 发布，talloc（libtalloc）以 LGPL-3.0-or-later 发布，
+libandroid-shmem 以 BSD-3-Clause 发布。分发这些二进制时必须能提供对应的源码：
+三个项目都来自 Termux 的构建仓库 <https://github.com/termux/termux-packages>，
+对应的包目录是 `packages/proot`、`packages/libtalloc`、`packages/libandroid-shmem`。
+
+## armeabi-v7a（取自 Termux 官方包）
+
+官方包索引：`https://packages.termux.dev/apt/termux-main/dists/stable/main/binary-arm/Packages`。
+下载日期 2026-12-14。每个 deb 都与索引里的 `SHA256` 字段比对通过后再解包。
+
+| 文件 | 来自 | deb 内的路径 | 字节数 | sha256 |
+|---|---|---|---|---|
+| `libproot.so` | `proot` 5.1.107.105 | `usr/bin/proot` | 195796 | `7db78b36d0ad173da0fa62d3130dd7c6e0a5fb2bd5c317ffaffccb6529372901` |
+| `libproot-loader.so` | `proot` 5.1.107.105 | `usr/libexec/proot/loader` | 5632 | `7c3d9f74b8c8a87c46766d8bbeebeabf24cc4de507690ab04ba7f0190a598500` |
+| `libtalloc.so` | `libtalloc` 2.5.0 | `usr/lib/libtalloc.so.2.5.0` | 21168 | `a376ac7cbd18e6777657328c701b4979610473811761edc0fdb0ec388d8504af` |
+| `libandroid-shmem.so` | `libandroid-shmem` 0.7 | `usr/lib/libandroid-shmem.so` | 11028 | `ef35602fa6c8bca9081af1594fabeacbd98b6e8921dd6be54484291933b8040f` |
+
+32 位架构没有 `loader32`，运行时也不设置 `PROOT_LOADER_32`。
+
+## arm64-v8a（沿用仓库里原有的文件）
+
+这五个文件原先在 `assistant/termux/src/main/jniLibs/arm64-v8a/`，用 `git mv` 移到本目录，
+内容没有改动。
+
+| 文件 | 字节数 | sha256 |
+|---|---|---|
+| `libproot.so` | 258576 | `ea2c0c66f9fff9890625418ae5cb0d5da77063e4305d2c11e0265e1accc4bdd2` |
+| `libproot-loader.so` | 18136 | `1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5` |
+| `libproot-loader32.so` | 6244 | `c429996fee730e1a4fe12625b22dab5a5bc2847a4cae274d36fd4a19cd8299a8` |
+| `libtalloc.so` | 33592 | `160d39bc0d7ed946f22310d1d6f20addda21b02b0972dffe929fe49951543941` |
+| `libandroid-shmem.so` | 14432 | `84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731` |
+
+与 Termux 官方 `proot` 5.1.107.105 的 aarch64 包（2026-12-14 核对）对照：
+
+- `libproot-loader.so`、`libproot-loader32.so` 与官方包里的 `loader`、`loader32` 逐字节相同。
+- `libandroid-shmem.so` 与官方 `libandroid-shmem` 0.7 包里的文件逐字节相同。
+- `libproot.so` **不是**官方包里的 `usr/bin/proot`（官方文件 295928 字节）。它的来源无法确认，
+  只知道是 termux-packages 这一系的构建产物（内含 `/data/data/com.termux/...` 路径，
+  由 clang 21 与 22 构建）。它已在真机上验证过能配合官方的 loader 工作。
+- `libtalloc.so` 与官方 `libtalloc` 2.5.0 包里的文件大小相同（33592 字节）但内容不同，
+  应是同一版本的另一次构建。
+
+因此 arm64 与 armv7 两种架构的 proot 不是同一次构建的产物。如果 arm64 上遇到 proot
+本身的问题，可以把 arm64 的 `libproot.so` 换成官方 5.1.107.105 的 `usr/bin/proot`
+（sha256 以官方索引为准），并更新上表。
+
+## 重新获取 v7a 文件的方法
+
+从官方索引读出 `Filename` 与 `SHA256`，下载后校验，再解出上表「deb 内的路径」一列的文件。
+`libtalloc` 在官方仓库里的目录是 `pool/main/libt/libtalloc/`。

@@ -164,6 +164,19 @@
   <string name="tools_install_ok">Installed %s</string>
   <string name="tools_install_failed">Failed to install %s</string>
   <string name="tools_install_hint">These tools are optional and are downloaded on demand. Not installing them does not affect project builds.</string>
+  <string name="tools_ubuntu_title" translatable="false">Ubuntu 26.04 (proot)</string>
+  <string name="tools_ubuntu_meta">A full Ubuntu user space with apt, for glibc software that Termux cannot install. The AI can select it as a shell backend. Downloads about 35 MB, about 150 MB installed.</string>
+  <string name="tools_ubuntu_unavailable">This build has no proot for this device architecture.</string>
+  <string name="tools_ubuntu_confirm">Downloads the official rootfs (about 35 MB) from an Ubuntu mirror, verifies SHA-256, and extracts it into the app private storage. Needs network.</string>
+  <string name="tools_ubuntu_installed_size">Installed · uses %s</string>
+  <string name="tools_manage_action">Manage</string>
+  <string name="tools_ubuntu_base_tools">Install basic tools</string>
+  <string name="tools_ubuntu_base_title">Ubuntu basic tools</string>
+  <string name="tools_ubuntu_base_confirm">Installs curl, wget, git, python3-pip and other common tools with apt inside Ubuntu, and sets the time zone to match the phone. Needs network.</string>
+  <string name="tools_ubuntu_uninstall_confirm">Deletes the Ubuntu environment and everything installed in it. If Ubuntu is the default shell backend, it switches back to Termux. This cannot be undone.</string>
+  <string name="tools_uninstalling">Uninstalling %s…</string>
+  <string name="tools_uninstall_ok">Uninstalled %s</string>
+  <string name="tools_uninstall_failed">Failed to uninstall %s</string>
   <string name="build_env_platform_tools_group">Platforms and tools</string>
   <string name="build_env_native_tools_group">Native build</string>
   <string name="build_env_sdk_platforms" translatable="false">SDK Platforms</string>

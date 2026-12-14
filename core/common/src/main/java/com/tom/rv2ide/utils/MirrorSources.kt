@@ -182,9 +182,13 @@ object MirrorSources {
    *
    * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，作为最后一道兜底
    * （CN 版则是第一顺位）。
+   *
+   * @param giteeBase Gitee 一侧的 Release 下载前缀。默认是公共镜像仓库；放不下的大资产
+   *   放在专用仓库时传 [giteeReleaseBase] 的结果。GitHub 一侧始终是主仓库
    */
   @JvmStatic
-  fun orderedBases(): List<String> {
+  @JvmOverloads
+  fun orderedBases(giteeBase: String = GITEE_RELEASE_BASE): List<String> {
     val githubLayer = mutableListOf<String>()
     // 直连在前，转发站按 GITHUB_PROXY_PREFIXES 的顺序
     if (probe(GITHUB_RELEASE_BASE, githubProbeUrl("")) != null) {
@@ -194,7 +198,7 @@ object MirrorSources {
       val base = "$p$GITHUB_RELEASE_BASE"
       if (probe(base, githubProbeUrl(p)) != null) githubLayer += base
     }
-    val giteeLayer = listOf(GITEE_RELEASE_BASE)
+    val giteeLayer = listOf(giteeBase)
     return if (cnMirror) giteeLayer + githubLayer else githubLayer + giteeLayer
   }
 
@@ -205,10 +209,30 @@ object MirrorSources {
    * @param fileName 资产名（如 `ripgrep_16.0.0_aarch64.deb`）
    */
   @JvmStatic
-  fun candidates(tag: String, fileName: String): List<String> {
+  fun candidates(tag: String, fileName: String): List<String> =
+      candidates(tag, fileName, GITEE_RELEASE_BASE)
+
+  /**
+   * 同 [candidates]，但 Gitee 一侧用指定的仓库。
+   *
+   * <p><b>为什么需要</b>：Gitee 仓库有容量上限，公共镜像仓库已接近用满，几十 MB 的资产
+   * （例如 Ubuntu rootfs）放在专用仓库。GitHub 没有这个限制，仍放主仓库，tag 与资产名
+   * 两边逐字一致。
+   *
+   * @param giteeBase Gitee 仓库的 Release 下载前缀，用 [giteeReleaseBase] 生成
+   */
+  @JvmStatic
+  fun candidates(tag: String, fileName: String, giteeBase: String): List<String> {
     val path = "$tag/$fileName"
-    return orderedBases().map { "$it/$path" }
+    return orderedBases(giteeBase).map { "$it/$path" }
   }
+
+  /** Gitee 上 [GITEE_OWNER_URL] 名下某个仓库的 Release 下载前缀。 */
+  @JvmStatic
+  fun giteeReleaseBase(repo: String): String = "$GITEE_OWNER_URL/$repo/releases/download"
+
+  /** 镜像仓库所属的 Gitee 账号主页。 */
+  const val GITEE_OWNER_URL = "https://gitee.com/wu-yongchengsvip_admin"
 
   /** 从候选地址里取出主机名，用于日志（让用户看得出正在试哪个源）。 */
   private fun hostOf(url: String): String =

@@ -270,6 +270,14 @@ class BackgroundShellRunner(
       log.debug("注册 Termux 后端失败", t)
     }
     try {
+      // 与 AgentOrchestrator.buildShellBackends 同序：不支持的架构上不注册。
+      if (UbuntuShellBackend.isSupported(appContext)) {
+        registry.register(UbuntuShellBackend(appContext))
+      }
+    } catch (t: Throwable) {
+      log.debug("注册 Ubuntu 后端失败", t)
+    }
+    try {
       registry.register(ShizukuShellBackend(appContext))
     } catch (t: Throwable) {
       log.debug("注册 Shizuku 后端失败", t)

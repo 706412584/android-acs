@@ -215,6 +215,13 @@ android {
       // termux/application/src/main/jniLibs/NOTICE-aapt2.txt）。默认的 strip 会改写它
       // （大小不变、哈希变），装到设备上的就不再是验证过的那一份；这里不剥。
       keepDebugSymbols += "**/libaapt2_37.so"
+      // proot 全套（来自 :proot 模块，来源与 sha256 见 proot/NOTICE-proot.txt）同理：
+      // 它们是可执行程序与 loader，被 strip 改写后就不是记录在案的那一份。
+      keepDebugSymbols += "**/libproot.so"
+      keepDebugSymbols += "**/libproot-loader.so"
+      keepDebugSymbols += "**/libproot-loader32.so"
+      keepDebugSymbols += "**/libtalloc.so"
+      keepDebugSymbols += "**/libandroid-shmem.so"
     }
   }
 
@@ -505,6 +512,8 @@ dependencies {
   implementation(projects.core.aiProtocol)
   implementation(projects.core.aiTool)
   implementation(projects.core.aiAgent)
+  // Ubuntu（proot）容器运行时与 proot 二进制，与独立助手共用一份实现。
+  implementation(projects.proot)
   implementation(projects.core.projectdata)
   implementation(projects.ideconfigurations)
   implementation(projects.core.actions)

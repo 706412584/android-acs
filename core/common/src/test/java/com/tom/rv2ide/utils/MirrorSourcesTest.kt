@@ -128,4 +128,56 @@ class MirrorSourcesTest {
     assertEquals(bases.map { "$it/t/f" }, urls)
     assertFalse(urls.isEmpty())
   }
+
+  // ---------- 指定 Gitee 仓库 ----------
+
+  private val ubuntuGitee = MirrorSources.giteeReleaseBase("android-acs-ubuntu")
+
+  @Test
+  fun giteeReleaseBaseFollowsOwnerLayout() {
+    assertEquals(
+        "https://gitee.com/wu-yongchengsvip_admin/android-acs-ubuntu/releases/download",
+        ubuntuGitee,
+    )
+    // 与公共镜像仓库的写法一致，避免两处各拼一套。
+    assertEquals(gitee, MirrorSources.giteeReleaseBase("android-acs-mirror"))
+  }
+
+  @Test
+  fun customGiteeRepoReplacesOnlyGiteeSide() {
+    available("https://gitee.com/", "https://raw.githubusercontent.com/", "https://gh-proxy.com/")
+    MirrorSources.setCnMirror(false)
+
+    val urls = MirrorSources.candidates("ubuntu-base-v1", "r.tar.gz", ubuntuGitee)
+    assertEquals(
+        listOf(
+            "$github/ubuntu-base-v1/r.tar.gz",
+            "https://gh-proxy.com/$github/ubuntu-base-v1/r.tar.gz",
+            "$ubuntuGitee/ubuntu-base-v1/r.tar.gz",
+        ),
+        urls,
+    )
+    assertTrue(urls.none { it.startsWith(gitee) })
+  }
+
+  @Test
+  fun customGiteeRepoFollowsCnOrder() {
+    available("https://raw.githubusercontent.com/")
+    MirrorSources.setCnMirror(true)
+
+    val urls = MirrorSources.candidates("ubuntu-base-v1", "r.tar.gz", ubuntuGitee)
+    assertEquals(
+        listOf("$ubuntuGitee/ubuntu-base-v1/r.tar.gz", "$github/ubuntu-base-v1/r.tar.gz"),
+        urls,
+    )
+  }
+
+  @Test
+  fun twoArgCandidatesStillUsePublicMirror() {
+    available("https://gitee.com/")
+    assertEquals(
+        MirrorSources.candidates("t", "f", gitee),
+        MirrorSources.candidates("t", "f"),
+    )
+  }
 }
