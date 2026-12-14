@@ -25,6 +25,7 @@ import java.util.Properties
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 
@@ -314,6 +315,71 @@ abstract class CopyWhatsnewTask : DefaultTask() {
   }
 }
 
+/**
+ * 把仓库里的 proot / ubuntuservice 模块源码同步进模板 assets，
+ * 运行时路径为 assets/UbuntuServiceTemplate/modules/...。
+ *
+ * 模板资产本身在 src/main/assets/UbuntuServiceTemplate/ 下静态维护，
+ * 这里只补充模块源码副本（供模板生成器随工程一起放出 Java/Kotlin/jniLibs 等）。
+ */
+abstract class SyncUbuntuServiceTemplateModulesTask : DefaultTask() {
+  // 仓库根目录只用于定位源路径；标记 Internal 避免快照整个仓库。
+  @get:Internal abstract val repoRootDir: DirectoryProperty
+
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun run() {
+    val root = outputDir.get().asFile
+    root.deleteRecursively() // 先清空，避免已删除的模块文件长期残留
+    val repoRoot = repoRootDir.get().asFile
+    val modulesDir = File(root, "UbuntuServiceTemplate/modules")
+
+    fun copyEntry(source: File, target: File) {
+      if (!source.exists()) {
+        logger.lifecycle("UbuntuServiceTemplate: 跳过不存在的源路径 ${source.path}")
+        return
+      }
+      if (source.isDirectory) {
+        target.mkdirs() // 保留空目录
+        source.walkTopDown().forEach { entry ->
+          val rel = entry.relativeTo(source)
+          val dest = File(target, rel.path)
+          if (entry.isDirectory) {
+            dest.mkdirs()
+          } else {
+            dest.parentFile?.mkdirs()
+            entry.copyTo(dest, overwrite = true)
+          }
+        }
+      } else {
+        target.parentFile?.mkdirs()
+        source.copyTo(target, overwrite = true)
+      }
+    }
+
+    fun copyModule(module: String, vararg relativePaths: String) {
+      relativePaths.forEach { rel ->
+        copyEntry(File(repoRoot, "$module/$rel"), File(modulesDir, "$module/$rel"))
+      }
+    }
+
+    copyModule(
+        "proot",
+        "src/main/java",
+        "src/main/jniLibs",
+        "src/main/assets",
+        "src/main/AndroidManifest.xml",
+        "NOTICE-proot.txt",
+    )
+    copyModule(
+        "ubuntuservice",
+        "src/main/java",
+        "src/main/AndroidManifest.xml",
+    )
+  }
+}
+
 // 走 AGP 变体 API：生成目录必须由任务产出并登记到变体，才能正确接线。
 // 不要用 legacy sourceSets.srcDir 指向 build 下的目录——那会让 AGP 把它当成
 // 没有生产者的源目录（与产出它的任务形成环），导致变体装配失败、依赖整体丢失。
@@ -326,6 +392,18 @@ androidComponents {
           outputDir.set(layout.buildDirectory.dir("generated/whatsnewAssets/${variant.name}"))
         }
     variant.sources.assets?.addGeneratedSourceDirectory(task, CopyWhatsnewTask::outputDir)
+
+    val syncTask =
+        tasks.register<SyncUbuntuServiceTemplateModulesTask>(
+            "syncUbuntuServiceTemplateModules" +
+                variant.name.replaceFirstChar { it.uppercase() }) {
+          repoRootDir.set(rootProject.layout.projectDirectory)
+          outputDir.set(
+              layout.buildDirectory.dir("generated/ubuntuServiceTemplateAssets/${variant.name}"))
+          outputs.upToDateWhen { false }
+        }
+    variant.sources.assets?.addGeneratedSourceDirectory(
+        syncTask, SyncUbuntuServiceTemplateModulesTask::outputDir)
   }
 }
 

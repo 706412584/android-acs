@@ -293,7 +293,12 @@ class LinuxContainer(
     }
   }
 
-  private fun heal() {
+  /**
+   * 执行进入容器前的幂等修复：兼容库软链、CA 证书、resolv.conf、宿主附加组、dpkg 悬空链接。
+   *
+   * <p>原先只由 [run] 内部调用；独立服务需要在长驻启动前自行触发，因此公开。
+   */
+  fun heal() {
     ensureCompatLibs()
     ContainerHeal.ensureCaBundle(rootfs) { appContext.assets.open(ContainerHeal.CA_BUNDLE_ASSET) }
     ContainerHeal.ensureResolvConf(rootfs)

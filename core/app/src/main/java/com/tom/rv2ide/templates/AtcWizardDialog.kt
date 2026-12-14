@@ -474,7 +474,8 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       // React Native / Flutter 的 Android 壳全部是 Kotlin（RN 生态与 Flutter
       // 的 MainActivity 均如此），同理锁到 Kotlin 保证 UI 与实际一致。
       val isKotlinOnly =
-          selectedTemplate?.javaClass?.simpleName in setOf("ReactNative", "Flutter")
+          selectedTemplate?.javaClass?.simpleName in
+              setOf("ReactNative", "Flutter", "UbuntuServiceTemplate")
       binding.languageInput.isEnabled = !(isQuickDevelop || isKotlinOnly)
       if (isQuickDevelop) {
         binding.languageInput.setText(ctx.getString(R.string.java), false)

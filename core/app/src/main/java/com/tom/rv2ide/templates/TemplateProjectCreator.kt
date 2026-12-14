@@ -74,6 +74,8 @@ object TemplateProjectCreator {
       template.templateId.contains("Compose", ignoreCase = true) -> LanguageType.KOTLIN
       // React Native / Flutter 的 Android 壳源码（MainActivity 等）都是 Kotlin。
       template.templateId in setOf("ReactNative", "Flutter") -> LanguageType.KOTLIN
+      // Ubuntu 服务 App 模板只生成 Kotlin 源码与 Kotlin DSL 构建脚本。
+      template.templateId == "UbuntuServiceTemplate" -> LanguageType.KOTLIN
       // Quick Develop 的组件封装只生成 Java 源码。
       template.templateId == "QuickDevelop" -> LanguageType.JAVA
       else -> requested

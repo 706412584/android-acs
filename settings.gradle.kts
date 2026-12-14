@@ -128,6 +128,7 @@ include(
 
   // PRoot 容器运行时：IDE（core/app）与独立助手共用，不依赖任何业务模块。
   ":proot",
+  ":ubuntuservice",
 
   ":external:acsprovider",
   ":external:atc",
