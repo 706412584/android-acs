@@ -36,7 +36,11 @@ public final class RunConfiguration {
       allowed = new java.util.HashSet<>(java.util.Arrays.asList(
           "file_read", "list_dir", "glob", "grep", "codegraph", "diagnostics", "lsp_navigate",
           "workspace_symbol", "project_info", "web_search", "web_fetch", "skill", "todo_update",
-          "ask_user_question", "request_project_binding", "conversation_read"));
+          "ask_user_question", "request_project_binding", "conversation_read",
+          // 只读环境工具（审查 R1）：与项目绑定无关，且查询无副作用——
+          // PLAN/READONLY 模式的「查环境」诉求与 AGENT 一致；安装/卸载类不在
+          // 这里（有副作用，PLAN 模式的语义就是不做修改）。
+          "sdk_list", "ide_log_read", "ssh_info"));
       allowed.addAll(readOnlyAgents);
     }
     return new com.tom.rv2ide.ai.tool.RunToolSettings(base, allowed, chatMode == ChatMode.CONTROL);

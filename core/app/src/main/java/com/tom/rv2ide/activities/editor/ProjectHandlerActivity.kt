@@ -400,6 +400,32 @@ fun initializeProject(buildVariants: Map<String, String>) {
       return
     }
 
+    // 原生工具链预检（PJA110 实测 2026-12-13）：工程引用本地缺失的 ndkVersion/cmake
+    // 时，AGP 会去 dl.google.com fetch 清单——不可达网络下同步无限卡死
+    // （Still waiting for package manifests…），可达网络下装回的也是 x86-64 包。
+    // 先用 ACS 镜像把缺失版本装好；同步照常发起不阻塞，装完的 onInstalled 触发
+    // 一次重同步兜回（首次同步在 AGP fetch 上卡住/失败的场景由此恢复）。
+    com.tom.rv2ide.services.builder.NativeToolchainPreflight.ensureAsync(
+        com.tom.rv2ide.tooling.api.CrossPlatformProject.resolve(projectDir).gradleRoot) {
+          // 主线程回调：仅在本次同步尚未完成时重发（避免成功后的重复同步）。
+          if (editorViewModel.isInitializing) {
+            log.info("[preflight] 镜像装好缺失工具链，重发同步：{}", projectDir.name)
+            initializeProject()
+          }
+        }
+
+    // 存量跨平台工程的无感依赖修复（PJA110「跨平台测试」实测 2026-12-14）：无感
+    // 安装只覆盖创建时——修复上线前创建的工程每次点运行都被预检拦下「请手动
+    // flutter pub get」。打开即自动装（幂等 + 进程内每工程只试一次），装完触发
+    // re-sync；预检弹窗降级为兜底（用户在安装进行中就点构建时才出现）。
+    com.tom.rv2ide.services.builder.CrossPlatformDependencyInstaller.ensureOnOpen(projectDir) {
+      // 主线程回调：与 preflight 同判据——仅在本次同步还没完成时重发。
+      if (editorViewModel.isInitializing) {
+        log.info("[deps] 存量依赖装好，重发同步：{}", projectDir.name)
+        initializeProject()
+      }
+    }
+
     // 多标签页切换项目后，新项目的连接可能还没有启动 tooling server。
     // 此时直接 initializeProject 会抛 ToolingServerNotStartedException（真机上是崩溃）。
     //
@@ -439,16 +465,26 @@ fun initializeProject(buildVariants: Map<String, String>) {
       return
     }
 
+    // 纯兜底：`performBuildTasks` 已把 BuildInProgressException 等转为 failedFuture，
+    // 这里只防 buildService 实现侧的其他同步异常——本方法在主线程回调里执行，
+    // 不 catch 会直接杀进程。只捕 Exception：OOM 等 Error 交还默认未捕获处理
+    // （进程已不可靠，吞掉反而掩盖，审查 R5）。
     this.initializingFuture =
-        if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
-          log.debug("Sending init request to tooling server..")
-          buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
-        } else {
-          log.debug("Using cached initialize result as the project is already initialized")
-          CompletableFuture.supplyAsync {
-            log.warn("GradleProject has already been initialized. Skipping initialization process.")
-            manager.cachedInitResult
+        try {
+          if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
+            log.debug("Sending init request to tooling server..")
+            buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
+          } else {
+            log.debug("Using cached initialize result as the project is already initialized")
+            CompletableFuture.supplyAsync {
+              log.warn("GradleProject has already been initialized. Skipping initialization process.")
+              manager.cachedInitResult
+            }
           }
+        } catch (error: Exception) {
+          log.error("Failed to send project init request to tooling server", error)
+          ThreadUtils.runOnUiThread { postProjectInit(false, null) }
+          return
         }
 
     this.initializingFuture!!.whenCompleteAsync { result, error ->

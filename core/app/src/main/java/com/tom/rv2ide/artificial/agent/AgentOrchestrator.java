@@ -1495,7 +1495,7 @@ public final class AgentOrchestrator {
     this.builtinAgentStore =
         new com.tom.rv2ide.ai.agent.builtin.BuiltinAgentStore(defaultBuiltinAgentsFile(appContext));
     this.promptTemplateStore = new PrefsPromptTemplateStore(appContext);
-    this.promptBuilder = new AgentPromptBuilder("ACS AI Agent", this.promptTemplateStore);
+    this.promptBuilder = new AgentPromptBuilder("AndroidIDE-ACS Agent", this.promptTemplateStore);
   }
 
   /** 自定义 agent 文件：{@code filesDir/ai/custom_agents.json}。 */
@@ -3202,7 +3202,11 @@ public final class AgentOrchestrator {
       }
       config = AgentModelConfigs.build(endpoint, modelId, DEFAULT_TOOL_CALL_LIMIT, ProviderConfig.SLOT_MAIN);
     }
-    // 只重置本会话的运行内授权。
+    // beginRun 必须放在上面所有早退之后：它写入的会话权限覆盖只在运行的
+    // finally（clearRunApprovedRules）里清除，endpoint==null、内置模型不可用等早退
+    // 不经过 finally——放前面会让覆盖泄漏给后续会话（审查发现）。
+    // 只重置**本会话**的危险工具运行内授权：并发会话各有各的桶，
+    // 全局清理会让别的会话已批准的规则丢失、重复弹窗。
     settings.beginRun(conversationId);
 
     // 本次运行的 MCP 客户端列表：随本次运行建立、随本次运行释放。不能放 orchestrator

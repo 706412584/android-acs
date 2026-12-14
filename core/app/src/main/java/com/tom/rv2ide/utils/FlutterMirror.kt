@@ -71,11 +71,15 @@ object FlutterMirror {
       return false
     }
     if (isInstalled()) {
-      // 存量 SDK（shebang 修复上线前安装的）在这里补齐——幂等，已改写的返回 0。
-      // 否则这些用户既拿不到修复，也不会重走安装流程（UI 对已安装项不给按钮）。
+      // 存量 SDK（shebang/engine.stamp 修复上线前安装的）在这里补齐——幂等，
+      // 已处理的返回 0/false。否则这些用户既拿不到修复，也不会重走安装流程
+      // （UI 对已安装项不给按钮）。
       val healed = rewriteShebangs(sdkRoot(), onOutput)
       if (healed > 0) {
         onOutput("[镜像] 已为现有 SDK 补齐 $healed 个脚本的 shebang。")
+      }
+      if (writeEngineStamps(onOutput)) {
+        onOutput("[镜像] 已为现有 SDK 补写 engine.stamp/engine.realm。")
       }
       onOutput("[镜像] Flutter SDK 已安装，跳过。")
       return true
@@ -178,12 +182,62 @@ object FlutterMirror {
     }
     File(profileD, "flutter-sdk.sh").writeText(script)
 
+    // ---- engine.stamp / engine.realm 补写 ----
+    writeEngineStamps(onOutput)
+
     return if (isInstalled()) {
       onOutput("[镜像] Flutter $SDK_VERSION 安装完成：${sdkRoot().absolutePath}")
       onOutput("[镜像] PATH 已注入 profile.d（新终端会话生效）。")
       true
     } else {
       onOutput("[镜像] 解压完成但 ${flutterBin.absolutePath} 不可执行。")
+      false
+    }
+  }
+
+  /**
+   * 补写 Flutter Gradle 插件必需的 `bin/cache/engine.stamp` 与 `engine.realm`。
+   *
+   * <p><b>为什么需要</b>：TermuxVoid 的 SDK 包不带这两个文件——它们本该由
+   * Flutter 首跑（precache）从 `engine_stamp.json` 生成，但手机上首跑要联网
+   * 拉引擎工件且受 git/权限环境限制跑不完。而 Gradle 插件
+   * （`flutter_tools/gradle/FlutterPlugin.kt:96`）**硬读**这两个文件决定引擎
+   * 版本号与 Maven 仓路径——缺文件时任何 Flutter 工程的 IDE 同步直接
+   * `FileNotFoundException` 失败（PJA110 实测：跨平台模板初始化必挂，
+   * 补写后 Configure gradle→:app→构建成功，2026-12-13）。
+   *
+   * <p><b>内容来源</b>：`engine-dart-sdk.stamp`（包内自带）就是引擎 commit
+   * 哈希，与正规发行版 `engine.stamp` 的值同源；`engine.realm` 留空（release
+   * 领域，空值时插件不加仓路径后缀）。
+   *
+   * @return true 表示本次补写了文件；false 表示已存在（幂等）或不可修复
+   */
+  private fun writeEngineStamps(onOutput: (String) -> Unit): Boolean {
+    return try {
+      val cache = File(sdkRoot(), "bin/cache")
+      val stamp = File(cache, "engine.stamp")
+      val realm = File(cache, "engine.realm")
+      if (stamp.isFile && realm.isFile) {
+        return false // 已补写（或未来包自带），幂等
+      }
+      // 引擎哈希取自包内 dart-sdk stamp——包结构保证存在；读不到就不硬造，
+      // 如实报错（宁可失败也不写错引擎版本，那会让构建产物错版本）。
+      val dartStamp = File(cache, "engine-dart-sdk.stamp")
+      if (!dartStamp.isFile) {
+        onOutput("[镜像] 找不到 engine-dart-sdk.stamp，无法补写 engine.stamp（引擎版本未知）。")
+        return false
+      }
+      val engineHash = dartStamp.readText().trim()
+      if (engineHash.isEmpty()) {
+        onOutput("[镜像] engine-dart-sdk.stamp 为空，无法补写 engine.stamp。")
+        return false
+      }
+      stamp.writeText(engineHash + "\n")
+      realm.writeText("") // 空文件：release 领域
+      onOutput("[镜像] 已补写 engine.stamp（引擎 $engineHash）与 engine.realm。")
+      true
+    } catch (e: Exception) {
+      onOutput("[镜像] 补写 engine.stamp 失败：${e.message}")
       false
     }
   }

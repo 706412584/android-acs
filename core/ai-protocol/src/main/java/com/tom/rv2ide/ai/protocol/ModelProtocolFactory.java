@@ -28,10 +28,10 @@ import java.util.function.Supplier;
 /**
  * 按协议类型创建协议实现。
  *
- * <p><b>与上游的差异</b>：LineCode Pro 还注册了 {@code CodexResponsesProtocol} 与
- * {@code LocalGgufProtocol}。本移植未搬这两个实现（前者面向 OpenAI Responses API，
- * 后者是端侧 GGUF 运行时），因此只注册已搬运的两种协议。
- * 未注册的类型回退到 OpenAI 兼容协议——那是最通用的形态。
+ * <p><b>与上游的差异</b>：LineCode Pro 还注册了 {@code LocalGgufProtocol}（端侧
+ * GGUF 运行时），本移植未搬。{@code CodexResponsesProtocol}（OpenAI Responses
+ * API，{@code /v1/responses}）已从上游移植——只开 Responses 端点的网关（Codex
+ * 系服务商）走它。未注册的类型回退到 OpenAI 兼容协议——那是最通用的形态。
  */
 public final class ModelProtocolFactory {
     private final Map<ModelProtocolType, Supplier<ModelProtocol>> registry = new HashMap<>();
@@ -39,6 +39,7 @@ public final class ModelProtocolFactory {
     public ModelProtocolFactory() {
         register(ModelProtocolType.ANTHROPIC_MESSAGES, AnthropicMessagesProtocol::new);
         register(ModelProtocolType.OPENAI_COMPATIBLE, OpenAiCompatibleProtocol::new);
+        register(ModelProtocolType.CODEX_RESPONSES, CodexResponsesProtocol::new);
     }
 
     public void register(ModelProtocolType type, Supplier<ModelProtocol> supplier) {

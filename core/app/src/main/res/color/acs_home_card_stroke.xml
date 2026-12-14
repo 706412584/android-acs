@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主页卡片细描边：轮廓变体色 60%，配合软阴影把卡片和底色分开 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:alpha="0.6" android:color="?attr/colorOutlineVariant" />
+</selector>

@@ -189,6 +189,8 @@
   <string name="ai_agent_page_advanced_summary">Prompt template, auto-switch provider</string>
   <string name="ai_agent_permission_title">Tool permission mode</string>
   <string name="ai_agent_permission_summary">How much the agent may do without asking</string>
+  <string name="ai_agent_new_session_permission_title">Default permission for new sessions</string>
+  <string name="ai_agent_new_session_permission_summary">Which permission level new sessions start with; existing sessions are unaffected</string>
   <string name="ai_agent_shell_backend_title">Shell backend</string>
   <string name="ai_agent_shell_backend_summary">Which backend executes shell commands</string>
   <string name="ai_agent_shell_backend_termux">Built-in Termux (no adb/root)</string>
@@ -428,6 +430,7 @@
   <string name="manage_provider_url_scheme">The URL must start with http(s)://</string>
   <string name="manage_provider_main_required">Enter the main model</string>
   <string name="manage_provider_protocol_openai">OpenAI compatible</string>
+  <string name="manage_provider_protocol_codex">OpenAI Responses</string>
   <string name="manage_provider_url_hint_anthropic">For the Anthropic protocol just enter the domain (e.g. https://api.anthropic.com) or the anthropic segment of a third-party gateway (e.g. https://api.deepseek.com/anthropic) — /v1/messages is appended automatically; a pasted full path is used as is.</string>
   <string name="manage_provider_url_hint_openai">OpenAI-compatible protocols usually need the version segment (e.g. .../v1).</string>
   <string name="manage_provider_slots_hint">The main model is used for chat; leave the other three empty to reuse it. Tap “Fetch models” to load the real list from the provider\'s /models endpoint.</string>
@@ -765,6 +768,8 @@
   <string name="ai_assistant_permission_confirm">Confirm risky tools</string>
   <string name="ai_assistant_permission_confirm_desc">Writes and commands ask for confirmation first</string>
   <string name="ai_assistant_permission_readonly">Read only</string>
+  <string name="ai_assistant_permission_unlimited">Unlimited</string>
+  <string name="ai_assistant_permission_unlimited_desc">Skip all confirmation dialogs (including shell execution audit); elevation and destructive commands are still hard-denied</string>
   <string name="ai_assistant_permission_readonly_desc">No file writes and no shell commands</string>
   <string name="ai_assistant_permission_title">Tool permission mode</string>
 
@@ -1248,6 +1253,7 @@
   <string name="slim_build_variant_hint">Build variant</string>
   <string name="slim_build_mode_shrink">Shrink only, keep names</string>
   <string name="slim_build_mode_obfuscate">Shrink and obfuscate</string>
+  <string name="slim_build_abi_hint">Target ABIs: only checked ABIs are packaged into the APK (ndk.abiFilters). Cross-platform engines ship ~38MB per ABI — unchecking the rest shrinks the APK a lot. Default: the architecture of this device. Leave all unchecked for all ABIs.</string>
   <string name="slim_build_hint">Output goes to the module\'s build/acs-slim/&lt;mode&gt;/ directory. Slim packages are not debuggable; regular debug builds are not affected.</string>
   <string name="slim_build_disabled_notice">Slim packaging (R8) is turned off in Settings → Build &amp; run.</string>
   <string name="slim_build_start">Start packaging</string>
@@ -1281,6 +1287,8 @@
   <string name="sdk_component_cmake_desc">Native build system. On ARM64 devices, use a compatible version provided by the IDE.</string>
   <string name="sdk_component_platform_tools_title">Platform-tools</string>
   <string name="sdk_component_platform_tools_desc">adb and other host-side tools.</string>
+  <string name="sdk_runnable_ok">%1$s · runnable</string>
+  <string name="sdk_runnable_incompatible">%1$s · ✗ incompatible arch (x86-64)</string>
   <string name="sdk_platform_tools_action">Install</string>
   <string name="sdk_uninstall_confirm_title">Uninstall %1$s?</string>
   <string name="sdk_uninstall_confirm_message">This deletes the component from the SDK directory. Uninstalling is irreversible — you must download it again to restore it.</string>
@@ -1298,6 +1306,9 @@
   <string name="sdk_show_less">Show less</string>
   <string name="sdk_install_confirm_title">Install %1$s?</string>
   <string name="sdk_install_confirm_message">This downloads the component from the Google SDK repository.</string>
+  <string name="sdk_install_confirm_arch_warning">The Google repository ships this component as x86-64 binaries, which cannot run on this ARM device — builds using it will fail. The IDE mirror provides runnable versions (%1$s). Install anyway?</string>
+  <string name="sdk_available_official_x86">Official package · x86-64, will not run on this device</string>
+  <string name="sdk_available_mirror_arm">Mirror package · runs on this device</string>
   <string name="sdk_loading_available">Loading available versions…</string>
   <string name="sdk_all_installed">All available versions are installed</string>
   <string name="sdk_list_failed">Could not fetch available versions (offline?)</string>
@@ -1407,11 +1418,11 @@
   <string name="typescript_lsp_category_summary">TypeScript language server for React Native projects</string>
   <string name="lsp_options_typescript_title">TypeScript Language Server</string>
   <string name="lsp_options_typescript_summary">Code completion and diagnostics for .ts/.tsx/.js files. Installed via npm in the project (typescript-language-server + typescript).</string>
-  <string name="typescript_lsp_hint">Run in the project root: npm install -D typescript-language-server typescript --registry=https://registry.npmmirror.com</string>
+  <string name="typescript_lsp_hint">Not installed. The server lives in the project\'s node_modules (pinned to the project\'s TS version) — open a React Native project first, then come back and tap "Install".</string>
   <string name="typescript_lsp_install_running">Installing TypeScript language server…</string>
   <string name="typescript_lsp_install_success">TypeScript language server installed. Reopen the project to activate it.</string>
   <string name="typescript_lsp_install_failed">Installation failed:\n%s</string>
-  <string name="typescript_lsp_no_project">Open a project first, then install the server into it.</string>
+  <string name="typescript_lsp_no_project">Open a project first (the server must be installed into a project), then reopen this entry to install.</string>
   <string name="dart_sdk_uninstall_message">Delete the Dart SDK (~169 MB)? Dart code completion and diagnostics will be unavailable until reinstalled.</string>
   <string name="dart_sdk_install_success">Dart SDK installed successfully.</string>
   <string name="dart_sdk_install_failed">Dart SDK installation failed:\n%s</string>

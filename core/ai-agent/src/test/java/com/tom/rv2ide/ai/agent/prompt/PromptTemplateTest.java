@@ -404,6 +404,38 @@ final class PromptTemplateTest {
   }
 
   @Test
+  void unboundSessionPromptStatesBoundaryAndEscapeRoute() {
+    // 未绑定会话的工作区段必须事前告知：工作区工具不可用 + 出路 request_project_binding
+    // + 环境工具不受限（实测背景：低推理档模型连猜三轮「没有这个工具」才被用户点醒）。
+    AgentPromptBuilder builder = new AgentPromptBuilder("A");
+    String unbound = builder.build("", tools("file_read"), true);
+
+    // 不把 sdk_list 传进 tools——用 UNBOUND 段自己的文案断言，避免 TOOL_LIST
+    // 里的 sdk_list 让断言假通过（审查 R4）。
+    assertTrue(unbound.contains("未绑定项目"), "必须声明未绑定状态");
+    assertTrue(unbound.contains("request_project_binding"), "必须指明绑定出路");
+    assertTrue(
+        unbound.contains("查询环境"), "必须说明环境查询不受限（UNBOUND 段自己的文案）");
+    // 绑定后的提示词不应带未绑定段
+    String bound = builder.build("/workspace", tools("file_read"), true);
+    assertFalse(bound.contains("未绑定项目"), "已绑定会话不应出现未绑定说明");
+    assertTrue(bound.contains("/workspace"));
+  }
+
+  @Test
+  void unboundPromptOmittedInChatModeAndKeptInPlanMode() {
+    // CHAT 模式禁全部工具：宣称「sdk_list 可用」与空工具列表矛盾（审查 R1）。
+    AgentPromptBuilder builder = new AgentPromptBuilder("A");
+    String chat = builder.build("", tools("file_read"), true, null, ChatMode.CHAT, null);
+    assertFalse(chat.contains("未绑定项目"), "CHAT 模式下不应渲染未绑定工具说明");
+
+    // PLAN 模式允许工具，且只读环境工具在其白名单里——说明与实际能力一致。
+    String plan = builder.build("", tools("file_read", "sdk_list"), true, null, ChatMode.PLAN, null);
+    assertTrue(plan.contains("未绑定项目"), "PLAN 模式允许工具，应渲染未绑定说明");
+    assertTrue(plan.contains("request_project_binding"));
+  }
+
+  @Test
   void builderRendersDefaultPromptWithTools() {
     AgentPromptBuilder builder = new AgentPromptBuilder("TestAgent");
     String prompt = builder.build("/workspace", tools("file_read", "file_write"), true);

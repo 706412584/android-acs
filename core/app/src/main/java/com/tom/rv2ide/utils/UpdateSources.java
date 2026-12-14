@@ -15,8 +15,9 @@ import org.json.JSONObject;
 public final class UpdateSources {
   public static final String GITHUB_MANIFEST =
       "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/updater.json";
+  /** 新仓 android-acs 只有 dev 分支（迁仓后无 master）；与 tools/publish-cn-apk.ps1 的 -Branch 一致。 */
   public static final String CN_MANIFEST =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/master/updater-cn.json";
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/updater-cn.json";
   private static final String RAW_BASE =
       "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/";
   private static final String RELEASE_BASE =
@@ -80,7 +81,9 @@ public final class UpdateSources {
     requireVersion(version);
     List<String> urls = new ArrayList<>();
     if (cn) {
-      urls.add("https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/whatsnew-cn/"
+      // 与 publish-cn-apk.ps1 的 Push-GiteeFile 目标一致：android-acs 仓库 dev 分支的
+      // whatsnew-cn/（早期写过 android-acs-mirror 的 master，但脚本从未往那推过）。
+      urls.add("https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/"
           + version + ".md");
     }
     urls.addAll(publicFileCandidates(RAW_BASE + "whatsnew/" + version + ".md"));

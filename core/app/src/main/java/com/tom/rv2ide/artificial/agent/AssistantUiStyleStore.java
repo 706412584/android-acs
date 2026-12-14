@@ -47,7 +47,7 @@ public final class AssistantUiStyleStore {
   public static final String KEY_AVATAR_PATH = "assistant_avatar_path";
 
   /**
-   * 内置头像的标识；{@link #AVATAR_BUILTIN_DEFAULT} 表示用默认（机器人）。
+   * 内置头像的标识；{@link #AVATAR_BUILTIN_DEFAULT} 表示用默认（括号伙伴）。
    *
    * <p>与 {@link #KEY_AVATAR_PATH} 二选一：设了自定义图片时优先用图片，
    * 否则用这里选的内置头像。分开存让「清除自定义图片」能回到用户之前选的内置头像，
@@ -55,7 +55,7 @@ public final class AssistantUiStyleStore {
    */
   public static final String KEY_AVATAR_BUILTIN = "assistant_avatar_builtin";
 
-  /** 内置头像标识：默认（机器人）。 */
+  /** 内置头像标识：默认（括号伙伴）。 */
   public static final String AVATAR_BUILTIN_DEFAULT = "default";
 
   /** 内置头像标识：动漫少女。 */

@@ -623,7 +623,7 @@ object ReactNativeSources {
   fun appTsx(projectName: String): String =
       """
       /**
-       * 由 AndroidCodeStudio 的 React Native 模板生成。
+       * 由 AndroidIDE-ACS 的 React Native 模板生成。
        *
        * 计数器示例：验证 JS 逻辑、原生渲染与触摸事件链路。
        */
@@ -1005,21 +1005,27 @@ object ReactNativeSources {
       """
       # $projectName
 
-      由 **Android Code Studio** 的 *React Native* 模板生成：
+      由 **AndroidIDE-ACS** 的 *React Native* 模板生成：
       用 JavaScript / TypeScript 写界面与逻辑，原生渲染到 Android。
 
       ## 首次使用（重要）
 
       RN 的 Gradle 插件与 autolinking 都从 `node_modules` 加载，
-      **构建前必须先安装 JS 依赖**。在 ACS 的终端里执行：
+      **构建前必须先安装 JS 依赖**。新版 IDE 在创建工程后已自动安装
+      （见工程 `.acs/dependency-install.log`）；手动安装时在 ACS 的终端执行：
 
       ```bash
-      # 在工程根目录执行
-      npm install --registry=https://registry.npmmirror.com
+      # 在工程根目录执行（共享存储上的工程必须带 --no-bin-links）
+      npm install --no-bin-links --registry=https://registry.npmmirror.com
       ```
 
       首次安装约 200–300MB（npmmirror 实测 1–3 分钟；设备网络波动时
       可加 `--maxsockets=2` 降低并发重试）。
+      `--no-bin-links` 是共享存储（/storage/emulated/0）的硬限制：FUSE
+      不支持 symlink，不带它必报 ENOSYS；副作用是 `node_modules/.bin`
+      不生成，`npm run android`/`npm start` 需改用
+      `npx react-native run-android`（npx 走文件路径不经 .bin）。
+      PC 上（ext4/NTFS）没有此限制，普通 `npm install` 即可。
       安装完成后回到 IDE 点构建即可（debug 构建不打包 JS bundle，
       运行时通过 Metro 连接开发服务器；直接装 APK 会白屏，这是 RN 的
       开发模式行为，发布版由 `assembleRelease` 打包离线 bundle）。

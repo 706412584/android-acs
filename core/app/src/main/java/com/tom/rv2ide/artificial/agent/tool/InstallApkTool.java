@@ -140,10 +140,15 @@ public final class InstallApkTool extends BaseTool {
       shells.setActiveId(context.getSettings().getShellBackendId());
       PhoneShellRunner.Output output = PhoneShellRunner.exec(shells.forCall(context),
           "pm install -r '" + apk.getAbsolutePath().replace("'", "'\\''") + "'", INSTALL_TIMEOUT_MS);
-      if (!output.ok || !output.stdout.trim().equals("Success")) {
-        return error("安装未确认成功，不自动改换后端或重试。\n" + output.note + "\n" + output.combined());
+      if (output.ok && output.stdout.trim().equals("Success")) {
+        return ok("已通过受控后端安装：" + apk.getName());
       }
-      return ok("已通过受控后端安装：" + apk.getName());
+      // 受控后端失败 → 降级应用内 PackageInstaller 会话安装（不再直接报错终止）。
+      // 降级原因如实报告：模型需要知道第一条路为什么没走通。
+      log.info("受控后端安装失败（{}），降级 PackageInstaller", output.note);
+      context.reportProgress("受控安装失败（" + output.note + "），改用应用内安装器…");
+      return installViaPackageInstallerSession(apk,
+          "受控后端失败原因：" + output.note + "\n" + output.combined());
     }
 
     if (preferShizuku) {
@@ -157,7 +162,227 @@ public final class InstallApkTool extends BaseTool {
       log.info("Shizuku 不可用（{}），回退到系统安装器", outcome.message);
     }
 
-    return installViaSystemInstaller(apk);
+    // 无执行作用域的兜底路径也统一走会话式安装（比裸 Intent 多了结果回调）。
+    return installViaPackageInstallerSession(apk, null);
+  }
+
+  /**
+   * 应用内 PackageInstaller 会话式安装（降级路径）。
+   *
+   * <p>与 [installViaSystemInstaller]（裸 ACTION_VIEW Intent，无结果反馈）的差别：
+   * 这里用系统 {@link android.content.pm.PackageInstaller} API 提交会话，并注册
+   * 运行时广播接收结果——系统会先回 {@code STATUS_PENDING_USER_ACTION}（携带确认
+   * Intent，必须由我们 startActivity 才会弹安装确认界面），用户确认后回
+   * SUCCESS/FAILURE。**没有接收者时 PENDING_USER_ACTION 无人处理，会话永久
+   * pending、安装永不发生**（审查发现，2026-12-12）。
+   *
+   * <p><b>安装权限</b>：Android 8+ 需要用户授予「安装未知应用」。未授予时不装死等——
+   * 拉起 {@code ACTION_MANAGE_UNKNOWN_APP_SOURCES} 设置页请求授权，结果里说明
+   * 「用户授权后重试」。
+   *
+   * @param failReason 第一条路径（受控 pm install）的失败原因；null 表示直接走本路径
+   */
+  private ToolResult installViaPackageInstallerSession(File apk, String failReason) {
+    // 权限检查：没授权先引导授权，不盲目提交会话（提交也会被系统拒）。
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        && !appContext.getPackageManager().canRequestPackageInstalls()) {
+      try {
+        android.content.Intent settings =
+            new android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:" + appContext.getPackageName()));
+        settings.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        appContext.startActivity(settings);
+        return ok("缺少「安装未知应用」授权，已打开系统设置页。\n"
+            + "请授予本应用安装权限后重新运行 install_apk。\n"
+            + (failReason == null ? "" : failReason + "\n")
+            + "APK: " + apk.getName());
+      } catch (RuntimeException e) {
+        return error("缺少安装权限且无法打开授权页: " + e.getMessage());
+      }
+    }
+    if (apk.length() <= 0L) {
+      return error("APK 文件为空: " + apk.getName());
+    }
+
+    final String action = "dev.acs.ide.INSTALL_RESULT." + System.nanoTime();
+    final CountDownLatch latch = new CountDownLatch(1);
+    final AtomicReference<String> outcome = new AtomicReference<>();
+    final android.content.BroadcastReceiver receiver =
+        new android.content.BroadcastReceiver() {
+          @Override
+          public void onReceive(android.content.Context context, android.content.Intent intent) {
+            int status = intent.getIntExtra(
+                android.content.pm.PackageInstaller.EXTRA_STATUS,
+                android.content.pm.PackageInstaller.STATUS_FAILURE);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+              // 系统把确认 Intent 交给我们：必须 startActivity 才会弹安装界面。
+              android.content.Intent confirm =
+                  intent.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
+              if (confirm != null) {
+                confirm.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                  context.startActivity(confirm);
+                } catch (RuntimeException e) {
+                  outcome.set("无法打开系统安装确认界面: " + e.getMessage());
+                  latch.countDown();
+                }
+              } else {
+                // PENDING_USER_ACTION 却拿不到确认 Intent：直接报错终止，
+                // 否则 latch 永不倒数、白等 2 分钟超时。
+                outcome.set("STATUS_PENDING_USER_ACTION 但未携带确认 Intent（extras="
+                    + intent.getExtras() + "）");
+                latch.countDown();
+              }
+              return; // 等 SUCCESS/FAILURE 的下一次广播
+            }
+            String message = intent.getStringExtra(
+                android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            // extras 一并打出来：曾靠它发现 immutable PendingIntent 收到的广播
+            // extras=null（status 读到的是接收器默认值），别再踩（2026-12-12）。
+            android.util.Log.w("InstallApkTool",
+                "install broadcast: status=" + status + " message=" + message
+                    + " extras=" + intent.getExtras());
+            outcome.set(
+                status == android.content.pm.PackageInstaller.STATUS_SUCCESS
+                    ? "SUCCESS"
+                    : "FAILURE: " + (message == null ? ("status=" + status) : message));
+            latch.countDown();
+          }
+        };
+    // RECEIVER_NOT_EXPORTED：targetSdk 28 上用旗标注册即可；旧版本忽略旗标也兼容。
+    android.content.IntentFilter filter = new android.content.IntentFilter(action);
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 33) {
+        appContext.registerReceiver(
+            receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED);
+      } else {
+        appContext.registerReceiver(receiver, filter);
+      }
+    } catch (RuntimeException e) {
+      return error("无法注册安装结果接收器: " + e.getMessage());
+    }
+
+    try {
+      android.content.pm.PackageInstaller installer =
+          appContext.getPackageManager().getPackageInstaller();
+      android.content.pm.PackageInstaller.SessionParams params =
+          new android.content.pm.PackageInstaller.SessionParams(
+              android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+      // 共享存储（/storage/emulated/0/...）是 FUSE 挂载，SELinux 不允许 system_server
+      // 读 fuse 上下文的文件——从那里直接 openWrite 会让 session 以
+      // STATUS_FAILURE(status=1) 失败且无消息（PJA110 实测，2026-12-12；
+      // root pm install 复现："System server has no access to read file context
+      // u:object_r:fuse:s0"）。先复制到应用私有 cacheDir 再写 session。
+      java.io.File staged = new java.io.File(appContext.getCacheDir(),
+          "install-staged-" + System.nanoTime() + ".apk");
+      try {
+        try (java.io.InputStream in = new java.io.FileInputStream(apk);
+            java.io.OutputStream out = new java.io.FileOutputStream(staged)) {
+          byte[] buffer = new byte[8192];
+          int read;
+          while ((read = in.read(buffer)) > 0) {
+            out.write(buffer, 0, read);
+          }
+        }
+        int sessionId = installer.createSession(params);
+        try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId)) {
+          long stagedLen = staged.length();
+          try (java.io.OutputStream out = session.openWrite(apk.getName(), 0, stagedLen);
+              java.io.InputStream in = new java.io.FileInputStream(staged)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+              out.write(buffer, 0, read);
+            }
+            session.fsync(out);
+          }
+          // FLAG_MUTABLE 是硬性要求：PackageInstaller 的状态广播由系统在发送时
+          // 填入 EXTRA_STATUS / EXTRA_INTENT 等 extras——FLAG_IMMUTABLE 会阻止填充，
+          // 收到的广播 extras=null：STATUS_PENDING_USER_ACTION 读成默认 STATUS_FAILURE，
+          // 确认 Intent 也拿不到，安装确认界面永远弹不出来（PJA110 实测定案，2026-12-12：
+          // 同一份 APK，仅改此旗标即从「37ms 假失败、无弹窗」变为「弹确认→成功安装」）。
+          // setPackage 已限定广播只回到本应用，mutable 不扩大接收面。
+          android.app.PendingIntent pi =
+              android.app.PendingIntent.getBroadcast(
+                  appContext,
+                  sessionId,
+                  new android.content.Intent(action).setPackage(appContext.getPackageName()),
+                  android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                      | android.app.PendingIntent.FLAG_MUTABLE);
+          session.commit(pi.getIntentSender());
+        }
+        // 等结果：PENDING_USER_ACTION（弹确认）→ 用户操作 → SUCCESS/FAILURE。
+        // 用户在系统确认界面停留时间不定，INSTALL_TIMEOUT_MS（2 分钟）覆盖正常操作；
+        // 超时不判失败——会话仍在系统侧，如实报告「等待用户确认超时」。
+        long commitAt = System.currentTimeMillis();
+        if (latch.await(INSTALL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+          String result = outcome.get();
+          if ("SUCCESS".equals(result)) {
+            return ok("已通过系统安装器安装完成。\n" + (failReason == null ? "" : failReason + "\n")
+                + "APK: " + apk.getName());
+          }
+          // ColorOS 假拒绝：安装确认后系统还会弹「安装完成」页（com.oplus.appdetail
+          // InstallFinishActivity），那页上的取消/返回会让系统对同一 session 补发
+          // INSTALL_FAILED_ABORTED: User rejected permissions——但包已装上。
+          // PJA110 实测 2026-12-12：lastUpdateTime=21:49:32 安装成功，21:49:34 才收到
+          // ABORTED。失败广播先查目标包更新时间，晚于 commit 即判成功。
+          if (looksInstalledSince(apk, commitAt)) {
+            return ok("系统报告「用户拒绝」，但目标包在安装期间已更新——实际已装上。\n"
+                + "（OPPO 安装完成页上的取消会补发假拒绝广播）\n"
+                + (failReason == null ? "" : failReason + "\n")
+                + "APK: " + apk.getName());
+          }
+          return error("系统安装器安装失败: " + result
+              + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+        }
+        return ok("安装已提交，系统确认界面已弹出，等待用户操作超时（2 分钟）。\n"
+            + "用户确认后安装自动完成；请稍后验证。\n"
+            + (failReason == null ? "" : failReason + "\n")
+            + "APK: " + apk.getName());
+      } finally {
+        staged.delete();
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return error("安装等待被中断");
+    } catch (Exception e) {
+      return error("PackageInstaller 安装失败: " + e.getMessage()
+          + (failReason == null ? "" : "\n首次失败原因: " + failReason));
+    } finally {
+      try {
+        appContext.unregisterReceiver(receiver);
+      } catch (RuntimeException ignored) {
+        // 未注册成功或已注销；忽略。
+      }
+    }
+  }
+
+  /**
+   * 目标包是否在给定时间点之后被更新过。
+   *
+   * <p>用于甄别 ColorOS 的「假拒绝」：安装成功后完成页上的取消会让系统补发
+   * INSTALL_FAILED_ABORTED，此时用包的 lastUpdateTime 兜底判断真实结果。
+   *
+   * <p>读不到包名（非 APK 解析失败等场景）时保守返回 false，交由错误路径处理。
+   */
+  private boolean looksInstalledSince(File apk, long sinceMs) {
+    try {
+      android.content.pm.PackageInfo info =
+          appContext.getPackageManager()
+              .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+      if (info == null || info.packageName == null) {
+        return false;
+      }
+      android.content.pm.PackageInfo installed =
+          appContext.getPackageManager()
+              .getPackageInfo(info.packageName, 0);
+      return installed.lastUpdateTime >= sinceMs - 5_000L;
+    } catch (Exception e) {
+      // NameNotFoundException（目标包未装）与运行时异常统一视为「未装上」。
+      log.debug("查询目标包更新时间失败，跳过假拒绝甄别", e);
+      return false;
+    }
   }
 
   /**
@@ -266,28 +491,10 @@ public final class InstallApkTool extends BaseTool {
   }
 
   /**
-   * 回退路径：打开系统安装器。
+   * 回退路径：打开系统安装器（裸 ACTION_VIEW Intent）。
    *
-   * <p>这是<b>异步且需要用户交互</b>的——系统会弹出确认界面。因此结果里必须说明
-   * 「已请求安装，等待用户确认」，而不是声称安装已完成。
+   * <p><b>已无调用点</b>（审查发现死代码）：降级路径统一走
+   * [installViaPackageInstallerSession]（有结果回调）。保留方法注释作历史说明，
+   * 方法体删除——将来需要 Miui 兼容路径时再按此思路恢复。
    */
-  private ToolResult installViaSystemInstaller(File apk) {
-    try {
-      android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-      String authority = appContext.getPackageName() + ".providers.fileprovider";
-      android.net.Uri uri =
-          androidx.core.content.FileProvider.getUriForFile(appContext, authority, apk);
-      intent.setDataAndType(uri, "application/vnd.android.package-archive");
-      intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-      appContext.startActivity(intent);
-      return ok(
-          "已打开系统安装器，等待用户在界面上确认安装。\n"
-              + "注意：这是异步操作，安装尚未完成。用户确认后才能启动应用。\n"
-              + "APK: "
-              + apk.getName());
-    } catch (RuntimeException e) {
-      return error("无法打开系统安装器: " + e.getMessage());
-    }
-  }
 }

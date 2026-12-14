@@ -55,6 +55,9 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
  */
 object DartSdkInstaller {
 
+  /** 日志标签：{@code adb logcat -s DartSdkInstaller}（下载失败排查用，2026-12-12 用户实测黑屏失败无日志）。 */
+  private const val TAG = "DartSdkInstaller"
+
   /** 解包后 SDK 的顶层目录名（tar 内的 `dart-sdk/`）。 */
   private const val PACKAGE_DIR_NAME = "dart-sdk"
 
@@ -160,8 +163,25 @@ object DartSdkInstaller {
       packageUrl: String = PACKAGE_URL,
   ): Result<Unit> =
       withContext(Dispatchers.IO) {
+        // 进度回调统一切主线程：调用方（偏好页弹窗）直接在回调里改 ProgressBar，
+        // 而本函数跑在 IO 线程——不切的话进度一刷新就撞 Choreographer 的
+        // "must have a looper" 崩溃（PJA110 实测，2026-12-12）。
+        val mainListener =
+            listener?.let { original ->
+              object : ProgressListener {
+                private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+                override fun onStage(message: String) {
+                  main.post { original.onStage(message) }
+                }
+
+                override fun onProgress(fraction: Float?) {
+                  main.post { original.onProgress(fraction) }
+                }
+              }
+            }
         try {
-          listener?.onStage("下载 Dart SDK（67MB）…")
+          mainListener?.onStage("下载 Dart SDK（67MB）…")
           val archive = File(context.cacheDir, "dart-sdk-download.tar.gz")
           try {
             // 候选按渠道与 GitHub 可达性排序（GitHub 直连 → GitHub 镜像域名 → Gitee，
@@ -172,31 +192,37 @@ object DartSdkInstaller {
                     MirrorSources.candidates(RELEASE_TAG, PACKAGE_FILE_NAME)
                 else listOf(packageUrl)
             var lastError: Exception? = null
-            for (url in urls) {
+            for ((index, url) in urls.withIndex()) {
               try {
-                download(url, archive) { fraction -> listener?.onProgress(fraction) }
+                android.util.Log.i(TAG, "download try ${index + 1}/${urls.size}: $url")
+                mainListener?.onStage("下载 Dart SDK（${index + 1}/${urls.size} 源）…")
+                download(url, archive) { fraction -> mainListener?.onProgress(fraction) }
                 lastError = null
+                android.util.Log.i(TAG, "download ok from ${url}: ${archive.length()} bytes")
                 break
               } catch (e: Exception) {
                 archive.delete()
+                android.util.Log.w(TAG, "download failed (${url}): ${e.message}", e)
                 lastError = e
               }
             }
             lastError?.let { throw it }
-            listener?.onStage("解包…")
+            mainListener?.onStage("解包…")
             extract(archive)
           } finally {
             archive.delete()
           }
 
           if (!isInstalled()) {
+            android.util.Log.e(TAG, "extract finished but isInstalled()==false")
             return@withContext Result.failure(
                 IllegalStateException("解包完成但 SDK 校验未通过（dart 或分析器快照缺失）"))
           }
-          listener?.onStage("安装完成")
-          listener?.onProgress(1f)
+          mainListener?.onStage("安装完成")
+          mainListener?.onProgress(1f)
           Result.success(Unit)
         } catch (e: Exception) {
+          android.util.Log.e(TAG, "install failed: ${e.message}", e)
           Result.failure(e)
         }
       }
@@ -210,6 +236,13 @@ object DartSdkInstaller {
       }
       val body = response.body ?: throw java.io.IOException("响应体为空")
       val total = body.contentLength()
+      if (total <= 0L) {
+        // 拿不到 Content-Length（Gitee/GitHub 302 链常见）：进度条没有分母，
+        // UI 会停在 0% 干等到完成——用户看到的就是「没有任何显示然后死了」。
+        // 记日志并退回固定大小（清单里声明的 PACKAGE_SIZE_BYTES）做分母。
+        android.util.Log.w(TAG, "no Content-Length from $url; use declared size as denominator")
+      }
+      val denominator = if (total > 0) total else PACKAGE_SIZE_BYTES
       target.outputStream().use { out ->
         body.byteStream().use { input ->
           val buffer = ByteArray(64 * 1024)
@@ -218,9 +251,7 @@ object DartSdkInstaller {
           while (input.read(buffer).also { read = it } != -1) {
             out.write(buffer, 0, read)
             done += read
-            if (total > 0) {
-              onProgress((done.toFloat() / total).coerceIn(0f, 1f))
-            }
+            onProgress((done.toFloat() / denominator).coerceIn(0f, 1f))
           }
         }
       }

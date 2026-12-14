@@ -622,7 +622,7 @@ class QuickDevelop : Template {
     return """
       # $packageId
 
-      由 **Android Code Studio** 的 *Quick Develop* 模板生成：一套中文命名的
+      由 **AndroidIDE-ACS** 的 *Quick Develop* 模板生成：一套中文命名的
       UI 组件 + 工具库，用来快速把界面和常用能力搭起来，不写 XML 布局。
 
       ## 目录
@@ -688,7 +688,7 @@ class QuickDevelop : Template {
       ./gradlew assembleDebug
       ```
 
-      或用 Android Code Studio 打开本工程，点构建按钮。
+      或用 AndroidIDE-ACS 打开本工程，点构建按钮。
 
       产物在 `app/build/outputs/apk/debug/`。
       """

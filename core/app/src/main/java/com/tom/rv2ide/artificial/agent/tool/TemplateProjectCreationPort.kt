@@ -24,11 +24,14 @@ import com.tom.rv2ide.templates.TemplateNames
 import com.tom.rv2ide.templates.TemplateProjectCreator
 import com.tom.rv2ide.templates.android.Template
 import com.tom.rv2ide.templates.android.TemplateRegistry
+import com.tom.rv2ide.templates.android.etc.NativeCpp.Check
 import com.tom.rv2ide.templates.preferences.Options
 import com.tom.rv2ide.templates.preferences.WizardPreferences
 import com.tom.rv2ide.utils.Environment
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -124,12 +127,14 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
           "min_sdk(${request.minSdk}) 不能高于 compileSdk(${Options.OPT_COMPILE_SDK})。")
     }
 
-    // 目录已存在：与向导 validateInputs 同语义，直接拒绝（模板可能覆盖/混入
-    // 既有文件，失败清理还会误删它——见审查 M4）。
+    // 已存在的**非空**目录直接拒绝（模板可能覆盖/混入既有文件，失败清理还会
+    // 误删它——见审查 M4）。空目录放行：可能是上次失败清理的残留空壳，TemplateProjectCreator
+    // 的同语义检查会用掉它（两边判定必须一致，否则 AI 路径先拦、向导路径放行会分叉）。
     val projectDir = File(request.parentDir, request.projectName)
-    if (projectDir.exists()) {
+    if (projectDir.exists() &&
+        (!projectDir.isDirectory || projectDir.listFiles()?.isNotEmpty() == true)) {
       throw ProjectCreationPort.ProjectCreationException(
-          "目录已存在：${projectDir.absolutePath}。请换一个项目名或目录。")
+          "目录已存在且非空：${projectDir.absolutePath}。请换一个项目名或目录。")
     }
 
     val language = resolveLanguage(template, request.language)
@@ -162,7 +167,26 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
         Options.OPT_SELECTED_NDK_VERSION = request.ndkVersion
       }
       if (!request.cmakeVersion.isNullOrBlank()) {
-        Options.OPT_CMAKE_VERSION = request.cmakeVersion
+        // 向导路径有 resolveRunnableCMakeVersion 把关，AI 路径此前原样透传——
+        // 模型按训练数据习惯传 3.22.1 之类，而官方仓库的 cmake 只有 x86-64 Linux 包，
+        // arm64 设备上 AGP 自动下载后 exec 直接挂。必须在写进用户工程前拦下。
+        // 试跑在 IO 线程：applyOptions 在创建服务的 Main 协程里执行（审查 R2），
+        // validateCMakeVersion 的 ProcessBuilder.waitFor 与失败时的逐版本探测
+        // 都是秒级阻塞，直接跑会把主线程卡出 ANR。
+        val runnableCmake =
+            withContext(Dispatchers.IO) { Check.resolveRunnableCMakeVersion(request.cmakeVersion) }
+        if (runnableCmake == null) {
+          val fallback =
+              withContext(Dispatchers.IO) { Check.resolveRunnableCMakeVersion(null) }
+                  ?.let { "当前可运行：$it。" }
+                  ?: ""
+          throw ProjectCreationPort.ProjectCreationException(
+              "CMake ${request.cmakeVersion} 无法在本设备运行" +
+                  "（未安装或架构不匹配；官方 sdkmanager 的 cmake 只有 x86-64，" +
+                  "arm64 设备需用 IDE 提供的镜像版本）。$fallback" +
+                  "请向用户确认改用可运行版本或留空改用 ndk-build。")
+        }
+        Options.OPT_CMAKE_VERSION = runnableCmake
       }
     }
     val restoreOptions: suspend () -> Unit = { Options.restore(snapshot) }

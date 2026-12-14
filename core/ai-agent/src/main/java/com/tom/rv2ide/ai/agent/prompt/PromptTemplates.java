@@ -43,6 +43,20 @@ public final class PromptTemplates {
   /** 工作区说明段落。 */
   public static final String WORKSPACE_CONTEXT = "workspaceContext";
 
+  /**
+   * 未绑定会话的工作区说明（固定文案，不可被自定义模板覆盖）。
+   *
+   * <p>与绑定后的 [WORKSPACE_CONTEXT] 互补：模型事前知道边界与出路，而不是发起
+   * 注定失败的调用后再靠错误信息猜（实测低推理档模型连猜三轮「没有这个工具」）。
+   * 环境工具（SDK 查询/安装、日志）不在此限制内——见 ToolContext.allowsTool。
+   */
+  public static final String UNBOUND_WORKSPACE_CONTEXT =
+      "[ 工作区 ]\n"
+          + "当前会话未绑定项目：文件与构建类工具（file_* / shell / grep / gradle 等）不可用。\n"
+          + "需要操作工程时，先调用 request_project_binding 向用户申请绑定，用户拒绝后继续普通对话。\n"
+          + "查询环境（SDK 组件、日志）与项目无关：sdk_list / ide_log_read / ssh_info "
+          + "未绑定也可直接使用。";
+
   /** 工具清单段落。 */
   public static final String TOOLS_CONTEXT = "toolsContext";
 
@@ -79,7 +93,7 @@ public final class PromptTemplates {
    * 语言一致性同样在此声明——模型默认可能中英混答。
    */
   public static String defaultSystemPrompt() {
-    return "你是 {{MODEL_IDENTITY}}，一个 Android 项目的编码助手，运行在 Android Code Studio"
+    return "你是 {{MODEL_IDENTITY}}，一个 Android 项目的编码助手，运行在 AndroidIDE-ACS"
         + "（可在 Android 设备上直接开发的 IDE）内：你能直接读写项目文件、执行命令、构建应用，"
         + "并在本机（运行本应用的设备）上安装与验证。\n"
         + "用与用户相同的语言回复；代码、命令与路径保持原样，不要翻译。\n"

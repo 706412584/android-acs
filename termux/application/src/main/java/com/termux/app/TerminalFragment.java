@@ -5,9 +5,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.graphics.Paint;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
@@ -23,17 +25,20 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.autofill.AutofillManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager.widget.ViewPager;
-import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.button.MaterialButton;
 import com.termux.R;
 import com.termux.app.activities.HelpActivity;
@@ -65,16 +70,22 @@ import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
 import com.termux.shared.theme.NightMode;
 import com.termux.shared.view.ViewUtils;
+import com.termux.terminal.TerminalColors;
 import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
 import com.termux.terminal.TerminalSessionClient;
+import com.termux.terminal.TextStyle;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Properties;
 import org.json.JSONException;
 
 /**
@@ -91,7 +102,14 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
     protected TermuxActivityRootView mTermuxActivityRootView;
     protected View mTermuxActivityBottomSpaceView;
     protected ExtraKeysView mExtraKeysView;
-    protected TabLayout mSessionTabLayout;
+    protected LinearLayout mSessionChromeLayout;
+    protected TextView mSessionTitleView;
+    protected MaterialButton mSessionsButton;
+    protected MaterialButton mNewSessionButton;
+    protected ListView mSessionListView;
+    protected SessionListAdapter mSessionListAdapter;
+    protected View mSessionDrawer;
+    protected int mTerminalForegroundColor = 0xFFFFFFFF;
     protected com.termux.shared.termux.terminal.io.TerminalExtraKeys mTermuxTerminalExtraKeys;
     protected ExtraKeysInfo mExtraKeysInfo;
     protected TermuxSessionsListViewController mTermuxSessionListViewController;
@@ -149,6 +167,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         mProperties = TermuxAppSharedProperties.getProperties();
         reloadProperties();
+        applyTerminalColorScheme();
 
         mPreferences = TermuxAppSharedPreferences.build(requireContext(), true);
         if (mPreferences == null) {
@@ -193,137 +212,247 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         setTerminalViewClient();
         registerForContextMenu(mTerminalView);
-        addSessionTabBar(view);
+        setupSessionChrome(view);
         bindToTermuxService();
     }
 
-    protected void addSessionTabBar(View rootView) {
+    /**
+     * 会话工具条 + 原生 Termux 会话抽屉。
+     *
+     * <p>原先这里是自建的 TabLayout + 圆形“+”按钮，既和宿主主题不搭，也不是 Termux 的
+     * 原生交互。现在顶栏只保留：会话列表（汉堡）、当前会话标题、新建会话；切换会话交给
+     * frag_terminal.xml 里本来就有的 DrawerLayout + ListView（与独立 Termux 相同），
+     * 长按可重命名，抽屉底部保留原生新建会话与键盘按钮。
+     */
+    protected void setupSessionChrome(View rootView) {
         ViewGroup rootLayout = rootView.findViewById(R.id.activity_termux_root_view);
         if (rootLayout == null) return;
 
         Context context = requireContext();
-        
-        LinearLayout tabBarLayout = new LinearLayout(context);
-        tabBarLayout.setOrientation(LinearLayout.HORIZONTAL);
-        tabBarLayout.setId(View.generateViewId());
-        
-        RelativeLayout.LayoutParams tabBarParams = new RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT
-        );
-        tabBarParams.addRule(RelativeLayout.BELOW, R.id.terminal_toolbar_view_pager);
-        tabBarLayout.setLayoutParams(tabBarParams);
-        
-        mSessionTabLayout = new TabLayout(context);
-        mSessionTabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);
-        LinearLayout.LayoutParams tabLayoutParams = new LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1.0f
-        );
-        mSessionTabLayout.setLayoutParams(tabLayoutParams);
-        
-        tabBarLayout.addView(mSessionTabLayout);
-        
-        int padding = (int) (8 * context.getResources().getDisplayMetrics().density);
-        com.google.android.material.button.MaterialButton addButton = 
-            new com.google.android.material.button.MaterialButton(context, null, 
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        addButton.setText("+");
-        addButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        addButton.setCornerRadius((int) (28 * context.getResources().getDisplayMetrics().density));
-        
-        TypedValue btnTypedValue = new TypedValue();
-        context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorPrimaryContainer, btnTypedValue, true);
-        addButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(btnTypedValue.data));
-        context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnPrimaryContainer, btnTypedValue, true);
-        addButton.setTextColor(btnTypedValue.data);
-        addButton.setStrokeWidth(0);
-        
-        LinearLayout.LayoutParams addButtonParams = new LinearLayout.LayoutParams(
-            (int) (56 * context.getResources().getDisplayMetrics().density),
-            (int) (56 * context.getResources().getDisplayMetrics().density)
-        );
-        addButtonParams.setMargins(padding, 0, 0, 0);
-        addButton.setLayoutParams(addButtonParams);
-        
-        addButton.setOnClickListener(v -> {
-            if (mTermuxTerminalSessionActivityClient != null) {
-                mTermuxTerminalSessionActivityClient.addNewSession(false, null);
-                updateSessionTabs();
-                
-                mHandler.postDelayed(() -> {
-                    TerminalSession currentSession = getCurrentSession();
-                    if (currentSession != null) {
-                        navigateToProjectDirectory(currentSession);
-                    }
-                }, 200);
-            }
+        float density = context.getResources().getDisplayMetrics().density;
+
+        LinearLayout topBar = new LinearLayout(context);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setId(View.generateViewId());
+        mSessionChromeLayout = topBar;
+
+        mSessionsButton = new MaterialButton(context, null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        mSessionsButton.setText("≡");
+        mSessionsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        mSessionsButton.setMinWidth(0);
+        mSessionsButton.setMinimumWidth(0);
+        mSessionsButton.setInsetTop(0);
+        mSessionsButton.setInsetBottom(0);
+        mSessionsButton.setPadding(0, 0, 0, 0);
+        mSessionsButton.setStrokeWidth(0);
+        mSessionsButton.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(0x00000000));
+        mSessionsButton.setContentDescription("Sessions");
+        mSessionsButton.setLayoutParams(new LinearLayout.LayoutParams(
+            (int) (48 * density), (int) (40 * density)));
+        topBar.addView(mSessionsButton);
+
+        mSessionTitleView = new TextView(context);
+        mSessionTitleView.setSingleLine(true);
+        mSessionTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        mSessionTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleParams.setMarginStart((int) (4 * density));
+        mSessionTitleView.setLayoutParams(titleParams);
+        topBar.addView(mSessionTitleView);
+
+        mNewSessionButton = new MaterialButton(context, null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        mNewSessionButton.setText("+");
+        mNewSessionButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        mNewSessionButton.setMinWidth(0);
+        mNewSessionButton.setMinimumWidth(0);
+        mNewSessionButton.setInsetTop(0);
+        mNewSessionButton.setInsetBottom(0);
+        mNewSessionButton.setPadding(0, 0, 0, 0);
+        mNewSessionButton.setStrokeWidth(0);
+        mNewSessionButton.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(0x00000000));
+        mNewSessionButton.setContentDescription("New session");
+        mNewSessionButton.setLayoutParams(new LinearLayout.LayoutParams(
+            (int) (48 * density), (int) (40 * density)));
+        topBar.addView(mNewSessionButton);
+
+        topBar.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rootLayout.addView(topBar, 0);
+
+        DrawerLayout drawerLayout = rootView.findViewById(R.id.drawer_layout);
+        mSessionsButton.setOnClickListener(v -> {
+            updateSessionChrome();
+            if (drawerLayout != null) drawerLayout.openDrawer(GravityCompat.START);
         });
-        
-        tabBarLayout.addView(addButton);
-        
-        mSessionTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            @Override
-            public void onTabSelected(TabLayout.Tab tab) {
-                int position = tab.getPosition();
-                if (mTermuxService != null && position < mTermuxService.getTermuxSessions().size()) {
-                    TerminalSession session = mTermuxService.getTermuxSessions().get(position).getTerminalSession();
-                    if (mTerminalView != null && session != null) {
-                        mTerminalView.attachSession(session);
-                        if (mListener != null) {
-                            mListener.onSessionChanged(session);
-                        }
+        mNewSessionButton.setOnClickListener(v -> {
+            createNewSession();
+            if (drawerLayout != null) drawerLayout.closeDrawers();
+        });
+
+        mSessionDrawer = rootView.findViewById(R.id.left_drawer);
+        mSessionListView = rootView.findViewById(R.id.terminal_sessions_list);
+        if (mSessionListView != null) {
+            mSessionListAdapter = new SessionListAdapter(context);
+            mSessionListView.setAdapter(mSessionListAdapter);
+            mSessionListView.setDivider(null);
+            mSessionListView.setOnItemClickListener((parent, view, position, id) -> {
+                TermuxSession termuxSession = mSessionListAdapter.getItem(position);
+                if (termuxSession != null && mTerminalView != null) {
+                    TerminalSession session = termuxSession.getTerminalSession();
+                    mTerminalView.attachSession(session);
+                    updateTerminalTheme();
+                    updateSessionChrome();
+                    if (mListener != null) mListener.onSessionChanged(session);
+                }
+                if (drawerLayout != null) drawerLayout.closeDrawers();
+            });
+            mSessionListView.setOnItemLongClickListener((parent, view, position, id) -> {
+                TermuxSession termuxSession = mSessionListAdapter.getItem(position);
+                if (termuxSession != null) renameSession(termuxSession.getTerminalSession());
+                return true;
+            });
+        }
+
+        View drawerNewSessionButton = rootView.findViewById(R.id.new_session_button);
+        if (drawerNewSessionButton != null) {
+            drawerNewSessionButton.setOnClickListener(v -> {
+                createNewSession();
+                if (drawerLayout != null) drawerLayout.closeDrawers();
+            });
+        }
+
+        View drawerToggleKeyboardButton = rootView.findViewById(R.id.toggle_keyboard_button);
+        if (drawerToggleKeyboardButton != null) {
+            drawerToggleKeyboardButton.setOnClickListener(v -> {
+                InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null && mTerminalView != null) {
+                    if (imm.isActive()) {
+                        imm.hideSoftInputFromWindow(mTerminalView.getWindowToken(), 0);
+                    } else {
+                        mTerminalView.requestFocus();
+                        imm.showSoftInput(mTerminalView, InputMethodManager.SHOW_IMPLICIT);
                     }
                 }
-            }
-
-            @Override
-            public void onTabUnselected(TabLayout.Tab tab) {
-            }
-
-            @Override
-            public void onTabReselected(TabLayout.Tab tab) {
-            }
-        });
-        
-        rootLayout.addView(tabBarLayout, 0);
-        
-        View terminalView = rootView.findViewById(R.id.terminal_view);
-        if (terminalView != null) {
-            ViewGroup.LayoutParams params = terminalView.getLayoutParams();
-            if (params instanceof RelativeLayout.LayoutParams) {
-                RelativeLayout.LayoutParams terminalParams = (RelativeLayout.LayoutParams) params;
-                terminalParams.addRule(RelativeLayout.BELOW, tabBarLayout.getId());
-                terminalView.setLayoutParams(terminalParams);
-            }
+                if (drawerLayout != null) drawerLayout.closeDrawers();
+            });
         }
+
+        updateTerminalTheme();
+        updateSessionChrome();
     }
 
-    protected void updateSessionTabs() {
-        if (mSessionTabLayout == null || mTermuxService == null) return;
-        
-        mSessionTabLayout.removeAllTabs();
-        
-        java.util.List<TermuxSession> sessions = mTermuxService.getTermuxSessions();
-        TerminalSession currentSession = getCurrentSession();
-        
-        for (int i = 0; i < sessions.size(); i++) {
-            TermuxSession termuxSession = sessions.get(i);
-            TerminalSession session = termuxSession.getTerminalSession();
-            
-            String sessionName = termuxSession.getExecutionCommand().shellName;
-            if (sessionName == null || sessionName.isEmpty()) {
-                sessionName = "Session " + (i + 1);
+    protected void renameSession(TerminalSession session) {
+        if (session == null || !isAdded()) return;
+        TextInputDialogUtils.textInput(requireActivity(), R.string.title_rename_session,
+            session.mSessionName, R.string.action_rename_session_confirm,
+            text -> {
+                session.mSessionName = text;
+                updateSessionChrome();
+            },
+            -1, null, -1, null, null);
+    }
+
+    /**
+     * 会话显示名：自定义名称 > 当前目录名 > shell 标题 > Session。
+     *
+     * <p>Termux 原生抽屉只显示 [序号]，未命名会话看起来只有数字；补一层回退，
+     * 让每个会话至少能看出是哪个工程目录。
+     */
+    protected String sessionDisplayName(TerminalSession session) {
+        if (session == null) return "Session";
+        if (!TextUtils.isEmpty(session.mSessionName)) return session.mSessionName;
+        // cwd 比 shell 标题稳定：Termux 的标题常停留在启动目录（如 "home"），
+        // 与用户实际所在的工程目录对不上。
+        String cwd = session.getCwd();
+        if (!TextUtils.isEmpty(cwd)) {
+            String name = new File(cwd).getName();
+            if (!TextUtils.isEmpty(name)) return name;
+        }
+        if (!TextUtils.isEmpty(session.getTitle())) return session.getTitle();
+        return "Session";
+    }
+
+    /** 刷新会话抽屉列表与顶栏标题。 */
+    protected void updateSessionChrome() {
+        if (mSessionListView == null) return;
+        mSessionListView.post(() -> {
+            if (mSessionListAdapter != null) mSessionListAdapter.notifyDataSetChanged();
+            if (mSessionTitleView != null) {
+                TerminalSession currentSession = getCurrentSession();
+                mSessionTitleView.setText(sessionDisplayName(currentSession));
             }
-            
-            TabLayout.Tab tab = mSessionTabLayout.newTab();
-            tab.setText(sessionName);
-            mSessionTabLayout.addTab(tab);
-            
-            if (currentSession != null && session.equals(currentSession)) {
-                mSessionTabLayout.selectTab(tab);
+        });
+    }
+
+    private class SessionListAdapter extends BaseAdapter {
+
+        private final Context context;
+
+        SessionListAdapter(Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public int getCount() {
+            return mTermuxService == null ? 0 : mTermuxService.getTermuxSessions().size();
+        }
+
+        @Override
+        public TermuxSession getItem(int position) {
+            if (mTermuxService == null) return null;
+            List<TermuxSession> sessions = mTermuxService.getTermuxSessions();
+            return position >= 0 && position < sessions.size() ? sessions.get(position) : null;
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View view = convertView;
+            if (view == null) {
+                view = LayoutInflater.from(context)
+                    .inflate(R.layout.item_terminal_sessions_list, parent, false);
             }
+
+            TextView titleView = view.findViewById(R.id.session_title);
+            TermuxSession termuxSession = getItem(position);
+            if (titleView == null) return view;
+
+            TerminalSession session = termuxSession == null ? null : termuxSession.getTerminalSession();
+            if (session == null) {
+                titleView.setText("null session");
+                return view;
+            }
+
+            String displayName = sessionDisplayName(session);
+            StringBuilder text = new StringBuilder();
+            text.append('[').append(position + 1).append(']').append(' ').append(displayName);
+            String sessionTitle = session.getTitle();
+            if (!TextUtils.isEmpty(sessionTitle) && !sessionTitle.equals(displayName)) {
+                text.append('\n').append(sessionTitle);
+            }
+            titleView.setText(text.toString());
+
+            boolean running = session.isRunning();
+            int color = mTerminalForegroundColor;
+            if (!running && session.getExitStatus() != 0) {
+                color = 0xFFFF6B6B;
+            }
+            titleView.setTextColor(color);
+            titleView.setPaintFlags(running
+                ? (titleView.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG)
+                : (titleView.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG));
+            titleView.setBackgroundColor(0x00000000);
+            return view;
         }
     }
 
@@ -339,6 +468,8 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         if (mTermuxTerminalViewClient != null)
             mTermuxTerminalViewClient.onStart();
+
+        updateTerminalTheme();
     }
 
     @Override
@@ -358,6 +489,9 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         if (mTerminalView != null)
             mTerminalView.onScreenUpdated();
+
+        updateTerminalTheme();
+        updateSessionChrome();
     }
 
     @Override
@@ -447,6 +581,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
         if (mTerminalView != null && !mTermuxService.getTermuxSessions().isEmpty()) {
             TermuxSession termuxSession = mTermuxService.getTermuxSessions().get(0);
             mTerminalView.attachSession(termuxSession.getTerminalSession());
+            updateTerminalTheme();
 
             // Automatically navigate to project directory
             navigateToProjectDirectory(termuxSession.getTerminalSession());
@@ -458,7 +593,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         setTerminalToolbarView();
         
-        updateSessionTabs();
+        updateSessionChrome();
 
         if (mListener != null) {
             mListener.onTerminalInitialized();
@@ -489,6 +624,9 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
         } catch (Exception e) {
             Logger.logError(LOG_TAG, "Failed to navigate to project directory: " + e.getMessage());
         }
+
+        // cd 是异步的，会话名/标题会在 shell 处理后才稳定；延迟刷新顶栏与抽屉。
+        mHandler.postDelayed(this::updateSessionChrome, 800);
     }
 
     protected void setTerminalViewClient() {
@@ -582,6 +720,79 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
     protected void reloadProperties() {
         mProperties.loadTermuxPropertiesFromDisk();
+    }
+
+    /**
+     * 把 ~/.termux/colors.properties 应用到终端调色板。
+     *
+     * <p>嵌入版没有 TermuxActivity 的 checkForFontAndColors()，原先既不读用户配色，
+     * 也不把默认背景色交给 View——默认调色板是白字黑底，但 TerminalRenderer 只绘制
+     * 非默认色的单元格背景，默认背景要靠 View 自己承担。结果就是白字直接落在宿主
+     * 主题的浅色面板上。这里补上独立 TermuxActivity 的同款初始化。
+     */
+    protected void applyTerminalColorScheme() {
+        try {
+            final Properties props = new Properties();
+            File colorsFile = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE;
+            if (colorsFile.isFile()) {
+                try (InputStream in = new FileInputStream(colorsFile)) {
+                    props.load(in);
+                }
+            }
+            TerminalColors.COLOR_SCHEME.updateWith(props);
+        } catch (Exception e) {
+            Logger.logStackTraceWithMessage(LOG_TAG, "Error applying terminal color scheme", e);
+        }
+    }
+
+    /**
+     * 同步终端底色与会话标签栏配色。
+     *
+     * <p>TerminalRenderer 不绘制默认背景，必须由 View 提供；独立 TermuxActivity 是在
+     * updateBackgroundColor() 里设置窗口背景的，嵌入版没有窗口可设，直接落在
+     * TerminalView 上。会话标签栏一并跟随，避免黑色终端上方悬着一条浅色标签栏。
+     */
+    public void updateTerminalTheme() {
+        if (mTerminalView == null) return;
+
+        final TerminalSession session = mTerminalView.getCurrentSession();
+        final int background;
+        final int foreground;
+        if (session != null && session.getEmulator() != null) {
+            background = session.getEmulator().mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND];
+            foreground = session.getEmulator().mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND];
+        } else {
+            background = TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND];
+            foreground = TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_FOREGROUND];
+        }
+
+        mTerminalForegroundColor = foreground;
+
+        mTerminalView.post(() -> {
+            if (mTerminalView == null) return;
+            mTerminalView.setBackgroundColor(background);
+
+            if (mSessionChromeLayout != null) mSessionChromeLayout.setBackgroundColor(background);
+            if (mSessionsButton != null) mSessionsButton.setTextColor(foreground);
+            if (mNewSessionButton != null) mNewSessionButton.setTextColor(foreground);
+            if (mSessionTitleView != null) mSessionTitleView.setTextColor(foreground);
+            if (mSessionDrawer != null) mSessionDrawer.setBackgroundColor(background);
+            if (mSessionListView != null) mSessionListView.setBackgroundColor(background);
+
+            View root = getView();
+            if (root != null) {
+                View drawerNewSession = root.findViewById(R.id.new_session_button);
+                if (drawerNewSession instanceof TextView) {
+                    ((TextView) drawerNewSession).setTextColor(foreground);
+                }
+                View drawerKeyboard = root.findViewById(R.id.toggle_keyboard_button);
+                if (drawerKeyboard instanceof TextView) {
+                    ((TextView) drawerKeyboard).setTextColor(foreground);
+                }
+            }
+
+            if (mSessionListAdapter != null) mSessionListAdapter.notifyDataSetChanged();
+        });
     }
 
     @Override
@@ -749,6 +960,13 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
     public void createNewSession() {
         if (mTermuxTerminalSessionActivityClient != null) {
             mTermuxTerminalSessionActivityClient.addNewSession(false, null);
+            updateSessionChrome();
+            mHandler.postDelayed(() -> {
+                TerminalSession currentSession = getCurrentSession();
+                if (currentSession != null) {
+                    navigateToProjectDirectory(currentSession);
+                }
+            }, 200);
         }
     }
 
@@ -757,6 +975,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             if (index >= 0 && index < mTermuxService.getTermuxSessions().size()) {
                 TermuxSession termuxSession = mTermuxService.getTermuxSessions().get(index);
                 mTerminalView.attachSession(termuxSession.getTerminalSession());
+                updateTerminalTheme();
 
                 if (mListener != null) {
                     mListener.onSessionChanged(termuxSession.getTerminalSession());
@@ -822,22 +1041,22 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         @Override
         public void onResume() {
-            // Simplified version without keyboard showing
+            // 与独立 Termux 一致：回到前台恢复光标闪烁
+            setTerminalCursorBlinkerState(true);
         }
 
         @Override
         public void onStop() {
-            // Simplified version
+            // 离开前台时停止闪烁，避免后台空转
+            setTerminalCursorBlinkerState(false);
         }
 
         @Override
         public void onEmulatorSet() {
-            // Override to prevent NullPointerException when trying to access activity
-            // Simplified version that doesn't try to set cursor blinker state through activity
-            if (mFragment.mTerminalView != null && mFragment.mTerminalView.mEmulator != null) {
-                // Just set basic emulator properties without accessing the activity
-                mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
-            }
+            // 必须先 setTerminalCursorBlinkerRate() 再 setTerminalCursorBlinkerState()；
+            // 直接调 setTerminalCursorBlinkerState(true, true) 时 rate 仍是默认 0，
+            // TerminalView 不会启动 blinker，表现就是光标不闪。
+            setTerminalCursorBlinkerState(true);
         }
 
         @Override
@@ -848,10 +1067,14 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
                     // Set default blink rate and enable cursor blinker
                     if (mFragment.mProperties != null) {
                         int blinkRate = mFragment.mProperties.getTerminalCursorBlinkRate();
+                        // Termux 属性默认 0 = 常亮光标；嵌入控制台按 ACS 习惯默认开启闪烁。
+                        // 用户显式配置 100-2000 时仍以配置为准。
+                        if (blinkRate <= 0) blinkRate = 600;
                         if (mFragment.mTerminalView.setTerminalCursorBlinkerRate(blinkRate)) {
                             mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
                         }
                     } else {
+                        mFragment.mTerminalView.setTerminalCursorBlinkerRate(600);
                         mFragment.mTerminalView.setTerminalCursorBlinkerState(true, true);
                     }
                 } else {
@@ -1087,13 +1310,14 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             TerminalSession newTerminalSession = newTermuxSession.getTerminalSession();
             if (mFragment.mTerminalView != null) {
                 mFragment.mTerminalView.attachSession(newTerminalSession);
+                mFragment.updateTerminalTheme();
             }
 
             if (mFragment.mListener != null) {
                 mFragment.mListener.onSessionChanged(newTerminalSession);
             }
             
-            mFragment.updateSessionTabs();
+            mFragment.updateSessionChrome();
         }
 
         @Override
@@ -1106,7 +1330,8 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         @Override
         public void onTitleChanged(@NonNull TerminalSession updatedSession) {
-            // Simplified - no toast
+            // shell 改标题时同步顶栏与会话抽屉
+            mFragment.updateSessionChrome();
         }
 
         @Override
@@ -1121,7 +1346,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
                 if (mFragment.mTerminalView != null) {
                     mFragment.mTerminalView.attachSession(null);
                 }
-                mFragment.updateSessionTabs();
+                mFragment.updateSessionChrome();
                 
                 mFragment.mHandler.postDelayed(() -> {
                     if (mFragment.mTermuxService == null && !mFragment.isDetached() && mFragment.getContext() != null) {
@@ -1140,16 +1365,16 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
             TermuxSession termuxSession = mFragment.mTermuxService.getTermuxSession(index);
             if (termuxSession != null && mFragment.mTerminalView != null) {
                 mFragment.mTerminalView.attachSession(termuxSession.getTerminalSession());
+                mFragment.updateTerminalTheme();
             }
             
-            mFragment.updateSessionTabs();
+            mFragment.updateSessionChrome();
         }
 
         @Override
         public void termuxSessionListNotifyUpdated() {
-            // Override to prevent NullPointerException when mActivity is null
-            // In standalone mode, we don't have a session list view to update
-            // The fragment handles session changes through its listener
+            // 独立客户端没有 TermuxActivity，原实现会 NPE；改为刷新嵌入版的会话抽屉。
+            mFragment.updateSessionChrome();
         }
 
         @Override
@@ -1169,7 +1394,7 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
 
         @Override
         public void onColorsChanged(@NonNull TerminalSession changedSession) {
-            // Simplified - skip background color update
+            mFragment.updateTerminalTheme();
         }
 
         @Override

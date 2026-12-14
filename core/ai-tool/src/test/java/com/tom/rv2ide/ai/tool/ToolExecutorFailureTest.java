@@ -138,6 +138,60 @@ final class ToolExecutorFailureTest {
   }
 
   @Test
+  void unboundRejectionCarriesBindingGuidanceNotJustDenial() {
+    // 拒绝信息必须带出路（request_project_binding + 环境工具替代），
+    // 只说「不能执行」模型得靠猜（实测低推理档连猜三轮）。改造前后语义都是
+    // 「未绑定项目，不能执行」，区别在后面跟着的指引段。
+    ToolRegistry registry = new ToolRegistry();
+    registry.register(new FileReadTool());
+    registry.register(new FakeSdkListTool());
+    ToolContext unbound = ToolContext.builder().homePath(" ").build();
+
+    ToolResult denied =
+        executor(registry).execute(new ToolCall("c1", "file_read", "{}"), unbound);
+    assertTrue(denied.isError());
+    assertTrue(denied.getContent().contains("未绑定项目"));
+    assertTrue(denied.getContent().contains("request_project_binding"), denied.getContent());
+    assertTrue(denied.getContent().contains("sdk_list"), denied.getContent());
+
+    // 环境工具在同一上下文直接放行
+    ToolResult allowed =
+        executor(registry).execute(new ToolCall("c2", "sdk_list", "{}"), unbound);
+    assertFalse(allowed.isError(), allowed.getContent());
+  }
+
+  /** 与 FileReadTool 同形态的假环境工具：只验证可见性，不做真实查询。 */
+  private static final class FakeSdkListTool extends BaseTool {
+    @Override
+    public String getName() {
+      return "sdk_list";
+    }
+
+    @Override
+    public String getDescription() {
+      return "test";
+    }
+
+    @Override
+    public com.tom.rv2ide.ai.tool.api.ToolCategory getCategory() {
+      return com.tom.rv2ide.ai.tool.api.ToolCategory.READ;
+    }
+
+    @Override
+    public org.json.JSONObject getParameters() {
+      return new org.json.JSONObject()
+          .put("type", "object")
+          .put("properties", new org.json.JSONObject())
+          .put("required", new org.json.JSONArray());
+    }
+
+    @Override
+    public ToolResult execute(JSONObject input, ToolContext context) {
+      return ok("listed");
+    }
+  }
+
+  @Test
   void nullToolCallIsReported() {
     ToolResult result = executor(new ToolRegistry()).execute(null, null);
     assertTrue(result.isError());

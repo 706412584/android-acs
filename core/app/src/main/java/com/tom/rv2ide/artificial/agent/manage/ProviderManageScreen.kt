@@ -35,10 +35,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -503,6 +503,9 @@ internal fun ProviderEditPage(
   // 当前展开了下拉菜单的槽位索引；-1 = 都没展开。四个槽位共用同一个 catalog，
   // 但一次只允许一个菜单展开（同时开两个会互相遮挡）。
   var expandedSlot by remember(draftKey) { mutableStateOf(-1) }
+  // 协议选择菜单是否展开。协议按钮改成下拉选择后，三个选项不再平铺占宽
+  // （黑鲨实测：横排按钮在窄屏被挤出可视区，"Anthropic Messages" 换行成四截）。
+  var protocolMenuExpanded by remember(draftKey) { mutableStateOf(false) }
   var fetching by remember(draftKey) { mutableStateOf(false) }
   var fetchMessage by remember(draftKey) { mutableStateOf("") }
 
@@ -648,37 +651,67 @@ internal fun ProviderEditPage(
       )
 
       SettingsGroupHeader(text = stringResource(R.string.ai_agent_provider_protocol))
-      Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        listOf(
-                ModelProtocolType.OPENAI_COMPATIBLE to
-                    stringResource(R.string.manage_provider_protocol_openai),
-                ModelProtocolType.ANTHROPIC_MESSAGES to "Anthropic Messages",
+      // 协议改下拉选择（不再横排按钮）：三个选项的文案加起来超出窄屏宽度，
+      // 黑鲨实测 "Anthropic Messages" 被挤成四行换行碎片。下拉只占一个按钮
+      // 宽度，选项在菜单里完整展示。选项清单：OpenAI 兼容（chat/completions）、
+      // OpenAI Responses（/v1/responses，公开接口类型非 Codex 专属）、Anthropic Messages。
+      val protocolOptions =
+          listOf(
+              ModelProtocolType.OPENAI_COMPATIBLE to
+                  stringResource(R.string.manage_provider_protocol_openai),
+              ModelProtocolType.CODEX_RESPONSES to
+                  stringResource(R.string.manage_provider_protocol_codex),
+              ModelProtocolType.ANTHROPIC_MESSAGES to "Anthropic Messages",
+          )
+      val protocolLabel =
+          protocolOptions.firstOrNull { it.first == protocol }?.second ?: protocol.name
+      Box {
+        OutlinedButton(onClick = { protocolMenuExpanded = true }) {
+          Text(
+              text = protocolLabel,
+              style = MaterialTheme.typography.bodyMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
+          )
+          Icon(
+              FeatherIcons.ChevronDown,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(start = Spacing.xs).size(18.dp),
+          )
+        }
+        DropdownMenu(
+            expanded = protocolMenuExpanded,
+            onDismissRequest = { protocolMenuExpanded = false },
+        ) {
+          protocolOptions.forEach { (p, name) ->
+            DropdownMenuItem(
+                text = {
+                  Text(
+                      text = name,
+                      color =
+                          if (p == protocol) MaterialTheme.colorScheme.primary
+                          else MaterialTheme.colorScheme.onSurface,
+                  )
+                },
+                onClick = {
+                  protocol = p
+                  protocolMenuExpanded = false
+                },
             )
-            .forEach { (p, name) ->
-              val selected = p == protocol
-              Surface(
-                  shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                  color =
-                      if (selected) MaterialTheme.colorScheme.primaryContainer
-                      else MaterialTheme.colorScheme.surfaceVariant,
-                  modifier = Modifier.clickable { protocol = p },
-              ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color =
-                        if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-              }
-            }
+          }
+        }
       }
       Text(
           text =
               stringResource(
                   if (protocol == ModelProtocolType.ANTHROPIC_MESSAGES)
                       R.string.manage_provider_url_hint_anthropic
+                  else if (protocol == ModelProtocolType.CODEX_RESPONSES)
+                      // Responses 端点与 chat 同根（.../v1），/responses 由协议追加；
+                      // 复用 chat/completions 结尾的地址也能自动替换。
+                      R.string.manage_provider_url_hint_openai
                   else R.string.manage_provider_url_hint_openai
               ),
           style = MaterialTheme.typography.bodySmall,
@@ -830,8 +863,11 @@ internal fun ProviderEditPage(
 
 /** 把本地 ProviderProtocol 投影给 ProviderLogoIcon 用的 UI 协议枚举。 */
 private fun ModelProtocolType.toUi(): ProviderProtocol =
-    if (this == ModelProtocolType.ANTHROPIC_MESSAGES) ProviderProtocol.ANTHROPIC_MESSAGES
-    else ProviderProtocol.OPENAI_COMPATIBLE
+    when (this) {
+      ModelProtocolType.ANTHROPIC_MESSAGES -> ProviderProtocol.ANTHROPIC_MESSAGES
+      ModelProtocolType.CODEX_RESPONSES -> ProviderProtocol.CODEX_RESPONSES
+      else -> ProviderProtocol.OPENAI_COMPATIBLE
+    }
 
 /** 预设 → 管理页草稿（id 用预设 id，见 ManageProviderItem.draft 的说明）。 */
 private fun com.tom.rv2ide.artificial.agent.ProviderPresets.Preset.toManageDraft(): ManageProviderItem =

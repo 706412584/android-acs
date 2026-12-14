@@ -866,7 +866,13 @@ override fun onApplySystemBarInsets(insets: Insets) {
           !isInitializing && isIndexing
         }.collect { shouldShowIndexing ->
           if (shouldShowIndexing) {
-            indexingBanner.show()
+            // 超时兜底：索引状态位可能永远不复位——置 true 的入口分散在 Java LSP
+            // （SourceFileManager 构造）与 Kotlin LSP（通知处理器），LSP 启动失败/
+            // 异常中断的路径不一定走复位（真机实测：Flutter 工程横幅
+            // 「Indexing project...」挂死，项目实际早已初始化完成，2026-12-13）。
+            // 超时后横幅隐藏并把状态位归零；真在跑的索引只是少了进度条，
+            // 日志（LogStream）不受影响。
+            indexingBanner.show(autoHideAfterMillis = 2 * 60_000L)
           } else {
             indexingBanner.hide()
           }

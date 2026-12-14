@@ -42,10 +42,9 @@ val changelog =
     SimpleClickablePreference(
         key = KEY_CHANGELOG,
         title = R.string.pref_changelog,
-        summary = R.string.idepref_changelog_summary,
+        summary = com.tom.rv2ide.R.string.changelog_summary,
         icon = R.drawable.ic_history,
     ) {
-      // 应用内弹窗展示本版更新内容（不跳转浏览器——国内设备常挂代理，一跳就白屏）。
       TomIDEUpdater(it.context).showChangelogDialog()
       true
     }

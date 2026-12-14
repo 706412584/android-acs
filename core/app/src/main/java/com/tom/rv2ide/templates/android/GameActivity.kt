@@ -28,7 +28,7 @@ import com.tom.androidcodestudio.project.manager.builder.module.*
 import com.tom.androidcodestudio.project.manager.builder.toplevel.*
 import com.tom.rv2ide.templates.*
 import com.tom.rv2ide.templates.AtcInterface
-import com.tom.rv2ide.templates.android.etc.NativeCpp.Check.getHighestNdkVersion
+import com.tom.rv2ide.templates.android.etc.NativeCpp.Check.getHighestRunnableNdkVersion
 import com.tom.rv2ide.templates.android.game.GameSources
 import com.tom.rv2ide.templates.preferences.Options
 import java.io.File
@@ -345,7 +345,7 @@ class GameActivity : Template {
             compileSdkMinor(Options.OPT_COMPILE_SDK_MINOR)
             // build-tools 版本：用户没选就不写这一行（由 AGP 自挑）。
             buildToolsVersion(Options.OPT_BUILD_TOOLS_VERSION)
-            ndkVersion(getHighestNdkVersion() ?: "")
+            ndkVersion(getHighestRunnableNdkVersion() ?: "")
 
             defaultConfig(
                 DefaultConfig(

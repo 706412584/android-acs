@@ -277,12 +277,41 @@ public final class AgentToolSettings implements ToolSettingsPort {
     beginRun(null);
   }
 
+  /** 新会话默认权限键；"follow" 表示跟随全局设置。 */
+  public static final String KEY_NEW_SESSION_PERMISSION = "new_session_permission_mode";
+
+  /** 运行中的会话 → 权限覆盖值。会话结束（endRun）清除。 */
+  private final java.util.Map<String, String> sessionPermissionOverrides =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
   /**
    * 一次新的 agent 运行开始时调用，只重置**该会话**的确认记忆。
    *
    * <p>只清目标会话的桶：并发会话各有各的运行，清掉别的会话已批准的规则会让它重复弹窗。
+   *
+   * <p>同时应用「新会话默认权限」（设置页可配）：非 follow 时该值成为本会话的
+   * 权限覆盖，[getPermissionMode] 对该会话返回覆盖值而非全局值——
+   * 语义与 ChatMode 的会话级快照一致：运行期间不受全局改动影响。
    */
   public void beginRun(String conversationId) {
+    synchronized (confirmationLock) {
+      runApprovedRules.clear(conversationId);
+    }
+    if (conversationId != null && !conversationId.isEmpty()) {
+      String defaultMode = prefs.getString(KEY_NEW_SESSION_PERMISSION, "follow");
+      if (!"follow".equals(defaultMode)) {
+        sessionPermissionOverrides.put(conversationId, defaultMode);
+      } else {
+        sessionPermissionOverrides.remove(conversationId);
+      }
+    }
+  }
+
+  /** 一次运行结束：清该会话的权限覆盖（及既有语义的运行内授权记忆）。 */
+  public void endRun(String conversationId) {
+    if (conversationId != null && !conversationId.isEmpty()) {
+      sessionPermissionOverrides.remove(conversationId);
+    }
     synchronized (confirmationLock) {
       runApprovedRules.clear(conversationId);
     }
@@ -363,9 +392,12 @@ public final class AgentToolSettings implements ToolSettingsPort {
     }
   }
 
-  /** 丢弃某会话的运行内授权记忆（会话运行结束时调用）。 */
+  /** 丢弃某会话的运行内授权记忆与权限覆盖（会话运行结束时调用）。 */
   @Override
   public void clearRunApprovedRules(String conversationId) {
+    if (conversationId != null && !conversationId.isEmpty()) {
+      sessionPermissionOverrides.remove(conversationId);
+    }
     synchronized (confirmationLock) {
       runApprovedRules.clear(conversationId);
     }
@@ -499,8 +531,21 @@ public final class AgentToolSettings implements ToolSettingsPort {
 
   @Override
   public String getPermissionMode() {
+    // 会话级覆盖（新会话默认权限非 follow 时由 beginRun 写入）优先于全局值。
+    // 接口无参拿不到会话 id，无法精确按会话分流；并发会话下「任取一个覆盖」
+    // 会让 A 会话的 unlimited 泄漏给 B（审查发现）。折中：**恰好一个覆盖**时
+    // 生效（单会话运行是绝对主流），多个覆盖并存（并发会话都配了覆盖）时
+    // 回退全局值——宁保守也不放大权限。
+    if (sessionPermissionOverrides.size() == 1) {
+      String override = sessionPermissionOverrides.values().iterator().next();
+      if (PERMISSION_AUTO.equals(override) || PERMISSION_READONLY.equals(override)
+          || PERMISSION_UNLIMITED.equals(override)) {
+        return override;
+      }
+    }
     String mode = prefs.getString(KEY_PERMISSION_MODE, PERMISSION_CONFIRM);
-    if (PERMISSION_AUTO.equals(mode) || PERMISSION_READONLY.equals(mode)) {
+    if (PERMISSION_AUTO.equals(mode) || PERMISSION_READONLY.equals(mode)
+        || PERMISSION_UNLIMITED.equals(mode)) {
       return mode;
     }
     return PERMISSION_CONFIRM;
@@ -510,7 +555,8 @@ public final class AgentToolSettings implements ToolSettingsPort {
   public void setPermissionMode(String mode) {
     if (PERMISSION_AUTO.equals(mode)
         || PERMISSION_CONFIRM.equals(mode)
-        || PERMISSION_READONLY.equals(mode)) {
+        || PERMISSION_READONLY.equals(mode)
+        || PERMISSION_UNLIMITED.equals(mode)) {
       prefs.edit().putString(KEY_PERMISSION_MODE, mode).apply();
     }
   }

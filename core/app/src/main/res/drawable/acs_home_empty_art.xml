@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 最近项目空状态插画：两块叠放的线框方块 + 加号；颜色由使用处 tint 决定 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="54dp"
+  android:height="54dp"
+  android:viewportWidth="54"
+  android:viewportHeight="54">
+  <group
+    android:pivotX="23"
+    android:pivotY="21"
+    android:rotation="18">
+    <path
+      android:pathData="M18,8H28A8,8 0,0 1,36 16V26A8,8 0,0 1,28 34H18A8,8 0,0 1,10 26V16A8,8 0,0 1,18 8Z"
+      android:strokeWidth="1.6"
+      android:strokeAlpha="0.35"
+      android:strokeColor="#FF000000" />
+  </group>
+  <path
+    android:pathData="M24,16H34A8,8 0,0 1,42 24V34A8,8 0,0 1,34 42H24A8,8 0,0 1,16 34V24A8,8 0,0 1,24 16Z"
+    android:strokeWidth="1.6"
+    android:strokeAlpha="0.55"
+    android:strokeColor="#FF000000" />
+  <path
+    android:pathData="M29,25v8M25,29h8"
+    android:strokeWidth="1.8"
+    android:strokeColor="#FF000000"
+    android:strokeLineCap="round" />
+</vector>

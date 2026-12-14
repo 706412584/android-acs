@@ -64,6 +64,51 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="12dp"
+      android:text="@string/slim_build_abi_hint"
+      android:textAppearance="@style/acs_ui_text_caption" />
+
+    <!-- ABI 多选：跨平台引擎 so 每个 ABI 约 38MB，只勾设备架构可大幅缩小 APK。
+         默认勾当前设备架构；全部不勾 = 全 ABI（与既有行为一致）。 -->
+    <com.google.android.material.chip.ChipGroup
+      android:id="@+id/slim_abis"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      app:singleSelection="false">
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/slim_abi_arm64"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="arm64-v8a" />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/slim_abi_armv7"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="armeabi-v7a" />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/slim_abi_x86_64"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="x86_64" />
+
+      <com.google.android.material.chip.Chip
+        android:id="@+id/slim_abi_x86"
+        style="@style/Widget.Material3.Chip.Filter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="x86" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
       android:text="@string/slim_build_hint"
       android:textAppearance="@style/acs_ui_text_caption" />
   </LinearLayout>

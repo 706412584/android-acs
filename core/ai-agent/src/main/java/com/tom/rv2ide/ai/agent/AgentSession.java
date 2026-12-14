@@ -456,6 +456,11 @@ public final class AgentSession {
     // 收缩后仍超限说明问题不在体积，重试更多次只会反复烧请求。
     boolean overflowRetried = false;
 
+    // 冻结续跑的剩余次数（见 catch 块注释）。每次续跑消耗一整个「协议层 10 次重试
+    // + 等待解冻」的窗口，3 次可覆盖约 10 分钟的后台冻结场景；再长就该承认
+    // 用户就是要它停（比如飞行模式挂后台），不无限重发。
+    int freezeResumeCount = 0;
+
     // mid-run 压缩的节奏控制：每次压缩后至少再积累 MIN_MESSAGES_BETWEEN_MID_RUN_COMPACTS
     // 条新消息才允许下一次，否则每轮都可能多烧一次摘要请求；总次数再封顶防失控。
     int midRunCompactCount = 0;
@@ -615,6 +620,37 @@ public final class AgentSession {
             emit(listener, AgentEvent.progress("上下文超出服务端限制，已压缩历史后重试"));
             continue;
           }
+        }
+        // ── 冻结续跑（ColorOS/国产 ROM FastFreezer）──
+        //
+        // 退后台 ~5 秒后 ROM 冻结整个进程（实测 ColorOS：连前台服务的进程也照冻，
+        // OplusHansManager freeze 日志为证），冻结期间内核断掉 SSE socket
+        //（"Software caused connection abort"）。协议层 10 次重试在冻结窗口里
+        // 空转耗尽 → 运行终止，用户回前台看到「助手已停止」。
+        // 这里在 AgentSession 层对**连接类**失败追加续跑：等待解冻后重新发起请求，
+        // 会话历史未丢，从当前轮继续。
+        //
+        // <p><b>只覆盖连接类</b>（CONNECTION/TIMEOUT/WATCHDOG）：retryable() 还含
+        // RATE_LIMIT/SERVER_ERROR——那些在协议层重试已按 Retry-After/退避处理过，
+        // 续跑层再叠加会放大成最坏 44 次请求（审查发现）。crossedToolBoundary
+        // 的失败重发会重复执行工具，是正确性问题，绝不续跑。
+        if (isRecoverableDisconnect(e) && freezeResumeCount < MAX_FREEZE_RESUMES
+            && !e.crossedToolBoundary()
+            && !isCancelled(cancellationToken)) {
+          freezeResumeCount++;
+          // 用 STREAM_RETRYING 而非 progress：UI 收到它**会丢弃本轮已渲染的部分
+          // 输出**（见 FloatingAssistantView 对该事件的处理），避免重发的新回答
+          // 与断流前的半截文本在列表里重复拼接（审查发现）。
+          emit(listener, AgentEvent.streamRetrying(
+              freezeResumeCount, MAX_FREEZE_RESUMES, FREEZE_RESUME_DELAY_MS,
+              "连接被系统后台冻结中断，自动恢复"));
+          sleepInterruptibly(FREEZE_RESUME_DELAY_MS, cancellationToken);
+          if (isCancelled(cancellationToken)) {
+            return finish(listener, AgentEvent.failed("已取消"), lastOutput, toolCallCount, turnIndex);
+          }
+          // 不回滚消息：本轮失败前没有产出任何 assistant 内容（流在读取中断），
+          // 历史仍是「…最后是用户消息/工具结果」的合法请求形态，直接重发。
+          continue;
         }
         String reason = "模型请求失败: " + e.getMessage();
         return finish(listener, AgentEvent.failed(reason), lastOutput, toolCallCount, turnIndex);
@@ -1078,6 +1114,55 @@ public final class AgentSession {
         || message.contains("too many tokens")
         || message.contains("reduce the length")
         || message.contains("context window");
+  }
+
+  /**
+   * 冻结续跑的上限。覆盖 ~10 分钟的后台冻结场景；再多说明用户就是要它停
+   * （比如长时间挂后台/断网），继续重发只会烧请求费。
+   */
+  private static final int MAX_FREEZE_RESUMES = 3;
+
+  /**
+   * 每次冻结续跑前的等待。冻结中线程被 SIGSTOP、sleep 不计时，解冻即继续；
+   * 这个值实际约束的是「解冻后的冷静期」，避免解冻瞬间就打请求再撞上残留状态。
+   */
+  private static final long FREEZE_RESUME_DELAY_MS = 2_000L;
+
+  /**
+   * 该失败是否为「冻结/断网可恢复」的连接类错误。
+   *
+   * <p>对应实测形态：{@code Software caused connection abort} / {@code Connection
+   * closed by peer} / {@code timeout}（冻结期间读超时）。
+   *
+   * <p><b>刻意窄于 {@code ModelApiError.retryable()}</b>：retryable 还含
+   * RATE_LIMIT / SERVER_ERROR / SERVER_OVERLOAD——那些由协议层的 10 次重试按
+   * Retry-After/退避处理，续跑层再叠加会把最坏请求放大到 44 次（审查发现）。
+   * 冻结续跑只管「连接本身断了」这一类。
+   */
+  static boolean isRecoverableDisconnect(ModelCompletionException e) {
+    if (e == null) {
+      return false;
+    }
+    com.tom.rv2ide.ai.protocol.ModelApiError.Kind kind = e.kind();
+    return kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.CONNECTION_ERROR
+        || kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.TIMEOUT
+        || kind == com.tom.rv2ide.ai.protocol.ModelApiError.Kind.WATCHDOG_IDLE;
+  }
+
+  /** 可中断 sleep：取消令牌触发时提前返回（由调用方决定终止）。 */
+  private static void sleepInterruptibly(long millis, ModelCancellationToken cancellationToken) {
+    long deadline = System.currentTimeMillis() + millis;
+    while (System.currentTimeMillis() < deadline) {
+      if (cancellationToken != null && cancellationToken.isCancelled()) {
+        return;
+      }
+      try {
+        Thread.sleep(Math.min(200L, Math.max(1L, deadline - System.currentTimeMillis())));
+      } catch (InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+    }
   }
 
   private AgentRunResult finish(

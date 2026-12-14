@@ -47,6 +47,57 @@ object Check {
   fun getHighestNdkVersion(): String? = getAllNdkVersions().firstOrNull()
 
   /**
+   * 校验指定 NDK 的宿主工具能否在**本机**运行：真跑 `clang --version`（10 秒超时，
+   * 退出码 0 即可运行）。
+   *
+   * <p>为什么必须试跑而不能只看目录名（黑鲨 2026-12-13 实测）：
+   * AGP 自动下载的官方 NDK 28.2.13676358 的 clang-19 是 x86-64 ELF
+   * （e_machine=0x3e），在 arm64 设备上 exec 直接 ENOEXEC，构建报
+   * `The C compiler identification is unknown`；而镜像安装的 NDK 29.0.14033849
+   * 目录虽叫 `linux-x86_64`，内部放的却是 arm64 工具，能正常跑。因此宿主 tag 目录
+   * 名不可信，只有实际执行才能区分。
+   *
+   * <p>clang 不存在（裁剪版 NDK）时返回 false——宁可让选择器跳过它，也不把
+   * 「结构完整」误当「可运行」。执行失败 / 超时 / 非零退出码均返回 false。
+   */
+  fun validateNdkRunnable(version: String): Boolean {
+    val clang = findNdkClang(version) ?: return false
+    return try {
+      val process = ProcessBuilder(clang.absolutePath, "--version").redirectErrorStream(true).start()
+      try {
+        if (!process.waitFor(10, TimeUnit.SECONDS)) {
+          false
+        } else {
+          process.exitValue() == 0
+        }
+      } finally {
+        process.destroy()
+      }
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  /** 最高**可运行**的 NDK 版本；目录名最高但工具跑不了的会被跳过。 */
+  fun getHighestRunnableNdkVersion(): String? = getAllNdkVersions().firstOrNull { validateNdkRunnable(it) }
+
+  /**
+   * 找到 NDK 的 clang：扫描 `toolchains/llvm/prebuilt/` 下的**全部**宿主目录
+   * （不硬编码 `linux-x86_64`，见 [validateNdkRunnable] 的实测依据），逐个找
+   * `bin/clang`。多个 host 目录并存（残留/混合安装）时 `listFiles` 顺序不可靠，
+   * 只取第一个可能挑中 x86-64 而漏掉同版本下可运行的 arm64 工具（审查 R3）——
+   * 返回第一个**存在** clang 的目录；真正可运行与否由调用方试跑判定。
+   */
+  private fun findNdkClang(version: String): File? {
+    val prebuiltDir = File(NdkUtils.ndkRoot(), "$version/toolchains/llvm/prebuilt")
+    if (!prebuiltDir.isDirectory) return null
+    val hostDirs = prebuiltDir.listFiles()?.filter { it.isDirectory } ?: return null
+    return hostDirs.firstNotNullOfOrNull { host ->
+      File(host, "bin/clang").takeIf { it.isFile }
+    }
+  }
+
+  /**
    * Returns the highest installed CMake version as a string, e.g. "3.22.1", or null if no CMake
    * versions are found.
    */

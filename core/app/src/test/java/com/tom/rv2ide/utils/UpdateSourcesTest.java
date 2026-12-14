@@ -14,10 +14,10 @@ public class UpdateSourcesTest {
 
   private JSONObject manifest() throws Exception {
     return new JSONObject().put("baseVersionCode", 1090).put("baseVersionName", VERSION)
-        .put("baseUrl", "https://github.com/706412584/android-code-studio/releases/download/v{versionName}")
+        .put("baseUrl", "https://github.com/706412584/android-acs/releases/download/v{versionName}")
         .put("variants", new JSONObject().put(ABI, new JSONObject()
             .put("versionCode", 1090).put("versionName", VERSION)
-            .put("apkUrl", "{baseUrl}/android-code-studio-arm64-v8a-{versionName}.apk")));
+            .put("apkUrl", "{baseUrl}/android-acs-arm64-v8a-{versionName}.apk")));
   }
 
   @Test public void candidatesArePublicAndKeepOriginalFirst() {
@@ -62,6 +62,19 @@ public class UpdateSourcesTest {
     }
   }
 
+  /**
+   * CN 分发三处一致（迁仓后统一）：清单在 android-acs 的 dev 分支 raw、分卷在
+   * acs-cn-releases 的 cn-v release。测试锁住这两个地址不被改回旧值
+   * （master 分支在新仓不存在，读它会 404；分卷若指向 android-acs 仓库会被
+   * 下面的 CN 分卷校验拒绝）。
+   */
+  @Test public void cnDistributionAddressesStayUnified() {
+    assertEquals("https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/updater-cn.json",
+        UpdateSources.CN_MANIFEST);
+    assertTrue(UpdateSources.changelogCandidates(VERSION, true).get(0)
+        .startsWith("https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/"));
+  }
+
   @Test public void rejectsNonIntegerAndOverflowedVersionCodes() throws Exception {
     for (Object code : new Object[] {1090.5, "1090", 2147483648L, -1, 0}) {
       JSONObject json = manifest().put("baseVersionCode", code);
@@ -72,8 +85,9 @@ public class UpdateSourcesTest {
   @Test public void cnPartsAreOrderedAndCannotSwitchAbi() throws Exception {
     JSONObject json = manifest();
     JSONObject variant = json.getJSONObject("variants").getJSONObject(ABI);
+    // 资产名与新仓 android-acs 一致（分卷在 acs-cn-releases，名字 android-acs-*-cn-*）。
     String prefix = "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v"
-        + VERSION + "/android-code-studio-arm64-v8a-cn-1.0.0-gh.r40.apk.part.";
+        + VERSION + "/android-acs-arm64-v8a-cn-1.0.0-gh.r40.apk.part.";
     variant.put("apkUrl", "").put("parts", new JSONArray().put(prefix + "00").put(prefix + "01"))
         .put("sha256", "b".repeat(64));
     UpdateSources.Target target = UpdateSources.parse(json.toString(), true, false).variants.get(ABI);

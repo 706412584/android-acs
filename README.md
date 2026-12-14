@@ -1,5 +1,5 @@
 <p align="left">
-  <img src="https://avatars.githubusercontent.com/u/234419170?s=400&u=43571ebf481969baafb8399813ad57f46c19eb95&v=4" alt="AndroidIDE-ACS" width="80" height="80"/>
+  <img src="images/icon.png" alt="AndroidIDE-ACS" width="80" height="80"/>
 </p>
 
 <h2 align="left"><b>AndroidIDE-ACS</b></h2>
@@ -21,6 +21,12 @@
   </a>
   <a href="https://gitee.com/wu-yongchengsvip_admin/android-acs">
     <img src="https://img.shields.io/badge/镜像-Gitee-red?style=for-the-badge&logo=gitee" alt="Gitee Mirror">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/706412584/android-acs/releases">
+    <img src="images/readme-hero.jpg" alt="AndroidIDE-ACS：把 Android 开发装进手机——SDK 自编译维护、ESP32/STM32 手机烧录、CMP/RN/Flutter 本地出包" width="100%">
   </a>
 </p>
 

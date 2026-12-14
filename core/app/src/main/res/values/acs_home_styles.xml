@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 只覆盖主页图标和助手卡的颜色，不改变其他控件使用的 Material 主题。 -->
+  <attr name="acsHomeLogoStart" format="color" />
+  <attr name="acsHomeLogoEnd" format="color" />
+  <attr name="acsHomeLogoBack" format="color" />
+  <attr name="acsHomeLogoMiddle" format="color" />
+  <attr name="acsHomeLogoFront" format="color" />
+  <attr name="acsHomeLogoCenter" format="color" />
+  <attr name="acsHomeLogoCode" format="color" />
+  <attr name="acsHomeAvatarStart" format="color" />
+  <attr name="acsHomeAvatarEnd" format="color" />
+  <attr name="acsHomeAvatarBraces" format="color" />
+  <attr name="acsHomeAvatarFace" format="color" />
+  <attr name="acsHomeAiStart" format="color" />
+  <attr name="acsHomeAiEnd" format="color" />
+  <attr name="acsHomeAiTitle" format="color" />
+  <attr name="acsHomeAiSub" format="color" />
+  <attr name="acsHomeAiRing" format="color" />
+  <attr name="acsHomeAiBubble" format="color" />
+  <attr name="acsHomeAiBubbleText" format="color" />
+
+  <!-- 暖阳沿用原配色：只有卡片区分日夜，E 图标、D 头像保持品牌色。 -->
+  <style name="acs_home_brand_colors">
+    <item name="acsHomeLogoStart">#FFFFF9F1</item>
+    <item name="acsHomeLogoEnd">#FFF2E4D3</item>
+    <item name="acsHomeLogoBack">#FF8E4A62</item>
+    <item name="acsHomeLogoMiddle">#FFF6B347</item>
+    <item name="acsHomeLogoFront">#FFEE6A4A</item>
+    <item name="acsHomeLogoCenter">#FF231A14</item>
+    <item name="acsHomeLogoCode">#FFFFF1E0</item>
+    <item name="acsHomeAvatarStart">#FFFFE9D6</item>
+    <item name="acsHomeAvatarEnd">#FFFFCFA8</item>
+    <item name="acsHomeAvatarBraces">#FFD9622F</item>
+    <item name="acsHomeAvatarFace">#FF3B1F0F</item>
+    <item name="acsHomeAiStart">@color/acs_home_ai_start</item>
+    <item name="acsHomeAiEnd">@color/acs_home_ai_end</item>
+    <item name="acsHomeAiTitle">@color/acs_home_ai_title</item>
+    <item name="acsHomeAiSub">@color/acs_home_ai_sub</item>
+    <item name="acsHomeAiRing">@color/acs_home_ai_ring</item>
+    <item name="acsHomeAiBubble">@color/acs_home_ai_bubble</item>
+    <item name="acsHomeAiBubbleText">@color/acs_home_ai_bubble_text</item>
+  </style>
+
+  <style name="acs_home_theme_colors">
+    <item name="acsHomeLogoStart">?attr/colorSurface</item>
+    <item name="acsHomeLogoEnd">?attr/colorPrimaryContainer</item>
+    <item name="acsHomeLogoBack">?attr/colorSecondary</item>
+    <item name="acsHomeLogoMiddle">?attr/colorTertiary</item>
+    <item name="acsHomeLogoFront">?attr/colorPrimary</item>
+    <item name="acsHomeLogoCenter">?attr/colorOnSurface</item>
+    <item name="acsHomeLogoCode">?attr/colorSurface</item>
+    <item name="acsHomeAvatarStart">?attr/colorSurface</item>
+    <item name="acsHomeAvatarEnd">?attr/colorPrimaryContainer</item>
+    <item name="acsHomeAvatarBraces">?attr/colorPrimary</item>
+    <item name="acsHomeAvatarFace">?attr/colorOnPrimaryContainer</item>
+    <item name="acsHomeAiStart">?attr/colorSurfaceContainerLow</item>
+    <item name="acsHomeAiEnd">?attr/colorPrimaryContainer</item>
+    <item name="acsHomeAiTitle">?attr/colorOnSurface</item>
+    <item name="acsHomeAiSub">?attr/colorOnPrimaryContainer</item>
+    <item name="acsHomeAiRing">?attr/colorSurface</item>
+    <item name="acsHomeAiBubble">?attr/colorSurface</item>
+    <item name="acsHomeAiBubbleText">?attr/colorPrimary</item>
+  </style>
+
+  <!-- 主页 v2 卡片：底色取 acsHomeCardColor，2dp 软阴影 + 细描边；按下轻微缩放 -->
+  <style name="acs_home_card" parent="acs_ui_card">
+    <item name="cardBackgroundColor">?attr/acsHomeCardColor</item>
+    <item name="cardCornerRadius">22dp</item>
+    <item name="cardElevation">2dp</item>
+    <item name="strokeColor">@color/acs_home_card_stroke</item>
+    <item name="strokeWidth">1dp</item>
+    <item name="android:outlineAmbientShadowColor">@color/acs_home_shadow</item>
+    <item name="android:outlineSpotShadowColor">@color/acs_home_shadow</item>
+    <item name="android:stateListAnimator">@animator/acs_home_card_press</item>
+  </style>
+
+  <!-- 卡片标题（图标之后、占满剩余宽度） -->
+  <style name="acs_home_card_title">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:layout_marginStart">10dp</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">?attr/colorOnSurface</item>
+    <item name="android:textSize">14sp</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+
+  <!-- 新建 / 打开 / 克隆 小卡的标题与副标题 -->
+  <style name="acs_home_quick_title">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:gravity">center_horizontal</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginTop">8dp</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">?attr/colorOnSurface</item>
+    <item name="android:textSize">15sp</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+  <style name="acs_home_quick_hint">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:gravity">center_horizontal</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginTop">1dp</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    <item name="android:textSize">11.5sp</item>
+  </style>
+
+  <!-- 构建环境的组件状态胶囊：底色 / 圆点 / 文字颜色由 MainFragment 按是否就绪设置 -->
+  <style name="acs_home_env_chip">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:background">@drawable/acs_home_status_pill</item>
+    <item name="android:gravity">center_vertical</item>
+    <item name="android:orientation">horizontal</item>
+    <item name="android:paddingStart">8dp</item>
+    <item name="android:paddingTop">5dp</item>
+    <item name="android:paddingEnd">10dp</item>
+    <item name="android:paddingBottom">5dp</item>
+  </style>
+  <style name="acs_home_env_chip_dot">
+    <item name="android:layout_width">7dp</item>
+    <item name="android:layout_height">7dp</item>
+    <item name="android:background">@drawable/acs_home_status_dot</item>
+  </style>
+  <style name="acs_home_env_chip_text">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginStart">6dp</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textSize">12sp</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+
+  <!-- AI 闭环的一步：44dp 节点 + 标签 -->
+  <style name="acs_home_loop_step">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:gravity">center_horizontal</item>
+    <item name="android:orientation">vertical</item>
+  </style>
+  <style name="acs_home_loop_node">
+    <item name="android:layout_width">44dp</item>
+    <item name="android:layout_height">44dp</item>
+    <item name="android:background">@drawable/acs_home_loop_node</item>
+    <item name="android:importantForAccessibility">no</item>
+    <item name="android:padding">13dp</item>
+    <item name="tint">?attr/colorPrimary</item>
+  </style>
+  <style name="acs_home_loop_label">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginTop">4dp</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    <item name="android:textSize">12sp</item>
+    <item name="android:textStyle">bold</item>
+  </style>
+</resources>

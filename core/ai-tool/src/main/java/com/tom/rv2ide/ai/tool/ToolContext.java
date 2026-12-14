@@ -243,6 +243,19 @@ public final class ToolContext {
    * <p>create_project / list_project_templates 在白名单里：创建项目的起点正是未绑定
    * 会话（「帮我建个项目」），成功后由工具把会话绑上去——这正是绕过「先绑定才能干活」
    * 的合法路径，不是逃逸。
+   *
+   * <p><b>只读环境工具在白名单里</b>：sdk_list（查询）、install_build_tool 的
+   * 查询子命令、日志（ide_log_read）、环境信息（ssh_info）读的都是全局环境
+   * （$ANDROID_HOME、设备日志），与「当前会话绑没绑项目」无关。实测（PJA110
+   * 2026-12-13）：用户从主页问「查一下 SDK」，sdk_list 被一刀切拦在白名单外，
+   * 模型只能说「没有这个工具」——查环境不需要项目上下文，拦它没有收益。
+   *
+   * <p><b>注意白名单只收只读项</b>：sdk_install / sdk_uninstall 不进白名单
+   * （审查 R5）——它们会改全局设备状态，且在 AUTO/UNLIMITED 权限模式下
+   * needsConfirmation 不生效，未绑定的闲聊会话里静默卸载 SDK 不该发生。
+   * 这类操作在绑定后的工程会话里做（预检 NativeToolchainPreflight 也会按需
+   * 镜像安装）。file_* / shell / grep 等**工作区工具**仍然需要绑定：没有
+   * 工作区它们没有合理的操作目标。
    */
   public boolean allowsTool(String name) {
     String canonical = ToolRegistry.canonicalName(name);
@@ -255,7 +268,35 @@ public final class ToolContext {
         || com.tom.rv2ide.ai.tool.api.ToolNames.TODO_UPDATE.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.CONVERSATION_READ.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.LIST_PROJECT_TEMPLATES.equals(canonical)
-        || com.tom.rv2ide.ai.tool.api.ToolNames.CREATE_PROJECT.equals(canonical);
+        || com.tom.rv2ide.ai.tool.api.ToolNames.CREATE_PROJECT.equals(canonical)
+        // ---- 只读环境工具：动作对象是全局环境，与项目绑定无关 ----
+        // （install/sd_uninstall 不在此列：改设备状态，见 KDoc 的 R5 说明；
+        // install_build_tool 无参调用是 list 查询，有参安装有它自己的确认层。）
+        || com.tom.rv2ide.ai.tool.api.ToolNames.SDK_LIST.equals(canonical)
+        || com.tom.rv2ide.ai.tool.api.ToolNames.INSTALL_BUILD_TOOL.equals(canonical)
+        || com.tom.rv2ide.ai.tool.api.ToolNames.IDE_LOG_READ.equals(canonical)
+        || com.tom.rv2ide.ai.tool.api.ToolNames.SSH_INFO.equals(canonical);
+  }
+
+  /**
+   * 指定工具在当前上下文是否可用；不可用时返回模型可直接执行的指引文案。
+   *
+   * <p>与 {@link #allowsTool} 配套：白名单外的工作区工具被拦时，错误信息带
+   * 「先调 request_project_binding」——否则模型只收到「不允许」，得靠猜才知道
+   * 出路（实测 gpt-6.1-sol 连猜三轮未果）。返回 null 表示可用。
+   *
+   * <p>内部不重复调 {@link #allowsTool}（审查 R2）：settings 若为可变实现，
+   * 两次调用可能返回不同结果，把 settings 层的拒绝误报成「未绑定」。原因文案
+   * 只描述未绑定场景——调用方（ToolExecutor）已先做过完整判定，到这里必然
+   * 是未绑定白名单未命中。
+   */
+  public String toolBlockedReason(String name) {
+    String canonical = ToolRegistry.canonicalName(name);
+    if (!settings.allowsTool(canonical)) return null; // settings 层拒绝由权限文案描述
+    if (!getHomePath().trim().isEmpty()) return null; // 已绑定，不归这里管
+    if (allowsTool(name)) return null;
+    return "此工具需要先绑定项目才能使用。请调用 request_project_binding 向用户申请绑定；"
+        + "查询环境（SDK/日志）可用只读工具 sdk_list / ide_log_read / ssh_info。";
   }
 
   /** 编辑器当前打开的项目根目录；未打开项目时为空串。 */

@@ -571,20 +571,13 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     }
 
     val template = selectedTemplate ?: return
-    val created = try {
-      projectDir.mkdirs()
-    } catch (_: SecurityException) {
-      false
-    }
-    if (!created && !projectDir.exists()) {
-      validateInputs()
-      binding.projectNameLayout.error = getString(R.string.atc_directory_create_failed)
-      return
-    }
+
+    // 目录创建与「是否已存在」的判定都归 TemplateProjectCreator（r02 发布实测：
+    // 这里先 mkdirs 预建、Creator 又一律拒绝已存在目录——向导 100% 撞上自己
+    // 刚建的目录，全部项目创建报「目录已存在」）。这里只做 UI 特有的事。
 
     // 生成本体交给共享服务（AI 助手的 create_project 工具走同一条链路）：
     // 语言强制规则、失败清理、精简打包配置与 wrapper 换源都在那边。
-    // 这里只做 UI 特有的事——转发结果给向导 listener。
     TemplateProjectCreator.create(
         ctx,
         TemplateProjectCreator.Request(
@@ -613,7 +606,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
   private fun requireAcsHomeProjectsDir() {
     showAlert(
         "Invalid Save Location",
-        "Game projects must be saved in the Android Code Studio home directory to work correctly.",
+        "Game projects must be saved in the AndroidIDE-ACS home directory to work correctly.",
         "Automatically switch",
     ) {
       binding.saveLocationInput.setText(Environment.AT_ACSHOME_PROJECTS.toString())
@@ -632,7 +625,12 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     val validLocation = saveLocation.isNotBlank() && File(saveLocation).isAbsolute
     val directoryError = when {
       !TemplateNames.isValidDirectoryName(projectName) -> R.string.atc_invalid_directory_name
-      validLocation && File(saveLocation, projectName).exists() -> R.string.atc_directory_exists
+      // 空目录放行（TemplateProjectCreator 会用掉它）；非空目录才拦——
+      // 与创建服务同语义，避免 UI 拦了一个实际能建的名字。
+      validLocation && run {
+        val d = File(saveLocation, projectName)
+        d.exists() && (!d.isDirectory || d.listFiles()?.isNotEmpty() == true)
+      } -> R.string.atc_directory_exists
       else -> null
     }
     binding.projectNameLayout.error = directoryError?.let { getString(it) }

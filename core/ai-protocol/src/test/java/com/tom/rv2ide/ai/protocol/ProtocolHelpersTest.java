@@ -566,8 +566,9 @@ public final class ProtocolHelpersTest {
     ModelProtocolFactory factory = new ModelProtocolFactory();
     assertTrue(factory.create(ModelProtocolType.ANTHROPIC_MESSAGES) instanceof AnthropicMessagesProtocol);
     assertTrue(factory.create(ModelProtocolType.OPENAI_COMPATIBLE) instanceof OpenAiCompatibleProtocol);
+    assertTrue(factory.create(ModelProtocolType.CODEX_RESPONSES) instanceof CodexResponsesProtocol);
     // 未注册类型回退到 OpenAI 兼容
-    assertTrue(factory.create(ModelProtocolType.CODEX_RESPONSES) instanceof OpenAiCompatibleProtocol);
+    assertTrue(factory.create(ModelProtocolType.LOCAL_GGUF) instanceof OpenAiCompatibleProtocol);
     assertTrue(factory.create(null) instanceof OpenAiCompatibleProtocol);
   }
 

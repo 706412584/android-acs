@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主题图标单色层（Android 13+）：系统只取透明度着色，所以 </> 必须真的镂空——
+  方块与三段字形轮廓合成一条 evenOdd 路径；琥珀块只留半透明描边，保留层叠感。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <group
+    android:pivotX="59"
+    android:pivotY="50"
+    android:rotation="18">
+    <path
+      android:pathData="M50,31H68A10,10 0,0 1,78 41V59A10,10 0,0 1,68 69H50A10,10 0,0 1,40 59V41A10,10 0,0 1,50 31Z"
+      android:strokeWidth="3"
+      android:strokeAlpha="0.55"
+      android:strokeColor="#FFFFFFFF" />
+  </group>
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:fillType="evenOdd"
+    android:pathData="M46,37H62A9,9 0,0 1,71 46V62A9,9 0,0 1,62 71H46A9,9 0,0 1,37 62V46A9,9 0,0 1,46 37Z M45.742,47.357L40.742,52.857A1.7,1.7 0,0 0,40.742 55.144L45.742,60.644A1.7,1.7 0,0 0,48.144 60.758A1.7,1.7 0,0 0,48.258 58.357L44.298,54L48.258,49.644A1.7,1.7 0,0 0,48.144 47.242A1.7,1.7 0,0 0,45.742 47.357Z M54.887,45.962L49.887,60.962A1.7,1.7 0,0 0,50.962 63.113A1.7,1.7 0,0 0,53.113 62.038L58.113,47.038A1.7,1.7 0,0 0,57.038 44.887A1.7,1.7 0,0 0,54.887 45.962Z M62.258,47.357L67.258,52.857A1.7,1.7 0,0 1,67.258 55.144L62.258,60.644A1.7,1.7 0,0 1,59.856 60.758A1.7,1.7 0,0 1,59.742 58.357L63.702,54L59.742,49.644A1.7,1.7 0,0 1,59.856 47.242A1.7,1.7 0,0 1,62.258 47.357Z" />
+</vector>

@@ -77,7 +77,9 @@ public final class ToolPermissionService {
 
   /** 该工具是否需要用户确认后才执行。 */
   public boolean needsConfirmation(String toolName) {
-    if (ToolSettingsPort.PERMISSION_AUTO.equals(settings.getPermissionMode())) {
+    // unlimited 覆盖 auto 的全部语义（工具层不确认），见 ToolSettingsPort.PERMISSION_UNLIMITED。
+    if (ToolSettingsPort.PERMISSION_AUTO.equals(settings.getPermissionMode())
+        || ToolSettingsPort.PERMISSION_UNLIMITED.equals(settings.getPermissionMode())) {
       return false;
     }
 

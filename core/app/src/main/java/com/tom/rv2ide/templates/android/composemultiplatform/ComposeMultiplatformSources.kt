@@ -517,7 +517,7 @@ object ComposeMultiplatformSources {
       """
       # $projectName
 
-      由 **Android Code Studio** 的 *Compose Multiplatform* 模板生成：
+      由 **AndroidIDE-ACS** 的 *Compose Multiplatform* 模板生成：
       一份共享的 Compose UI 代码，跑在 Android、Desktop（JVM）、Web（WASM）
       三个平台上。
 

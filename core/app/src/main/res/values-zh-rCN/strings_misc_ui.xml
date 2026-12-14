@@ -5,6 +5,12 @@
 -->
 <resources>
 
+  <!-- 设置 → 关于 → 变更日志 -->
+  <string name="changelog_summary">查看当前版本和历史版本的更新内容</string>
+  <string name="changelog_history">历史版本</string>
+  <string name="changelog_choose_version">选择版本</string>
+  <string name="changelog_unavailable">暂无此版本的更新说明。</string>
+
   <!-- 编辑器与工具设置 -->
   <string name="settings_editor_preview">字号效果</string>
   <string name="settings_editor_text">文字与显示</string>

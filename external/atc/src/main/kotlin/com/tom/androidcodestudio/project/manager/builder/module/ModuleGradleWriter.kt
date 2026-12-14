@@ -272,7 +272,11 @@ class MLGradleWriter : IMLGradleWriter {
     config.buildToolsVersion?.let { builder.appendLine("    buildToolsVersion '$it'") }
 
     // NDK version (top-level in android block)
-    config.ndkVersion?.let { builder.appendLine("    ndkVersion '$it'") }
+    // 空串不写：设备上没有任何可运行的 NDK 时（试跑 clang 全失败），写
+    // `ndkVersion ''` 会让 AGP 自选/自动从 Google 下载 x86-64 官方包——在 arm64
+    // 设备上 exec 必挂（黑鲨 2026-12-13 实测）。宁可让同步期就缺 NDK 报明确错误，
+    // 也不要静默引入一个跑不起来的工具链（审查 R7）。
+    config.ndkVersion?.takeIf { it.isNotBlank() }?.let { builder.appendLine("    ndkVersion '$it'") }
 
     builder.appendLine()
 

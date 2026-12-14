@@ -125,12 +125,20 @@ public final class CreateProjectTool extends BaseTool {
         "ndk_version",
         new JSONObject()
             .put("type", "string")
-            .put("description", "原生模板的 NDK 版本，缺省自动选最高可用"));
+            .put(
+                "description",
+                "原生模板的 NDK 版本。**留空即可**：模板会自动选本设备可运行的最高版本"
+                    + "（官方仓库的 NDK 宿主工具是 x86-64，arm64 设备只有 IDE 镜像的 NDK 可运行，"
+                    + "自动选择已处理此事）。显式传入的版本需先经 sdk_list 确认已安装"));
     props.put(
         "cmake_version",
         new JSONObject()
             .put("type", "string")
-            .put("description", "原生模板的 CMake 版本，缺省自动挑可用版本"));
+            .put(
+                "description",
+                "原生模板的 CMake 版本。留空时 CMake 模板默认用 ndk-build；传入的版本必须"
+                    + "是本设备可运行的（官方仓库的 cmake 均为 x86-64，arm64 设备只有 IDE 镜像"
+                    + "提供的版本可运行，传错版本创建会被拒绝并提示可用版本）"));
     props.put(
         "bind",
         new JSONObject()

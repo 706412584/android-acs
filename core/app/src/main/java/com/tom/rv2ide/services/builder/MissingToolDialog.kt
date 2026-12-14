@@ -40,6 +40,19 @@ object MissingToolDialog {
           notInstallableHint = "RN ${error.rnVersion} 暂无设备端 arm64 hermesc 分发（受支持版本："
               + HermesMirror.defaultReactNativeVersion() + "）；请把 RN 固定在受支持版本。",
       )
+      // 存量 Flutter 工程（无感安装上线前创建）缺 .dart_tool：就地跑 pub get，
+      // 装完自动重试构建——用户不必去终端手敲（PJA110「跨平台测试」实测场景）。
+      is MissingFlutterDepsException -> Installable(
+          title = "Flutter 依赖",
+          message = "该工程还没有拉取过依赖（.dart_tool 缺失）。"
+              + "现在执行 flutter pub get（需联网，约几十秒），完成后自动继续构建。",
+          install = { onLine ->
+            CrossPlatformDependencyInstaller.installFlutterDeps(error.projectRoot, onLine)
+          },
+          installableNow = { com.tom.rv2ide.utils.FlutterMirror.isInstalled() },
+          notInstallableHint = "Flutter SDK 未安装，无法自动拉取依赖。请先到「构建环境 → 工具链」"
+              + "安装 Flutter SDK，再在工程根执行 flutter pub get。",
+      )
       else -> null
     }
   }

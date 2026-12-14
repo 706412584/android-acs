@@ -99,21 +99,31 @@ object TemplateProjectCreator {
     val template = request.template
     val projectDir = File(request.saveLocation, request.projectName)
 
-    // 已存在一律拒绝（与向导 validateInputs 同语义）：模板可能覆盖既有文件，
-    // 失败清理也绝不能碰既有目录。
+    // 已存在的**非空**目录一律拒绝（模板可能覆盖既有文件，失败清理也绝不能碰
+    // 既有项目）。空目录放行：可能是向导旧流程/上次失败清理的残留空壳，直接用。
+    // r02 发布实测：向导先 mkdirs 预建目录再调本方法，若「已存在一律拒绝」，
+    // 向导 100% 撞上自己刚建的目录，所有项目创建都报「目录已存在」。
     if (projectDir.exists()) {
-      onResult(false, "目录已存在: $projectDir", null)
-      return
-    }
-    val created =
-        try {
-          projectDir.mkdirs()
-        } catch (_: SecurityException) {
-          false
-        }
-    if (!created || !projectDir.isDirectory) {
-      onResult(false, "无法创建目录: $projectDir", null)
-      return
+      if (!projectDir.isDirectory) {
+        onResult(false, "目标路径被同名文件占用: $projectDir", null)
+        return
+      }
+      val leftover = projectDir.listFiles()
+      if (leftover != null && leftover.isNotEmpty()) {
+        onResult(false, "目录已存在且非空: $projectDir", null)
+        return
+      }
+    } else {
+      val created =
+          try {
+            projectDir.mkdirs()
+          } catch (_: SecurityException) {
+            false
+          }
+      if (!created || !projectDir.isDirectory) {
+        onResult(false, "无法创建目录: $projectDir", null)
+        return
+      }
     }
 
     WizardPreferences.setLastSaveLocation(context, request.saveLocation.absolutePath)
@@ -159,6 +169,17 @@ object TemplateProjectCreator {
                   }
                   // 先完成 wrapper 换源再回调成功，避免初始化抢在改写前使用原地址。
                   CoroutineScope(Dispatchers.IO).launch {
+                    // 跨平台依赖安装**最先**启动（审查 M1：镜像探测每候选最坏
+                    // 5s×2 阶段，串行会推迟 npm/pub；审查 C1：安装与打开并行，
+                    // 首次同步可能撞上依赖未就绪——onReady 里装完触发 re-sync 兜回）。
+                    if (template.isCrossPlatform) {
+                      com.tom.rv2ide.services.builder.CrossPlatformDependencyInstaller
+                          .installAfterCreation(dir) {
+                            // 装完 re-sync：工程若已在编辑器且初始化失败过
+                            //（缺依赖的典型表现），这里自动恢复；普通成功/未打开则无副作用。
+                            tryResyncAfterDependencies(dir)
+                          }
+                    }
                     exportSlimConfig(template, dir, assets)
                     applyGradleMirror(dir)
                     withContext(Dispatchers.Main) { onResult(true, message, dir) }
@@ -234,6 +255,27 @@ object TemplateProjectCreator {
       Log.i(TAG, "已为 ${projectDir.name} 选用 Gradle 镜像：${mirror.label}")
     } catch (e: Exception) {
       Log.w(TAG, "Gradle 镜像换源失败：${projectDir.name}", e)
+    }
+  }
+
+  /**
+   * 跨平台依赖装完后的 re-sync（审查 C1）：首次打开的 Tooling 同步可能与依赖安装
+   * 赛跑——RN 的 settings.gradle 在 includeBuild 阶段就要 node_modules，缺它时
+   * 同步已失败、用户看到「项目初始化失败」。装完依赖这里重发一次初始化：
+   * 工程在前台且失败过 → 自动恢复（用户只多等一次同步）；已成功/未打开 → 无副作用。
+   */
+  private fun tryResyncAfterDependencies(projectDir: File) {
+    try {
+      val manager = com.tom.rv2ide.projects.internal.ProjectManagerImpl.getInstance()
+      val active = manager.activeSession()?.projectDir ?: return
+      if (active.absolutePath != projectDir.absolutePath) return
+      val handler =
+          com.blankj.utilcode.util.ActivityUtils.getTopActivity()
+              as? com.tom.rv2ide.activities.editor.ProjectHandlerActivity ?: return
+      handler.initializeProject()
+      Log.i(TAG, "依赖安装完成，已触发 ${projectDir.name} 重新同步")
+    } catch (e: Exception) {
+      Log.d(TAG, "依赖装完的 re-sync 未触发（工程未打开或已初始化）", e)
     }
   }
 

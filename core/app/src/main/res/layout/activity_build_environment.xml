@@ -35,11 +35,14 @@
       android:orientation="horizontal"
       android:padding="@dimen/acs_ui_space_xs">
 
+      <!-- 三个 tab 按钮：固定高度（不 wrap_content），单行文案，必要时缩小字距而非折行——
+           文案折成两行会让该按钮比兄弟高一截，且选中/未选中的视觉高度差异被放大
+           （实测 PJA110：Android SDK 在中文字体缩放下折行）。 -->
       <com.google.android.material.button.MaterialButton
         android:id="@+id/build_environment_sdk"
         style="@style/acs_ui_button_text"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/acs_ui_touch_target"
         android:layout_weight="1"
         android:checkable="true"
         android:insetLeft="0dp"
@@ -48,7 +51,9 @@
         android:insetBottom="0dp"
         android:paddingHorizontal="@dimen/acs_ui_space_xs"
         android:saveEnabled="false"
+        android:singleLine="true"
         android:text="@string/build_env_tab_sdk"
+        app:autoSizeTextType="none"
         app:icon="@drawable/ic_module"
         app:iconGravity="textStart"
         app:iconSize="18dp"
@@ -58,7 +63,7 @@
         android:id="@+id/build_environment_jdk"
         style="@style/acs_ui_button_text"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/acs_ui_touch_target"
         android:layout_marginStart="@dimen/acs_ui_space_xs"
         android:layout_weight="1"
         android:checkable="true"
@@ -68,6 +73,7 @@
         android:insetBottom="0dp"
         android:paddingHorizontal="@dimen/acs_ui_space_xs"
         android:saveEnabled="false"
+        android:singleLine="true"
         android:text="@string/build_env_tab_jdk"
         app:icon="@drawable/ic_language_java"
         app:iconGravity="textStart"
@@ -78,7 +84,7 @@
         android:id="@+id/build_environment_tools"
         style="@style/acs_ui_button_text"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/acs_ui_touch_target"
         android:layout_marginStart="@dimen/acs_ui_space_xs"
         android:layout_weight="1"
         android:checkable="true"
@@ -88,6 +94,7 @@
         android:insetBottom="0dp"
         android:paddingHorizontal="@dimen/acs_ui_space_xs"
         android:saveEnabled="false"
+        android:singleLine="true"
         android:text="@string/build_env_tab_tools"
         app:icon="@drawable/ic_tool_shell"
         app:iconGravity="textStart"

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标前景层（方案 E「层叠演进」）：沿用旧图标的旋转方块，改暖色、去长阴影，
+  中间深色块放 </>。全部内容落在 66 安全圆内（最远点距中心约 29）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <group
+    android:pivotX="49"
+    android:pivotY="49"
+    android:rotation="32">
+    <path
+      android:fillColor="#FF8E4A62"
+      android:pathData="M41,32H57A9,9 0,0 1,66 41V57A9,9 0,0 1,57 66H41A9,9 0,0 1,32 57V41A9,9 0,0 1,41 32Z" />
+  </group>
+  <group
+    android:pivotX="59"
+    android:pivotY="50"
+    android:rotation="18">
+    <path
+      android:fillColor="#FFF6B347"
+      android:pathData="M50,31H68A10,10 0,0 1,78 41V59A10,10 0,0 1,68 69H50A10,10 0,0 1,40 59V41A10,10 0,0 1,50 31Z" />
+  </group>
+  <group
+    android:pivotX="52"
+    android:pivotY="59"
+    android:rotation="-16">
+    <path
+      android:fillColor="#FFEE6A4A"
+      android:pathData="M43,40H61A10,10 0,0 1,71 50V68A10,10 0,0 1,61 78H43A10,10 0,0 1,33 68V50A10,10 0,0 1,43 40Z" />
+  </group>
+  <path
+    android:fillColor="#FF231A14"
+    android:pathData="M46,37H62A9,9 0,0 1,71 46V62A9,9 0,0 1,62 71H46A9,9 0,0 1,37 62V46A9,9 0,0 1,46 37Z" />
+  <path
+    android:pathData="M47,48.5L42,54L47,59.5M56.5,46.5L51.5,61.5M61,48.5L66,54L61,59.5"
+    android:strokeWidth="3.4"
+    android:strokeColor="#FFFFF1E0"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+</vector>

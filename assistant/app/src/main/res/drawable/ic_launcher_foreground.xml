@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 独立助手图标前景层（方案 D「括号伙伴」）：花括号当脸，眼睛与微笑居中；最远点距中心约 27，在 66 安全圆内。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <path
+    android:pathData="M43,36Q36,36 36,43V48.5Q36,54 30,54Q36,54 36,59.5V65Q36,72 43,72M65,36Q72,36 72,43V48.5Q72,54 78,54Q72,54 72,59.5V65Q72,72 65,72"
+    android:strokeWidth="6.2"
+    android:strokeColor="#FFD9622F"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  <path
+    android:fillColor="#FF3B1F0F"
+    android:pathData="M48.25,46A2.75,2.75 0,0 1,51 48.75V52.25A2.75,2.75 0,0 1,48.25 55A2.75,2.75 0,0 1,45.5 52.25V48.75A2.75,2.75 0,0 1,48.25 46Z M59.75,46A2.75,2.75 0,0 1,62.5 48.75V52.25A2.75,2.75 0,0 1,59.75 55A2.75,2.75 0,0 1,57 52.25V48.75A2.75,2.75 0,0 1,59.75 46Z" />
+  <path
+    android:pathData="M47.5,62Q54,67 60.5,62"
+    android:strokeWidth="3.2"
+    android:strokeColor="#FF3B1F0F"
+    android:strokeLineCap="round" />
+</vector>

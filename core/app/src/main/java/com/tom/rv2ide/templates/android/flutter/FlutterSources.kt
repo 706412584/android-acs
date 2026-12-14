@@ -186,13 +186,36 @@ object FlutterSources {
           System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
               ?: System.getenv("HOME")?.let { "${'$'}it/android-sdk" }
       val hasCmake: (String) -> Boolean = { v ->
-          sdkRootDir?.let { File(it, "cmake/${'$'}v/bin/cmake").isFile } ?: false
+          // 文件存在**且能跑**：只看存在会选中 x86-64 官方包（目录在、二进制
+          // 执行不了——存量项目实测踩坑：hasCmake("4.1.2") 为真，构建挂）。
+          // 试跑 --version 秒级返回，配置期跑一次可接受。
+          val cmake = sdkRootDir?.let { File(it, "cmake/${'$'}v/bin/cmake") }
+          if (cmake == null || !cmake.isFile) {
+              false
+          } else {
+              try {
+                  val p = ProcessBuilder(cmake.absolutePath, "--version")
+                      .redirectErrorStream(true).start()
+                  try {
+                      p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0
+                  } finally {
+                      p.destroy()
+                  }
+              } catch (e: Exception) {
+                  false
+              }
+          }
       }
       val hasNdk: (String) -> Boolean = { v ->
           sdkRootDir?.let { File(it, "ndk/${'$'}v").isDirectory } ?: false
       }
       val deviceCmake =
-          if (isArm64Host) listOf("4.1.2", "4.5.1").firstOrNull(hasCmake) else null
+          // 4.5.1 优先：arm64 静态版（镜像装的）；4.1.2 是 sdkmanager 官方版，
+          // 只有 x86-64 二进制——arm64 设备上选它，compileFlutterBuildDebug
+          // 在 cmake 环节把 x86-64 ELF 当 sh 脚本执行，报 syntax error
+          // （PJA110 实测，2026-12-13）。hasCmake 带试跑判据后，即便优先级
+          // 写反或存量机器装了 x86-64 官方版，也会跳到真正可运行的版本。
+          if (isArm64Host) listOf("4.5.1", "4.1.2").firstOrNull(hasCmake) else null
       // NDK 29 的设备版在 linux-x86_64/ 下也放了 arm64 工具（AGP 的 host tag
       // 固定找那个目录）；31 只有 linux-arm64/，AGP 找不到 llvm-strip，因此 29 优先。
       val deviceNdk =
@@ -419,7 +442,7 @@ object FlutterSources {
   fun pubspecYaml(dartPackageName: String): String =
       """
       name: $dartPackageName
-      description: "A new Flutter project created by Android Code Studio."
+      description: "A new Flutter project created by AndroidIDE-ACS."
       publish_to: 'none'
 
       version: 1.0.0+1
@@ -966,7 +989,7 @@ object FlutterSources {
       """
       # $projectName
 
-      由 **Android Code Studio** 的 *Flutter* 模板生成：
+      由 **AndroidIDE-ACS** 的 *Flutter* 模板生成：
       用 Dart 写一份代码，构建 Android APK 与 Web 站点。
 
       @BUILD_SECTIONS@

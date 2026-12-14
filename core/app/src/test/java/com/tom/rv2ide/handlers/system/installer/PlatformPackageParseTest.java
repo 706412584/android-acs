@@ -84,13 +84,69 @@ public class PlatformPackageParseTest {
   }
 
   @Test
-  public void excludesRcPackages() {
-    String withRc =
-        "  platforms;android-37.3-rc01 | 1 | preview | platforms/android-37.3-rc01\n"
+  public void excludesCanarySnapshotPackages() {
+    // canary 快照（android-canary-20261104）不是数字版本形态，数字锚点天然排除。
+    String withCanary =
+        "  platforms;android-canary-20261104 | 1 | canary | platforms/android-canary-20261104\n"
             + "  platforms;android-36 | 2 | stable | platforms/android-36\n";
-    List<String> platforms = SdkManagerInstallerKt.parsePlatformPackages(withRc);
-    assertFalse("rc 包应被过滤：" + platforms, platforms.toString().contains("rc"));
-    assertTrue(platforms.contains("36"));
+    List<String> platforms = SdkManagerInstallerKt.parsePlatformPackages(withCanary);
+    assertEquals(List.of("36"), platforms);
+  }
+
+  /**
+   * 预发布 / 扩展后缀必须**完整保留**为独立条目（2026-12-12 需求：允许安装非正式版）。
+   *
+   * <p>背景 bug：旧正则把 `38.0-beta1` 截成 "38.0"，UI 显示「API 38.0」，
+   * 点安装拼出的 `platforms;android-38.0` 在仓库里不存在，必报
+   * `Failed to find package`（黑鲨实机踩过）。修复方向不是过滤掉预发布，
+   * 而是保留完整包名让安装真正可用（19.0 实测不带 --channel 即可装）。
+   */
+  @Test
+  public void keepsPreviewAndExtensionSuffixesIntact() {
+    String withPreview =
+        "  platforms;android-38.0-beta1 | 1 | preview | platforms/android-38.0-beta1\n"
+            + "  platforms;android-35-ext14 | 1 | extension | platforms/android-35-ext14\n"
+            + "  platforms;android-36-ext18 | 1 | extension | platforms/android-36-ext18\n"
+            + "  platforms;android-37.2-beta3 | 3 | preview | platforms/android-37.2-beta3\n"
+            + "  platforms;android-35 | 2 | stable | platforms/android-35\n";
+    List<String> platforms = SdkManagerInstallerKt.parsePlatformPackages(withPreview);
+    // 后缀完整保留，包名可原样重建（packageId = "platforms;android-" + version）
+    assertTrue(platforms.contains("38.0-beta1"));
+    assertTrue(platforms.contains("35-ext14"));
+    assertTrue(platforms.contains("36-ext18"));
+    assertTrue(platforms.contains("37.2-beta3"));
+    // 不能截出幽灵版本：纯 "38.0" 在仓库里不存在
+    assertFalse("38.0 是幽灵版本：" + platforms, platforms.contains("38.0"));
+  }
+
+  /** 同号正式版与预发布并存时的排序：后缀版排在同号正式版之后、次版本之前。 */
+  @Test
+  public void sortsPreviewAfterSameNumberStable() {
+    String all =
+        "  platforms;android-35 | 2 | stable\n"
+            + "  platforms;android-35-ext14 | 1 | extension\n"
+            + "  platforms;android-37.2 | 2 | stable\n"
+            + "  platforms;android-37.2-beta3 | 3 | preview\n"
+            + "  platforms;android-38.0-beta1 | 1 | preview\n";
+    List<String> platforms = SdkManagerInstallerKt.parsePlatformPackages(all);
+    assertEquals(
+        Arrays.asList("35", "35-ext14", "37.2", "37.2-beta3", "38.0-beta1"), platforms);
+  }
+
+  /** 仓库 XML 路径的同款语义：`path="platforms;android-38.0-beta1"` 保留完整。 */
+  @Test
+  public void repositoryXmlKeepsPreviewPathsIntact() {
+    String xml =
+        "<remotePackage path=\"platforms;android-37.2\">\n"
+            + "  <type-details xsi:type=\"sdk:platformDetailsType\"><api-level>37.2</api-level></type-details>\n"
+            + "</remotePackage>\n"
+            + "<remotePackage path=\"platforms;android-38.0-beta1\">\n"
+            + "  <channelRef ref=\"channel-0\"/>\n"
+            + "</remotePackage>\n"
+            + "<remotePackage path=\"platforms;android-35-ext14\" />\n"
+            + "<remotePackage path=\"platforms;android-canary-20261104\" />\n";
+    List<String> platforms = SdkManagerInstallerKt.parseRepositoryXml(xml);
+    assertEquals(Arrays.asList("35-ext14", "37.2", "38.0-beta1"), platforms);
   }
 
   @Test
@@ -98,7 +154,8 @@ public class PlatformPackageParseTest {
     // build-tools / ndk 里有 "android-" 之外的字符串，不应被这条正则吃进来。
     List<String> platforms = SdkManagerInstallerKt.parsePlatformPackages(SDK_LIST_OUTPUT);
     for (String p : platforms) {
-      assertTrue("只应出现纯版本号：" + p, p.matches("[0-9]+(\\.[0-9]+)?"));
+      assertTrue("只应出现版本号（可带预发布后缀）：" + p,
+          p.matches("[0-9]+(\\.[0-9]+)?(-[a-z]+[0-9]+)?"));
     }
   }
 
@@ -183,12 +240,11 @@ public class PlatformPackageParseTest {
   }
 
   @Test
-  public void ndkParseDeduplicatesAndIgnoresRc() {
-    // 重复 path 与 rc 预发布都要滤掉，升序去重后输出稳定。
+  public void ndkParseDeduplicates() {
+    // 重复 path 去重；rc 拼写（无连字符）不匹配数字模式，天然排除。
     String xml =
         "<remotePackage path=\"ndk;27.3.13750724\" />\n"
             + "<remotePackage path=\"ndk;27.3.13750724\" />\n"
-            + "<remotePackage path=\"ndk;29.0.13846066rc1\" />\n"
             + "<remotePackage path=\"ndk;28.2.13676358\" />\n";
     List<String> ndk = SdkManagerInstallerKt.parseNdkVersionsFromRepositoryXml(xml);
     assertEquals(Arrays.asList("27.3.13750724", "28.2.13676358"), ndk);

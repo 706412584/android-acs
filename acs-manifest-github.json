@@ -114,12 +114,23 @@
     {
       "id": "android-cmake",
       "architecture": "arm64-v8a",
-      "filename": "cmake-aarch64-linux-musl.tar.xz",
+      "filename": "cmake-4.1.2-android-arm64-v8a.tar.xz",
       "version": "4.1.2",
       "bundle_version": "1",
-      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/cmake-aarch64-linux-musl.tar.xz",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/cmake-4.1.2-android-arm64-v8a.tar.xz",
       "encrypted": false,
-      "sha256": "d412df999891e5c3e4c2bff0d26827c5c309542c485e11c3810c1ddd01edde72",
+      "sha256": "315db113b73b8fbc4cbbcf637ce60bde57a03aaae479fdd7b2dfe6e6e387384d",
+      "build_type": "cmake"
+    },
+    {
+      "id": "android-cmake",
+      "architecture": "arm64-v8a",
+      "filename": "cmake-3.22.1-android-arm64-v8a.tar.xz",
+      "version": "3.22.1",
+      "bundle_version": "1",
+      "url": "https://github.com/706412584/android-acs/releases/download/ndk-r28-v1/cmake-3.22.1-android-arm64-v8a.tar.xz",
+      "encrypted": false,
+      "sha256": "b812e4659b087cec1ad5834508c302859b6284c5890e4e9b1de49984e5837ab7",
       "build_type": "cmake"
     }
   ]

@@ -1,6 +1,6 @@
 ---
 name: acs-env
-description: 本机（AndroidCodeStudio）的运行环境事实——shell 执行的环境变量缺失、项目位置、Termux 前缀。执行 shell 命令前先看这条。
+description: 本机（AndroidIDE-ACS）的运行环境事实——shell 执行的环境变量缺失、项目位置、Termux 前缀。执行 shell 命令前先看这条。
 ---
 
 # 本机环境事实

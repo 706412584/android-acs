@@ -725,6 +725,8 @@ class GradleBuildService :
     } else
         object : EventListener {
           override fun prepareBuild(buildInfo: BuildInfo) {
+            // 新一轮构建：清掉上一轮已提示过的架构签名（见 onOutput 里的接入说明）。
+            nativeHintTracker.reset()
             runOnUiThread { listener.prepareBuild(buildInfo) }
           }
 
@@ -741,9 +743,44 @@ class GradleBuildService :
           }
 
           override fun onOutput(line: String?) {
+            // x86-64 架构失败签名识别（cmake/ndk 官方包在 arm64 设备上 exec 失败）。
+            // 接在包装层而不是 ToolingConnection.logOutput：连接类被其他改动占用，
+            // 且这里覆盖所有编辑器构建输出，提示行经本类 logOutput 委托回连接，
+            // 能同时进 UI 构建面板与 buildOutput 缓冲（agent 也能读到）。
+            // 防重入：hint 行本身不含两个签名（有测试保证），不会无限递增。
+            val hint = line?.let { nativeHintTracker.hintIfUnseen(it) }
+            if (hint != null) {
+              logOutput("⚠ $hint")
+            }
             runOnUiThread { listener.onOutput(line) }
           }
         }
+  }
+
+  /**
+   * 本轮构建已提示过的签名集合：每个签名只提示一次，构建开始（prepareBuild）时重置。
+   *
+   * <p>`NativeBuildFailureHints.hintFor` 是无状态纯函数，去重状态放这里——
+   * 包装层每个 Service 实例只有一份，与输出流的生命周期一致。
+   *
+   * <p>并发容器：onOutput 正常来自 tooling 事件线程，但 [logOutput] 也可能从
+   * 主线程/任意线程重入本包装（审查 R4），HashSet 非线程安全——用并发 Set。
+   */
+  private val nativeHintTracker = NativeHintTracker()
+
+  internal class NativeHintTracker {
+    // concurrent：putIfAbsent 语义正合「同一签名只提示一次」，也不需要外部锁。
+    private val emitted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun reset() {
+      emitted.clear()
+    }
+
+    /** 命中且本轮未提示过时返回提示文案；否则 null。 */
+    fun hintIfUnseen(line: String): String? {
+      val hint = NativeBuildFailureHints.hintFor(line) ?: return null
+      return if (emitted.add(hint)) hint else null
+    }
   }
 
   /** Handles events received from a Gradle build. */

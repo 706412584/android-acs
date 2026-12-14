@@ -41,6 +41,14 @@ public final class SdkInstallTool extends BaseTool {
   /** 保留的输出尾部长上限（字符）：sdkmanager 会打大量进度行，全量倒给模型无信息量。 */
   private static final int MAX_OUTPUT_CHARS = 4000;
 
+  /**
+   * 镜像清单里有的 arm64 NDK 版本（android-native-kit），用于拦截提示。与
+   * acs-manifest-github.json 同步；InstallBuildToolTool.MIRROR_NDK_VERSIONS 是同一份
+   * 数据的另一份拷贝——重复是有意的，两个文件各自独立演进，改一处记得同步另一处。
+   */
+  private static final String MIRROR_NDK_VERSIONS_FOR_HINT =
+      "31.0.16996043 / 29.0.14033849 / 28.2.13676358 / 27.3.13750724";
+
   private final SdkManagerInstaller installer = new SdkManagerInstaller();
 
   @Override
@@ -52,13 +60,16 @@ public final class SdkInstallTool extends BaseTool {
   public String getDescription() {
     return "安装一个 Android SDK 组件包（走官方 sdkmanager，直连 Google 仓库）。"
         + "packageId 用分号形式的完整包名，例如 build-tools;36.0.0、platforms;android-37.2、"
-        + "ndk;26.1.10909125、cmake;3.22.1、platform-tools。"
+        + "ndk;26.1.10909125、cmake;4.1.2、platform-tools。"
         + "**平台包名必须与 sdk_list 列出的完全一致**：API 36 起 Google 引入次要版本，"
         + "仓库里是 platforms;android-36.1 / android-37.0 / android-37.1 / android-37.2 "
         + "这类带小数后缀的包，写 platforms;android-37 会因包不存在而失败。"
         + "先调 sdk_list 看有哪些版本可装。"
         + "**不要用 idesetup --sdk 或镜像源装 SDK**——镜像的 build-tools 最高 35.0.1，"
         + "AGP 9 要 ≥36，那条路装不出来。"
+        + "**注意：官方仓库的 ndk/cmake 宿主工具都是 x86-64 Linux 二进制，arm64 设备上无法"
+        + "运行；arm64 设备装 ndk/cmake 会被直接拒绝，原生组件一律用 install_build_tool"
+        + "（arm64 镜像 NDK/CMake），不要用 sdk_install 装 cmake/ndk**。"
         + "安装会自动接受许可；需要下载几十 MB，耗时以分钟计。";
   }
 
@@ -92,7 +103,7 @@ public final class SdkInstallTool extends BaseTool {
                         .put(
                             "description",
                             "完整包名，形如 build-tools;36.0.0 / platforms;android-37.2 / "
-                                + "ndk;26.1.10909125 / cmake;3.22.1 / platform-tools")))
+                                + "ndk;26.1.10909125 / cmake;4.1.2 / platform-tools")))
         .put("required", new org.json.JSONArray().put("packageId"));
   }
 
@@ -101,6 +112,24 @@ public final class SdkInstallTool extends BaseTool {
     String packageId = input.optString("packageId", "").trim();
     if (packageId.isEmpty()) {
       return error("packageId 不能为空，例如 build-tools;36.0.0。");
+    }
+
+    // arm 设备拦截官方 ndk/cmake：sdkmanager 装的是 x86-64 Linux 宿主工具，安装会
+    // 「成功」但构建必炸（Syntax error / compiler identification is unknown），且 AI
+    // 从安装输出看不出问题——必须在入口拒绝并指路镜像版。x86_64（云端 CI）放行。
+    if ((packageId.startsWith("ndk;") || packageId.startsWith("cmake;"))
+        && android.os.Build.SUPPORTED_ABIS.length > 0
+        && android.os.Build.SUPPORTED_ABIS[0].startsWith("arm")) {
+      return error(
+          "拒绝对 arm64 设备安装 "
+              + packageId
+              + "：官方仓库的 ndk/cmake 宿主工具是 x86-64 Linux 二进制，本机执行不了"
+              + "（构建会报 Syntax error / compiler identification is unknown）。"
+              + "请改用 install_build_tool：ndk 用 "
+              + MIRROR_NDK_VERSIONS_FOR_HINT
+              + "，cmake 用 4.1.2（4.5.1 到设置→构建环境装）。"
+              + "如果只是工程 build.gradle 引用了缺失版本，构建预检会自动从镜像装，"
+              + "无需手动安装。");
     }
 
     String unavailable = SdkManagerInstaller.unavailableReason();
