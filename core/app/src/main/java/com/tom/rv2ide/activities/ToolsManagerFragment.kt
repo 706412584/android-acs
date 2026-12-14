@@ -15,6 +15,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -70,6 +72,7 @@ class ToolsManagerFragment : Fragment() {
         meta = getString(R.string.tools_python_meta),
         installed = PythonMirror.isInstalled(),
         unavailable = !PythonMirror.isAvailable(),
+        icon = R.drawable.ic_file_python,
     ) { confirmInstall(R.string.tools_python_title, R.string.tools_install_confirm,
         R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
           withContext(Dispatchers.IO) { PythonMirror.install(log::append) }
@@ -83,6 +86,7 @@ class ToolsManagerFragment : Fragment() {
         meta = getString(R.string.tools_rg_meta),
         installed = RgMirror.isInstalled(),
         unavailable = !RgMirror.isAvailable(),
+        icon = R.drawable.ic_search,
     ) { confirmInstall(R.string.tools_rg_title, R.string.tools_install_confirm,
         R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
       withContext(Dispatchers.IO) { RgMirror.install(log::append) }
@@ -96,6 +100,8 @@ class ToolsManagerFragment : Fragment() {
         meta = getString(R.string.tools_flutter_meta),
         installed = FlutterMirror.isInstalled(),
         unavailable = !FlutterMirror.isAvailable(),
+        icon = R.drawable.flutter,
+        keepIconColors = true,
     ) { confirmInstall(R.string.tools_flutter_title, R.string.tools_flutter_confirm,
         R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
       withContext(Dispatchers.IO) { FlutterMirror.install(log::append) }
@@ -113,6 +119,8 @@ class ToolsManagerFragment : Fragment() {
         meta = getString(R.string.tools_hermes_meta),
         installed = com.tom.rv2ide.utils.HermesMirror.isInstalled(rnVersion),
         unavailable = !com.tom.rv2ide.utils.HermesMirror.isAvailable(),
+        icon = R.drawable.react_native,
+        keepIconColors = true,
     ) { confirmInstall(R.string.tools_hermes_title, R.string.tools_hermes_confirm,
         R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
       withContext(Dispatchers.IO) { com.tom.rv2ide.utils.HermesMirror.install(rnVersion, log::append) }
@@ -120,7 +128,7 @@ class ToolsManagerFragment : Fragment() {
 
     container.addEnvironmentDivider()
 
-    // Ubuntu（proot）：已安装时右侧是「管理」，菜单里是安装基础工具与卸载。
+    // Ubuntu（proot）：已安装时右侧是「更多」按钮，菜单里是安装基础工具与卸载。
     // 支持 arm64 与 v7a，所以不可用时的文案不能用通用的「仅 arm64 可用」。
     val appContext = requireContext().applicationContext
     val ubuntuInstalled = UbuntuEnvironment.isInstalled(appContext)
@@ -131,8 +139,9 @@ class ToolsManagerFragment : Fragment() {
             meta = getString(R.string.tools_ubuntu_meta),
             installed = ubuntuInstalled,
             unavailable = !UbuntuEnvironment.isSupported(appContext),
+            icon = R.drawable.logo_ubuntu,
             unavailableMeta = getString(R.string.tools_ubuntu_unavailable),
-            onManage = { showUbuntuMenu() },
+            onMore = { anchor -> showUbuntuMenu(anchor) },
         ) { confirmInstall(R.string.tools_ubuntu_title, R.string.tools_ubuntu_confirm,
             R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
           withContext(Dispatchers.IO) { UbuntuEnvironment.install(appContext, log::append) }
@@ -179,8 +188,11 @@ class ToolsManagerFragment : Fragment() {
   /**
    * 复用版本行布局：图标 + 标题 + 描述 + 右侧动作按钮。
    *
+   * @param icon 行首图标。布局里的默认图标是 Java 的，每一行都必须显式指定
+   * @param keepIconColors 位图品牌图标（Flutter、React Native）不着色，否则会被染成纯色剪影
    * @param unavailableMeta 不可用时的说明；为 null 时用通用的「仅 arm64 设备可用」
-   * @param onManage 已安装时右侧显示「管理」并调用它；为 null 时已安装的行没有按钮
+   * @param onMore 已安装时右侧显示「更多」按钮并调用它（与 JDK 标签页的已安装行一致）；
+   *   为 null 时已安装的行没有按钮
    * @return 这一行的视图，调用方可以稍后更新描述（例如异步算出的占用空间）
    */
   private fun addToolRow(
@@ -189,12 +201,18 @@ class ToolsManagerFragment : Fragment() {
       meta: String,
       installed: Boolean,
       unavailable: Boolean,
+      @DrawableRes icon: Int,
+      keepIconColors: Boolean = false,
       unavailableMeta: String? = null,
-      onManage: (() -> Unit)? = null,
+      onMore: ((View) -> Unit)? = null,
       onInstall: () -> Unit,
   ): LayoutBuildEnvironmentVersionBinding {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     row.versionIcon.isVisible = true
+    row.versionIcon.setImageResource(icon)
+    if (keepIconColors) {
+      row.versionIcon.imageTintList = null
+    }
     row.versionIcon.environmentBackground(
         if (installed) R.attr.colorPrimaryContainer else R.attr.colorSurfaceContainerLow)
     row.versionTitle.text = title
@@ -209,11 +227,11 @@ class ToolsManagerFragment : Fragment() {
       val padding = resources.getDimensionPixelSize(R.dimen.acs_ui_space_sm)
       row.root.setPaddingRelative(padding, padding, padding, padding)
       row.environmentBadge(getString(R.string.tools_installed_badge), current = true)
-      row.versionAction.isVisible = onManage != null
-      if (onManage != null) {
-        row.versionAction.setText(R.string.tools_manage_action)
-        row.versionAction.contentDescription = "${getString(R.string.tools_manage_action)} $title"
-        row.versionAction.setOnClickListener { onManage() }
+      row.versionAction.isVisible = false
+      if (onMore != null) {
+        row.versionMore.isVisible = true
+        row.versionMore.contentDescription = getString(R.string.build_env_more_actions, title)
+        row.versionMore.setOnClickListener { anchor -> onMore(anchor) }
       }
     } else {
       row.versionAction.isVisible = true
@@ -229,26 +247,23 @@ class ToolsManagerFragment : Fragment() {
     return row
   }
 
-  /** 已安装 Ubuntu 时的「管理」菜单：安装基础工具、卸载。 */
-  private fun showUbuntuMenu() {
+  /** 已安装 Ubuntu 时「更多」按钮的菜单：安装基础工具、卸载。 */
+  private fun showUbuntuMenu(anchor: View) {
     if (!host.canStartOperation()) return
     val appContext = requireContext().applicationContext
-    val items =
-        arrayOf(getString(R.string.tools_ubuntu_base_tools), getString(R.string.jdk_uninstall_action))
-    MaterialAlertDialogBuilder(requireContext())
-        .setTitle(R.string.tools_ubuntu_title)
-        .setItems(items) { _, which ->
-          when (which) {
-            0 ->
-                confirmInstall(R.string.tools_ubuntu_base_title, R.string.tools_ubuntu_base_confirm,
-                    R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
-                  withContext(Dispatchers.IO) { UbuntuEnvironment.installBaseTools(appContext, log::append) }
-                }
-            1 -> confirmUninstallUbuntu(appContext)
-          }
+    PopupMenu(requireContext(), anchor).apply {
+      menu.add(R.string.tools_ubuntu_base_tools).setOnMenuItemClickListener {
+        confirmInstall(R.string.tools_ubuntu_base_title, R.string.tools_ubuntu_base_confirm,
+            R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
+          withContext(Dispatchers.IO) { UbuntuEnvironment.installBaseTools(appContext, log::append) }
         }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+        true
+      }
+      menu.add(R.string.jdk_uninstall_action).setOnMenuItemClickListener {
+        confirmUninstallUbuntu(appContext)
+        true
+      }
+    }.show()
   }
 
   private fun confirmUninstallUbuntu(appContext: android.content.Context) {

@@ -174,7 +174,6 @@
   <string name="tools_ubuntu_unavailable">当前安装包不含本机架构的 proot。</string>
   <string name="tools_ubuntu_confirm">从 Ubuntu 镜像站下载官方 rootfs（约 35MB），校验 SHA-256 后解压到应用私有目录。需要联网。</string>
   <string name="tools_ubuntu_installed_size">已安装 · 占用 %s</string>
-  <string name="tools_manage_action">管理</string>
   <string name="tools_ubuntu_base_tools">安装基础工具</string>
   <string name="tools_ubuntu_base_title">Ubuntu 基础工具</string>
   <string name="tools_ubuntu_base_confirm">在 Ubuntu 里用 apt 安装 curl、wget、git、python3-pip 等常用工具，并把时区设为与手机一致。需要联网。</string>

@@ -169,7 +169,6 @@
   <string name="tools_ubuntu_unavailable">This build has no proot for this device architecture.</string>
   <string name="tools_ubuntu_confirm">Downloads the official rootfs (about 35 MB) from an Ubuntu mirror, verifies SHA-256, and extracts it into the app private storage. Needs network.</string>
   <string name="tools_ubuntu_installed_size">Installed · uses %s</string>
-  <string name="tools_manage_action">Manage</string>
   <string name="tools_ubuntu_base_tools">Install basic tools</string>
   <string name="tools_ubuntu_base_title">Ubuntu basic tools</string>
   <string name="tools_ubuntu_base_confirm">Installs curl, wget, git, python3-pip and other common tools with apt inside Ubuntu, and sets the time zone to match the phone. Needs network.</string>
