@@ -38,6 +38,40 @@ object ContainerHeal {
   /** DNS。Ubuntu base 的 `/etc/resolv.conf` 是指向 systemd-resolved 的软链，proot 下不可用。 */
   private const val RESOLV_CONF = "nameserver 223.5.5.5\nnameserver 119.29.29.29\n"
 
+  /** 兼容库软链所在目录（位于 rootfs 之外的可写位置）。 */
+  const val COMPAT_LIB_DIR = "libcompat"
+
+  /**
+   * 为 32 位 proot 补库名软链。
+   *
+   * <p>Termux 的 32 位 proot 的 DT_NEEDED 是 `libtalloc.so.2`，而 64 位是 `libtalloc.so`。
+   * jniLibs 里的文件只能叫 `lib*.so`（安装器只解压这个形态），所以 `libtalloc.so.2`
+   * 只能运行时建：在可写目录建一个指向 `nativeLibraryDir/libtalloc.so` 的软链，
+   * 由 [ProotLayout.buildEnv] 放进 `LD_LIBRARY_PATH` 的最前面。64 位下没有这个名字的
+   * 需求，这个软链存在也无害。
+   *
+   * @return 兼容库目录，一直存在
+   */
+  fun ensureCompatLibs(linuxDir: File, nativeLibDir: File): File {
+    val dir = File(linuxDir, COMPAT_LIB_DIR).apply { mkdirs() }
+    val target = File(nativeLibDir, "libtalloc.so")
+    if (!target.isFile) {
+      return dir
+    }
+    val link = File(dir, "libtalloc.so.2")
+    val current =
+        runCatching { Files.readSymbolicLink(link.toPath()).toString() }.getOrNull()
+    if (current == target.absolutePath) {
+      return dir
+    }
+    runCatching {
+      // App 每次更新后 nativeLibraryDir 都会变，旧链接必须重建。
+      Files.deleteIfExists(link.toPath())
+      Files.createSymbolicLink(link.toPath(), target.toPath())
+    }
+    return dir
+  }
+
   /**
    * 确保 rootfs 里有 CA 根证书。
    *

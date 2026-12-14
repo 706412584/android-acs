@@ -160,7 +160,15 @@ class ProotLayout(
       env["PROOT_LOADER_32"] = prootLoader32.absolutePath
     }
     // proot 动态链接 libtalloc 与 libandroid-shmem，它们与 proot 同在 nativeLibraryDir。
-    env["LD_LIBRARY_PATH"] = "${prootDir.absolutePath}:/system/lib64:/system/lib"
+    // 最前面放兼容库目录：32 位 proot 的 DT_NEEDED 是 libtalloc.so.2，这个软链
+    // 只能运行时建（见 ContainerHeal.ensureCompatLibs）。
+    //
+    // 系统库目录按进程位数分开写：32 位进程的链接器命名空间不允许加载 lib64 下的库，
+    // 把 /system/lib64 放进 LD_LIBRARY_PATH 会让它选到 64 位的 libc.so 然后启动失败
+    // （真机实测：CANNOT LINK EXECUTABLE "libproot.so": library "libc.so" ... not accessible）。
+    val compatDir = File(linuxDir, ContainerHeal.COMPAT_LIB_DIR)
+    val systemLibs = if (is64Bit) "/system/lib64:/system/lib" else "/system/lib"
+    env["LD_LIBRARY_PATH"] = "${compatDir.absolutePath}:${prootDir.absolutePath}:$systemLibs"
     // libandroid-shmem 把 SysV IPC 的 key 映射到编译期写死的 Termux 路径
     // （/data/data/com.termux/...），本 App 写不进去，proot 会无限重试直到卡死。
     // 置空后 proot 改用自带的 memfd 实现。

@@ -103,8 +103,21 @@ class LinuxContainer(
   /** 容器内的环境变量（不含宿主环境）。终端会话请用 [terminalEnvironment]。 */
   fun buildEnv(): Map<String, String> = layout.buildEnv()
 
-  /** 终端会话用的完整环境：宿主环境去掉会干扰容器的变量，再叠加容器变量。 */
-  fun terminalEnvironment(): Map<String, String> = layout.containerEnvironment()
+  /**
+   * 终端会话用的完整环境：宿主环境去掉会干扰容器的变量，再叠加容器变量。
+   *
+   * <p>环境里用到的兼容库目录要先建好（32 位 proot 需要 `libtalloc.so.2` 软链），
+   * 这里的文件操作只有一次 stat，放在入口上不影响性能。
+   */
+  fun terminalEnvironment(): Map<String, String> {
+    ensureCompatLibs()
+    return layout.containerEnvironment()
+  }
+
+  private fun ensureCompatLibs() {
+    ContainerHeal.ensureCompatLibs(
+        layout.linuxDir, File(appContext.applicationInfo.nativeLibraryDir))
+  }
 
   /**
    * 终端会话的启动参数：进入交互 shell。
@@ -281,6 +294,7 @@ class LinuxContainer(
   }
 
   private fun heal() {
+    ensureCompatLibs()
     ContainerHeal.ensureCaBundle(rootfs) { appContext.assets.open(ContainerHeal.CA_BUNDLE_ASSET) }
     ContainerHeal.ensureResolvConf(rootfs)
     val status =

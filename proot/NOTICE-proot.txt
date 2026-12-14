@@ -52,6 +52,16 @@ libandroid-shmem 以 BSD-3-Clause 发布。分发这些二进制时必须能提�
 本身的问题，可以把 arm64 的 `libproot.so` 换成官方 5.1.107.105 的 `usr/bin/proot`
 （sha256 以官方索引为准），并更新上表。
 
+## 32 位 proot 的库名差异
+
+用 ELF 动态段核对（2026-12-14）：arm64 的 `libproot.so` 与 `libtalloc.so` 的
+DT_NEEDED 是 `libtalloc.so`；而 v7a 的对应文件名是 `libtalloc.so.2`。jniLibs 里的
+文件只能命名为 `lib*.so`，所以 `libtalloc.so.2` 由运行时创建：App 在
+`files/linux/libcompat/` 下建一个指向 `nativeLibraryDir/libtalloc.so` 的软链，
+并把它放进 `LD_LIBRARY_PATH` 的最前面（见 `ContainerHeal.ensureCompatLibs`）。
+v7a 已在黑鲨（Android 10，64 位内核）上以 shell 身份验证：armhf Ubuntu 26.04.1
+启动，`apt-get update` 成功。
+
 ## 重新获取 v7a 文件的方法
 
 从官方索引读出 `Filename` 与 `SHA256`，下载后校验，再解出上表「deb 内的路径」一列的文件。

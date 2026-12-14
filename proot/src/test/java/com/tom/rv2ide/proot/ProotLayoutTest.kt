@@ -140,12 +140,31 @@ class ProotLayoutTest {
     val env = l.buildEnv()
     assertEquals(File(prootDir, "libproot-loader.so").absolutePath, env["PROOT_LOADER"])
     assertEquals(File(l.rootfs, "tmp").absolutePath, env["PROOT_TMP_DIR"])
-    assertTrue(env.getValue("LD_LIBRARY_PATH").startsWith(prootDir.absolutePath + ":"))
+    // 兼容库目录必须在最前：32 位 proot 要在这里找到运行期创建的 libtalloc.so.2 软链。
+    val ldPath = env.getValue("LD_LIBRARY_PATH")
+    assertTrue(
+        "ldPath=$ldPath",
+        ldPath.startsWith(File(l.linuxDir, ContainerHeal.COMPAT_LIB_DIR).absolutePath + ":"))
+    assertTrue(
+        "ldPath=$ldPath",
+        ldPath.endsWith("${prootDir.absolutePath}:/system/lib64:/system/lib"))
     assertEquals("1", env["PROOT_DONT_SHARE_LIBANDROID_SHMEM"])
     assertEquals("/root", env["HOME"])
     assertEquals("/tmp", env["TMPDIR"])
     assertEquals("/etc/ssl/certs/ca-certificates.crt", env["SSL_CERT_FILE"])
     assertTrue(env.getValue("PATH").contains("/usr/bin"))
+  }
+
+  @Test
+  fun ldLibraryPathUsesOnlyTheMatchingPlatformLibDir() {
+    // 32 位进程的链接器不允许加载 /system/lib64 下的库；带上它会让 proot 选到 64 位
+    // libc.so 然后启动失败（真机实测）。
+    val ld32 = layout(is64Bit = false).buildEnv().getValue("LD_LIBRARY_PATH")
+    assertTrue("ld32=$ld32", ld32.endsWith("${prootDir.absolutePath}:/system/lib"))
+    assertFalse("ld32=$ld32", ld32.contains("/system/lib64"))
+
+    val ld64 = layout(is64Bit = true).buildEnv().getValue("LD_LIBRARY_PATH")
+    assertTrue("ld64=$ld64", ld64.endsWith("${prootDir.absolutePath}:/system/lib64:/system/lib"))
   }
 
   @Test
