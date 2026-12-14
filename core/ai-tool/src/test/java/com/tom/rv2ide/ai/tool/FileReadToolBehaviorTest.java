@@ -176,6 +176,44 @@ final class FileReadToolBehaviorTest {
   }
 
   @Test
+  void managedLocalOnlyShortensToolDescriptions() throws Exception {
+    FileReadTool standard = tool();
+    FileReadTool local = FileReadTool.forManagedLocal();
+    assertEquals(standard.getCategory(), local.getCategory());
+    assertEquals(standard.needsConfirmation(), local.needsConfirmation());
+    assertEquals(standard.isAllowedInReadonlyMode(), local.isAllowedInReadonlyMode());
+
+    JSONObject full = standard.toJson();
+    JSONObject compact = local.toJson();
+    assertTrue(compact.toString().length() < full.toString().length() / 2);
+    JSONObject function = full.getJSONObject("function");
+    assertTrue(function.getString("description").contains("lsp_navigate"));
+    assertFalse(local.getDescription().contains("lsp_navigate"));
+    function.put("description", local.getDescription());
+    JSONObject fields = function.getJSONObject("parameters").getJSONObject("properties");
+    for (String key : fields.keySet()) {
+      assertTrue(fields.getJSONObject(key).has("description"));
+      fields.getJSONObject(key).remove("description");
+    }
+    assertTrue(full.similar(compact), "精简版必须保留工具名、全部参数、类型和必填项");
+  }
+
+  @Test
+  void managedLocalUsesSameLineRangeAndKbFallback(@TempDir Path workspace) throws Exception {
+    Files.writeString(workspace.resolve("probe.txt"), "first\nsecond\n");
+    FileReadTool local = FileReadTool.forManagedLocal();
+    for (JSONObject input : new JSONObject[] {
+        args("file_path", "probe.txt", "start_line", 2, "end_line", 2, "start_kb", 1),
+        args("file_path", "probe.txt", "start_kb", 0, "end_kb", 1)}) {
+      ToolResult actual = local.execute(input, context(workspace));
+      assertFalse(actual.isError(), actual.getContent());
+      assertEquals(tool().execute(input, context(workspace)).getContent(), actual.getContent());
+      assertTrue(actual.getContent().contains("2\tsecond"));
+      assertEquals(!input.has("start_line"), actual.getContent().contains("1\tfirst"));
+    }
+  }
+
+  @Test
   void missingPathIsResolvedToWorkspaceRoot(@TempDir Path workspace) throws Exception {
     // file_path 缺省 → 解析到工作区根目录，返回目录列表而非报错
     Files.writeString(workspace.resolve("root.txt"), "x");

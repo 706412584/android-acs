@@ -545,11 +545,20 @@ class AssistantInputFeatures(
    * 否则请求会带一个空模型名发出去。
    */
   fun currentSlot(): String {
+    if (com.tom.rv2ide.artificial.agent.localmodel.LocalModelSelection.get(context).managed != null) {
+      return ProviderConfig.SLOT_MAIN
+    }
     val saved = reasoningPrefs().getString(KEY_SLOT, null)
     if (saved == null || !ProviderConfig.SLOT_ORDER.contains(saved)) {
       return ProviderConfig.SLOT_MAIN
     }
-    val record = ProviderConfigStore(context).find(Agents(context).getProvider())
+    val agents = Agents(context)
+    val record = ProviderConfigStore(context).find(agents.getProvider())
+    // 原服务商的槽位不能覆盖在独立设置页显式选中的外接模型。
+    if (record?.id == com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint.PROVIDER_ID &&
+        record.apiModelId(saved) != ContextSizeParser.stripSuffix(agents.getSelectedAgent())) {
+      return ProviderConfig.SLOT_MAIN
+    }
     if (record == null || record.getSlotModel(saved).isBlank()) {
       return ProviderConfig.SLOT_MAIN
     }
@@ -626,6 +635,7 @@ class AssistantInputFeatures(
    * 四次点击回到原点而模型名始终不变。
    */
   private fun nonEmptySlots(): List<Pair<String, String>> {
+    if (com.tom.rv2ide.artificial.agent.localmodel.LocalModelSelection.get(context).managed != null) return emptyList()
     val providerId = Agents(context).getProvider()
     val record = AgentModelConfigs.recordFor(providerId) ?: return emptyList()
     return ProviderConfig.SLOT_ORDER.mapNotNull { slot ->
@@ -724,7 +734,8 @@ class AssistantInputFeatures(
 
   /** 当前推理强度（供宿主在发送时读取，目前仅用于日志/调试）。 */
   fun reasoningEffort(): String =
-      reasoningPrefs().getString(KEY_REASONING, DEFAULT_REASONING) ?: DEFAULT_REASONING
+      if (com.tom.rv2ide.artificial.agent.localmodel.LocalModelSelection.get(context).managed != null) "off"
+      else reasoningPrefs().getString(KEY_REASONING, DEFAULT_REASONING) ?: DEFAULT_REASONING
 
   private fun reasoningPrefs() =
       androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)

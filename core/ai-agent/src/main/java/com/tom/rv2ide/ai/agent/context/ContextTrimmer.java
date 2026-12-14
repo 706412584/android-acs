@@ -59,6 +59,10 @@ public final class ContextTrimmer {
    * @return 裁剪后的消息；若原本就在预算内则原样返回
    */
   public static Result trim(List<ModelMessage> messages, int budgetTokens) {
+    return trim(messages, budgetTokens, MIN_KEEP_MESSAGES);
+  }
+
+  static Result trim(List<ModelMessage> messages, int budgetTokens, int minKeepMessages) {
     if (messages == null || messages.isEmpty()) {
       return new Result(Collections.emptyList(), 0, 0, 0);
     }
@@ -72,15 +76,12 @@ public final class ContextTrimmer {
     int keptTokens = 0;
     int keptMessageCount = 0;
 
-    // 从最新往回保留，直到预算用尽。最新的一组无条件保留：哪怕它本身就超预算，
-    // 丢掉它等于没有上下文可用（而保留它至少模型能看到当前问题）。
+    // 默认保留最近的消息组。内置模型单独保护了本次请求，历史保底可设为 0。
     for (int i = groups.size() - 1; i >= 0; i--) {
       List<ModelMessage> group = groups.get(i);
       int groupTokens = TokenEstimator.estimate(group);
-      boolean isNewestGroup = kept.isEmpty();
       boolean withinBudget = keptTokens + groupTokens <= budgetTokens;
-
-      if (!isNewestGroup && !withinBudget && keptMessageCount >= MIN_KEEP_MESSAGES) {
+      if (!withinBudget && keptMessageCount >= minKeepMessages) {
         break;
       }
       kept.add(0, group);

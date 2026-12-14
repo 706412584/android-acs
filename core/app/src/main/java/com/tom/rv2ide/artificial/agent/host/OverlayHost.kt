@@ -33,7 +33,6 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import com.tom.rv2ide.R
 import com.tom.rv2ide.R as AppR
 import com.tom.rv2ide.activities.AttachmentPickerActivity
-import com.tom.rv2ide.artificial.agent.AssistantModelPicker
 import com.tom.rv2ide.artificial.agent.AssistantSettings
 import com.tom.rv2ide.artificial.agent.compose.compat.OverlayDialogHandle
 import com.tom.rv2ide.artificial.agent.compose.compat.OverlayDialogHost
@@ -51,8 +50,7 @@ import com.tom.rv2ide.services.AssistantOverlayService
  * 1. **弹窗**：普通 `Dialog` 默认类型是 `TYPE_APPLICATION`，需要一个 Activity token，
  *    否则 `show()` 抛 `BadTokenException`。这里统一在 `show()` 之前把弹窗 window 的 type
  *    改成 `TYPE_APPLICATION_OVERLAY`（见 [OverlayDialogs.applyOverlayType]）。
- * 2. **模型选择器**：`BottomSheetDialog` 依赖 Activity 的 window 属性，在 overlay 下不可用，
- *    因此降级为普通 `Dialog`（[AssistantModelPicker.show] 的 `asDialog=true`）。
+ * 2. **模型选择器**：由独立的助手管理页承载，页面可见期间悬浮窗让位。
  * 3. **附件选择**：Service 无法注册 `ActivityResultLauncher`，改走
  *    [AttachmentPickerActivity] 蹦床，结果经显式 Intent 回传给 Service（见 [OverlayAttachments]）。
  *
@@ -458,18 +456,6 @@ private class OverlayDialogs(
       }
     }
     askNext(0)
-  }
-
-  override fun showModelPicker(onChanged: () -> Unit) {
-    // overlay 下 BottomSheetDialog 不可用，降级为普通 Dialog；window type 由
-    // configureWindow 钩子在 show() 前设置。设置入口仍交回本宿主，保证落点一致。
-    AssistantModelPicker.show(
-        themed,
-        onChanged,
-        onOpenSettings = { openSettings() },
-        asDialog = true,
-        configureWindow = { it.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) },
-    )
   }
 
   override fun openSettings() {

@@ -162,6 +162,31 @@ final class RunContextManagerTest {
   }
 
   @Test
+  void managedWindowsReserve512AndKeepTheRequestWithItsToolRound() {
+    for (int window : List.of(4096, 8192)) {
+      var config = com.tom.rv2ide.ai.protocol.ModelConfig.managedLocal(
+          "localllm", "test", "test", "fixture-key", "fixture", window, true, () -> true);
+      assertEquals((int) (window * TokenUsageTracker.COMPACT_TRIGGER_RATIO) - 128 - 512,
+          ConversationCompaction.historyBudget(config, 128));
+      var request = user("current");
+      var messages = messages(List.of(user("old")), request);
+      messages.add(assistantCalling());
+      messages.add(toolResult());
+      int exact = window - 512 - TokenEstimator.estimate(messages.subList(1, messages.size()));
+      RunContextManager mgr = manager(window, exact);
+      mgr.configureModel(config);
+      assertEquals(messages, mgr.fit(messages, 2));
+      // 预算少一个 token 就丢弃历史，而非截掉当前问题或拆散工具回合。
+      mgr.setOverheadTokens(exact + 1);
+      assertEquals(List.of(messages.get(0), request, messages.get(3), messages.get(4)), mgr.fit(messages, 2));
+      assertTrue(mgr.shrinkForOverflow(messages, 2));
+      assertSame(request, messages.get(1));
+      assertInstanceOf(AssistantModelMessage.class, messages.get(2));
+      assertInstanceOf(ToolModelMessage.class, messages.get(3));
+    }
+  }
+
+  @Test
   void dropsOldestHistoryFirst() {
     List<ModelMessage> messages =
         messages(List.of(user("aaaa"), user("bbbb"), user("cccc")), user("dddd"));

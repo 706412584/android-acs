@@ -250,6 +250,8 @@
       android:exported="false"
       android:name=".services.AgentRunService" />
 
+    <service android:exported="false" android:name=".services.localmodel.LocalModelService" />
+
     <!--
       无障碍服务：让 AI 无需 Shizuku/adb 权限即可读屏与操作界面。
       exported=true 是系统绑定无障碍服务的硬性要求（由 BIND_ACCESSIBILITY_SERVICE

@@ -121,7 +121,7 @@ public final class ModelClient {
                 return protocol.stream(config, messages, callback, cancellationToken, compatibleOptions);
             } catch (ModelCompletionException e) {
                 last = e;
-                if (!shouldRetryStream(e, retryPolicy, attempt)) {
+                if (config.isManagedLocal() || !shouldRetryStream(e, retryPolicy, attempt)) {
                     throw e;
                 }
                 long delayMs = backoff.delayMs(attempt + 1, e.retryAfterMs());

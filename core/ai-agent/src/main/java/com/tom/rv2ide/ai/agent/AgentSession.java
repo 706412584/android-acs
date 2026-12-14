@@ -420,6 +420,12 @@ public final class AgentSession {
       MidRunCompactor midRunCompactor,
       boolean emitInitialUserMessage) {
 
+    boolean managedLocal = config != null && config.isManagedLocal();
+    if (contextManager != null) contextManager.configureModel(config);
+    if (managedLocal && com.tom.rv2ide.ai.protocol.ImageInputPayload.fromRawInputJson(
+        userRequest.getRawInputJson()) != null) {
+      return finish(listener, AgentEvent.failed("内置模型暂只支持文本，请移除图片后重试。"), "", 0, 0);
+    }
     List<ModelMessage> messages = new ArrayList<>();
     messages.add(new SystemModelMessage(systemPrompt == null ? "" : systemPrompt));
     if (history != null) {
@@ -530,11 +536,16 @@ public final class AgentSession {
         cachedTools = new ArrayList<>();
         ToolContext visibilityContext = toolContext == null ? ToolContext.builder().build() : toolContext;
         for (ToolInfo tool : registry.getRequestableTools()) {
-          if (visibilityContext.allowsTool(tool.getName())) cachedTools.add(tool);
+          if (visibilityContext.allowsTool(tool.getName()) && (!managedLocal
+              || (config.allowsManagedProjectRead()
+                  && com.tom.rv2ide.ai.tool.api.ToolNames.FILE_READ.equals(tool.getName())))) {
+            cachedTools.add(tool);
+          }
         }
         toolsActivationVersion = activationVersion;
         toolsWorkspace = workspace;
-        if (contextManager != null && toolContext != null && toolContext.getProjectBinding() != null) {
+        if (contextManager != null && (managedLocal
+            || (toolContext != null && toolContext.getProjectBinding() != null))) {
           contextManager.setOverheadTokens(
               com.tom.rv2ide.ai.agent.context.TokenEstimator.estimate(messages.get(0))
                   + (modelClient.supportsNativeTools(config)
@@ -598,6 +609,9 @@ public final class AgentSession {
         if (isContextOverflowError(e) && contextManager != null && !overflowRetried) {
           overflowRetried = true;
           if (contextManager.shrinkForOverflow(messages, historyEnd)) {
+            // 收缩会就地移除历史；若下一轮还有注入消息，旧下标可能会把原请求
+            // 当成历史或把新增消息当成当前请求。按引用重新定位不可裁的本次请求。
+            historyEnd = indexOfIdentity(messages, currentRequest);
             emit(listener, AgentEvent.progress("上下文超出服务端限制，已压缩历史后重试"));
             continue;
           }
@@ -618,9 +632,23 @@ public final class AgentSession {
 
       // 工具调用有两个来源：协议原生字段，以及模型把调用写在正文里的文本形态。
       // 后者让不支持原生 tools 的模型（本地 LLM、部分兼容端）也能使用工具。
-      ToolCallTextParser.Result parsed = ToolCallTextParser.parse(response.getText());
-      List<ToolCall> calls = mergeToolCalls(response.getToolCalls(), parsed.getToolCalls());
-      String output = parsed.hasToolMarkup() ? parsed.getText() : response.getText();
+      List<ToolCall> calls;
+      String output = response.getText();
+      if (managedLocal) {
+        if (!config.isManagedLocalReady()) {
+          return finish(listener, AgentEvent.failed("内置模型已停止，请重新启动后重试。"),
+              lastOutput, toolCallCount, turnIndex);
+        }
+        // 只执行本轮实际公开的原生工具；即使模型输出了其它名字也不进入执行器。
+        calls = new ArrayList<>();
+        for (ToolCall call : mergeToolCalls(response.getToolCalls(), null)) {
+          if (tools.stream().anyMatch(tool -> tool.getName().equals(call.getName()))) calls.add(call);
+        }
+      } else {
+        ToolCallTextParser.Result parsed = ToolCallTextParser.parse(output);
+        calls = mergeToolCalls(response.getToolCalls(), parsed.getToolCalls());
+        if (parsed.hasToolMarkup()) output = parsed.getText();
+      }
 
       emit(listener, AgentEvent.turnFinished(output, calls));
 

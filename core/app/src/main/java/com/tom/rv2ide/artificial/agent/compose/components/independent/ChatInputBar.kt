@@ -194,6 +194,7 @@ internal fun ChatInputBar(
     referenceProvider: suspend (String, String?) -> List<com.tom.rv2ide.artificial.agent.ReferenceCandidate>,
     focusRequest: Int,
     onSend: () -> Unit,
+    onLocalStartDecision: ((Boolean) -> Unit)? = null,
     onOptimizePrompt: (() -> Unit)?,
     onCancelOptimize: (() -> Unit)?,
     onUndoOptimize: (() -> Unit)?,
@@ -211,6 +212,7 @@ internal fun ChatInputBar(
     onWorkStyleChange: (WorkStyle) -> Unit,
     reasoningEffort: ReasoningEffort,
     onReasoningEffortChange: (ReasoningEffort) -> Unit,
+    reasoningEnabled: Boolean = true,
     pendingAttachments: List<PendingUploadAttachment>,
     onRemoveAttachment: (Int) -> Unit,
     onReadAttachment: suspend (String) -> String?,
@@ -243,7 +245,7 @@ internal fun ChatInputBar(
     val inputFieldValue = fieldValue
     val onValueChange: (String) -> Unit = { onFieldValueChange(TextFieldValue(it, TextRange(it.length))) }
     val hasContent = value.isNotBlank() || pendingAttachments.isNotEmpty()
-    val canSend = hasContent
+    val canSend = hasContent && onLocalStartDecision == null
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showFullScreenInput by remember { mutableStateOf(false) }
     var referenceKind by remember { mutableStateOf<String?>(null) }
@@ -348,6 +350,22 @@ internal fun ChatInputBar(
                     maxHeight = minOf(280.dp, (overlayMaxHeight - 180.dp).coerceAtLeast(120.dp)))
             }
 
+            onLocalStartDecision?.let { decide ->
+                Surface(shape = RoundedCornerShape(Radius.mdLarge), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+                        Text(stringResource(com.tom.rv2ide.R.string.acs_local_start_and_send_detail),
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            androidx.compose.material3.TextButton(onClick = { decide(false) }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                            androidx.compose.material3.Button(onClick = { decide(true) }) {
+                                Text(stringResource(com.tom.rv2ide.R.string.acs_local_start_and_send))
+                            }
+                        }
+                    }
+                }
+            }
             if (queuedRequests.isNotEmpty()) {
                 QueuedRequestPanel(
                     queuedRequests = queuedRequests,
@@ -489,7 +507,7 @@ internal fun ChatInputBar(
                             KeyboardOptions(imeAction = ImeAction.Default)
                         },
                         keyboardActions = if (enterToSend) {
-                            KeyboardActions(onSend = { onSend() })
+                            KeyboardActions(onSend = { if (onLocalStartDecision == null) onSend() })
                         } else {
                             KeyboardActions.Default
                         },
@@ -531,7 +549,7 @@ internal fun ChatInputBar(
                         label = reasoningLabel,
                         availableEfforts = ReasoningEffort.entries.filterNot { it == ReasoningEffort.XHIGH },
                         onChange = onReasoningEffortChange,
-                        enabled = !isBusy,
+                        enabled = reasoningEnabled && !isBusy,
                     )
                 }
                 val attachment: @Composable () -> Unit = {

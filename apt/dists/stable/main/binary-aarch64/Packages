@@ -11,6 +11,21 @@ SHA1: d523ee4e1b4ad4f4324c8c85926d842b0ae88c1e
 SHA256: 82cd953897e2ad144cb04e82e15bd37cb2e042438f87a9ce2103480b5e21d27c
 Description: Abseil C++ Common Libraries
 
+Package: acs-llama-server
+Version: 1.1.1-1+acs1
+Architecture: aarch64
+Maintainer: AndroidIDE-ACS
+Section: utils
+Priority: optional
+Installed-Size: 13182
+Homepage: https://github.com/ggml-org/llama.cpp
+Filename: pool/acs-llama-server_1.1.1-1+acs1_aarch64.deb
+Size: 3785956
+MD5sum: 00f88bff02e94f59e321463d12edbba0
+SHA1: bce2102b73461e1606a84b1ce2a687e2a46eb65d
+SHA256: 52ed7b8654528c84ada531aef27fd0b2044fffb72e68c7e21840566417ad7ce1
+Description: CPU-only llama.cpp server for the AndroidIDE-ACS private prefix
+
 Package: alsa-lib
 Version: 1.2.16.1
 Architecture: aarch64

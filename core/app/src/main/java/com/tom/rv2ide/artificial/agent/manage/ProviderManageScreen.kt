@@ -69,6 +69,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
+import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Trash2
 import kotlinx.coroutines.launch
@@ -119,6 +120,7 @@ fun ProviderManageScreen(
     presets: List<com.tom.rv2ide.artificial.agent.ProviderPresets.Preset>,
     onSave: suspend (ManageProviderItem) -> String?,
     onDelete: suspend (String) -> Unit,
+    onOpenLocal: () -> Unit,
     onFetchModels: suspend (ManageProviderItem) -> Pair<List<String>, String>,
     onBack: () -> Unit,
 ) {
@@ -175,6 +177,7 @@ fun ProviderManageScreen(
   ProviderListPage(
       records = records,
       onEdit = { mode = it.id },
+      onOpenLocal = onOpenLocal,
       onDelete = onDelete,
       onAddFromPreset = { mode = "preset" },
       onAddCustom = { mode = "new" },
@@ -186,6 +189,7 @@ fun ProviderManageScreen(
 private fun ProviderListPage(
     records: List<ManageProviderItem>,
     onEdit: (ManageProviderItem) -> Unit,
+    onOpenLocal: () -> Unit,
     onDelete: suspend (String) -> Unit,
     onAddFromPreset: () -> Unit,
     onAddCustom: () -> Unit,
@@ -300,9 +304,19 @@ private fun ProviderListPage(
             },
         )
       }
+      SettingsGroup(
+          color = ideThemeColor(com.tom.rv2ide.R.attr.colorSurfaceContainer),
+      ) {
+        com.tom.rv2ide.artificial.agent.compose.components.independent.SettingsRow(
+            title = stringResource(com.tom.rv2ide.R.string.acs_local_model),
+            subtitle = stringResource(com.tom.rv2ide.R.string.acs_local_settings_summary),
+            icon = FeatherIcons.Cpu,
+            onClick = onOpenLocal,
+        )
+      }
       if (records.isEmpty()) {
         Text(
-            text = stringResource(R.string.manage_provider_empty),
+            text = stringResource(com.tom.rv2ide.R.string.acs_local_no_other_providers),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = Spacing.lg),
@@ -465,7 +479,7 @@ private fun PresetPickPage(
 }
 
 @Composable
-private fun ProviderEditPage(
+internal fun ProviderEditPage(
     existing: ManageProviderItem?,
     isNew: Boolean,
     onFetchModels: suspend (ManageProviderItem) -> Pair<List<String>, String>,
@@ -473,6 +487,7 @@ private fun ProviderEditPage(
     onSave: suspend (ManageProviderItem) -> String?,
 ) {
   val draftKey = existing?.id ?: "new"
+  val local = draftKey == com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint.PROVIDER_ID
   var label by remember(draftKey) { mutableStateOf(existing?.label ?: "") }
   var baseUrl by remember(draftKey) { mutableStateOf(existing?.baseUrl ?: "") }
   var apiKey by remember(draftKey) { mutableStateOf(existing?.apiKey ?: "") }
@@ -483,6 +498,7 @@ private fun ProviderEditPage(
     mutableStateOf(List(4) { i -> existing?.slots?.getOrNull(i).orEmpty() })
   }
 
+  var advanced by remember(draftKey) { mutableStateOf(!local || existing?.needsLocalRecord() == true) }
   var catalog by remember(draftKey) { mutableStateOf(listOf<String>()) }
   // 当前展开了下拉菜单的槽位索引；-1 = 都没展开。四个槽位共用同一个 catalog，
   // 但一次只允许一个菜单展开（同时开两个会互相遮挡）。
@@ -526,20 +542,24 @@ private fun ProviderEditPage(
   ManagePage(
       title =
           stringResource(
-              if (isNew) R.string.ai_agent_provider_add
+              if (local) com.tom.rv2ide.R.string.acs_local_connect
+              else if (isNew) R.string.ai_agent_provider_add
               // 独立页面只有标题可交代对象：复用弹窗时代的 ai_agent_provider_edit（值只有
               // "Edit"/"编辑"）会看不出在编辑什么，因此用「编辑服务商」。
               else R.string.manage_provider_edit_title),
       onBack = onCancel,
       bottomBar = {
+        saveError?.let { Text(it, Modifier.padding(Spacing.md), color = MaterialTheme.colorScheme.error) }
         ManageBottomBar(
             onCancel = onCancel,
+            confirmText = stringResource(if (local) com.tom.rv2ide.R.string.acs_local_save_use else R.string.save),
             confirming = saving,
             onConfirm = {
               labelError = if (label.isBlank()) nameRequired else null
               urlError =
                   if (baseUrl.isBlank()) urlRequired
-                  else if (!baseUrl.trim().startsWith("http")) urlScheme
+                  else if (local && !ManageProviderItem.validLocalUrl(baseUrl)) urlScheme
+                  else if (!local && !baseUrl.trim().startsWith("http")) urlScheme
                   else null
               mainError = if (slots.firstOrNull().isNullOrBlank()) mainRequired else null
               if (labelError != null || urlError != null || mainError != null) return@ManageBottomBar
@@ -562,7 +582,7 @@ private fun ProviderEditPage(
                 .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-      AppTextField(
+      if (!local) AppTextField(
           value = label,
           onValueChange = {
             label = it
@@ -583,11 +603,27 @@ private fun ProviderEditPage(
           // Anthropic 协议只填域名即可：路径由协议层补全（api.anthropic.com → /v1/messages；
           // 带 /v1 只补 /messages；已含 /messages 直接用）。OpenAI 兼容才需要显式 /v1。
           placeholder =
-              if (protocol == ModelProtocolType.ANTHROPIC_MESSAGES) "https://api.anthropic.com"
+              if (local) com.tom.rv2ide.artificial.agent.ProviderPresets.find(draftKey).baseUrl
+              else if (protocol == ModelProtocolType.ANTHROPIC_MESSAGES) "https://api.anthropic.com"
               else "https://api.deepseek.com/v1",
           isError = urlError != null,
           supportingText = urlError?.let { { Text(it) } },
       )
+      if (!advanced) {
+        AppTextField(
+            value = slots[0],
+            onValueChange = { value -> slots = listOf(value) + slots.drop(1); mainError = null },
+            label = slotLabels[0],
+            isError = mainError != null,
+            supportingText = mainError?.let { { Text(it) } },
+        )
+        Text(stringResource(com.tom.rv2ide.R.string.acs_local_connection_hint),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { advanced = true }) {
+          Text(stringResource(com.tom.rv2ide.R.string.acs_local_advanced))
+        }
+        return@Column
+      }
       AppTextField(
           value = apiKey,
           onValueChange = { apiKey = it },
@@ -693,6 +729,11 @@ private fun ProviderEditPage(
       }
 
       slotLabels.forEachIndexed { index, slotLabel ->
+        fun choose(candidate: String) {
+          slots = slots.toMutableList().also { it[index] = candidate }
+          if (index == 0) mainError = null
+          expandedSlot = -1
+        }
         Column {
           // 拉取成功后的候选清单挂在**输入框右端的下拉箭头**上（与协议下拉同一交互），
           // 不再在框下平铺一排横向滚动的小字：模型目录常有几十条，平铺既占空间又难扫读。
@@ -710,7 +751,7 @@ private fun ProviderEditPage(
                 trailingIcon =
                     if (catalog.isNotEmpty()) {
                       {
-                        IconButton(onClick = { expandedSlot = index }) {
+                        IconButton(onClick = { expandedSlot = if (expandedSlot == index) -1 else index }) {
                           Icon(
                               if (expandedSlot == index) FeatherIcons.ChevronUp
                               else FeatherIcons.ChevronDown,
@@ -724,7 +765,7 @@ private fun ProviderEditPage(
                       null
                     },
             )
-            DropdownMenu(
+            if (!local) DropdownMenu(
                 expanded = expandedSlot == index,
                 onDismissRequest = { expandedSlot = -1 },
                 modifier = Modifier.heightIn(max = 280.dp),
@@ -745,13 +786,16 @@ private fun ProviderEditPage(
                                 else MaterialTheme.colorScheme.onSurface,
                         )
                       },
-                      onClick = {
-                        slots = slots.toMutableList().also { it[index] = candidate }
-                        if (index == 0) mainError = null
-                        expandedSlot = -1
-                      },
+                      onClick = { choose(candidate) },
                   )
                 }
+              }
+            }
+          }
+          if (local && expandedSlot == index) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+              catalog.forEach { candidate ->
+                TextButton(onClick = { choose(candidate) }) { Text(candidate) }
               }
             }
           }
@@ -780,13 +824,6 @@ private fun ProviderEditPage(
           }
       }
 
-      if (saveError != null) {
-        Text(
-            text = saveError!!,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-      }
     }
   }
 }

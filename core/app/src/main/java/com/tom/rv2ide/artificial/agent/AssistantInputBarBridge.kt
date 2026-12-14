@@ -25,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.tom.rv2ide.ai.agent.prompt.RunConfiguration
 import com.tom.rv2ide.artificial.agent.compose.compat.PendingUploadAttachment
-import com.tom.rv2ide.artificial.agent.compose.components.independent.ProviderSelectionTarget
 import com.tom.rv2ide.artificial.agent.compose.compat.ReasoningEffort
 import com.tom.rv2ide.artificial.agent.compose.components.independent.ChatSession
 import com.tom.rv2ide.artificial.agent.compose.components.tools.ParsedTodoItem
@@ -91,6 +90,7 @@ internal class AssistantInputBarBridge {
   }
 
   private fun invalidateRewrite() {
+    finishLocalConfirmation(false)
     cancelRewrite()
     undoRewrite = null
   }
@@ -116,6 +116,7 @@ internal class AssistantInputBarBridge {
     set(value) { edit(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
 
   fun edit(value: androidx.compose.ui.text.input.TextFieldValue) {
+    if (value != fieldValue) finishLocalConfirmation(false)
     if (value.text != text || value.composition != null) invalidateRewrite()
     val old = com.tom.rv2ide.artificial.agent.compose.components.independent.ComposerDraft(text, references, fieldValue.selection.end)
     val edited = com.tom.rv2ide.artificial.agent.compose.components.independent.applyTextEdit(old, value.text, value.selection.end)
@@ -213,26 +214,36 @@ internal class AssistantInputBarBridge {
   var pendingAttachments by mutableStateOf(mutableStateListOf<PendingUploadAttachment>())
     private set
 
+  /** 启动内置模型期间若输入或附件已变，不再自动发送旧请求。 */
+  fun captureDraftCheck(): () -> Boolean {
+    val draft = fieldValue
+    val refs = references.toList()
+    val attachments = pendingAttachments.toList()
+    // SnapshotStateList 自身按引用比较，两侧都取不可变快照再比较内容。
+    return { fieldValue === draft && references == refs && pendingAttachments.toList() == attachments }
+  }
+
   // ── 模型/模式/推理强度 ──
 
   /** 当前模型显示名（原 assistantToolbarModel 的文本）。 */
   var modelName by mutableStateOf<String?>(null)
+  var managedLocal by mutableStateOf(false)
 
-  /**
-   * 当前服务商投影（含它的模型列表）。
-   *
-   * <p>由 [FloatingAssistantView.refreshModelLabel] 从 `ProviderConfigStore` 投影。
-   * null 表示当前服务商没有记录——此时芯片退化为「只有模型名」的占位投影。
-   */
-  var currentProvider by mutableStateOf<ProviderSelectionTarget?>(null)
+  var modelSummary by mutableStateOf("")
 
-  /**
-   * 全部可选服务商投影，供输入栏芯片弹出的模型面板渲染。
-   *
-   * <p>**不要留空**：芯片的选择面板靠它渲染服务商与模型列表，空列表会弹出一张
-   * 没有内容的卡片——用户看不到任何可选项，点空白还会穿透到底下的编辑器。
-   */
-  var providers by mutableStateOf<List<ProviderSelectionTarget>>(emptyList())
+  private class LocalConfirmation(val unchanged: () -> Boolean, val start: (unchanged: () -> Boolean) -> Unit)
+  private var localConfirmation by mutableStateOf<LocalConfirmation?>(null)
+  val pendingLocalStart: Boolean get() = localConfirmation?.unchanged?.invoke() == true
+
+  fun askToStartLocal(start: (unchanged: () -> Boolean) -> Unit) {
+    localConfirmation = LocalConfirmation(captureDraftCheck(), start)
+  }
+
+  fun finishLocalConfirmation(confirmed: Boolean) {
+    val action = localConfirmation ?: return
+    localConfirmation = null
+    if (confirmed && action.unchanged()) action.start(action.unchanged)
+  }
 
   /** 真实偏好的只读投影；由宿主监听 PrefsChatModeStore 同步。 */
   var configuration by mutableStateOf(RunConfiguration(null, null))

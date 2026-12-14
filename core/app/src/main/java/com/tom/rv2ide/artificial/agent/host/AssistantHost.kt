@@ -304,9 +304,6 @@ interface AssistantDialogs {
       onCancel: () -> Unit,
   )
 
-  /** 服务商 / 模型选择面板。Activity 宿主下仍是 BottomSheetDialog。 */
-  fun showModelPicker(onChanged: () -> Unit)
-
   /** 打开 AI 助手设置屏。 */
   fun openSettings()
 }

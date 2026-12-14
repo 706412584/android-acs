@@ -74,6 +74,13 @@ public final class RunContextManager {
   }
 
   private final TokenUsageTracker tracker;
+  private int outputReserve = ConversationCompaction.RESERVE_OUTPUT_TOKENS;
+  private boolean managedLocal;
+
+  public void configureModel(com.tom.rv2ide.ai.protocol.ModelConfig config) {
+    managedLocal = config != null && config.isManagedLocal();
+    outputReserve = ConversationCompaction.outputReserve(config);
+  }
 
   /** 系统提示词 + 工具定义的估算成本；这些不占历史预算但确实占窗口。 */
   private int overheadTokens;
@@ -163,6 +170,10 @@ public final class RunContextManager {
         messages, ConversationHistory.MAX_IMAGES_IN_HISTORY, historyEnd);
 
     int budget = historyBudget();
+    if (managedLocal && budget != UNLIMITED && messages.size() > 1) {
+      int requestIndex = Math.max(1, Math.min(historyEnd, messages.size() - 1));
+      budget = Math.max(0, budget - estimateOf(messages.get(requestIndex)));
+    }
     if (budget == UNLIMITED) {
       // 窗口未配置：无从判断，只记录用量供调用方参考。
       //
@@ -205,6 +216,12 @@ public final class RunContextManager {
     int absolute = historyBudget();
     int target = absolute == UNLIMITED ? Math.max(1, current / 2)
             : Math.max(1, Math.min(current / 2, absolute / 2));
+    if (managedLocal) {
+      // 保留本轮工具调用及其结果，先退让历史。本次用户请求不作截断。
+      int requestIndex = Math.max(1, Math.min(historyEnd, messages.size() - 1));
+      int turnTokens = estimateAll(messages.subList(requestIndex + 1, messages.size()));
+      target = Math.max(turnTokens, target - estimateOf(messages.get(requestIndex)));
+    }
     List<ModelMessage> shrunk = fitToBudget(messages, historyEnd, target);
     if (shrunk.size() >= messages.size()) {
       return false;
@@ -235,13 +252,14 @@ public final class RunContextManager {
 
     // 本次运行的轮次最新、与当前任务最相关，先给它们留位置；装不下时它们自己也要裁。
     // 预算传 max(1,...)：ContextTrimmer 把 <=0 解释为"不限"，传 0 会让它原样保留全部轮次。
-    List<ModelMessage> keptTurns =
-        dropLeadingToolResults(ContextTrimmer.trim(turns, Math.max(1, budget)).getMessages());
+    List<ModelMessage> keptTurns = managedLocal ? turns
+        : dropLeadingToolResults(ContextTrimmer.trim(turns, Math.max(1, budget)).getMessages());
     int remaining = budget - estimateAll(keptTurns);
     // 同理：remaining <= 0 时不能交给 ContextTrimmer，否则历史会原样留下。
     List<ModelMessage> keptHistory =
         remaining > 0
-            ? dropLeadingToolResults(ContextTrimmer.trim(history, remaining).getMessages())
+            ? dropLeadingToolResults(ContextTrimmer.trim(history, remaining,
+                managedLocal ? 0 : ContextTrimmer.MIN_KEEP_MESSAGES).getMessages())
             : new ArrayList<>();
 
     List<ModelMessage> result = new ArrayList<>(keptHistory.size() + keptTurns.size() + 2);
@@ -249,7 +267,7 @@ public final class RunContextManager {
     result.addAll(keptHistory);
     result.add(request);
     result.addAll(keptTurns);
-    tracker.record(estimateAll(result) + overheadTokens, 0);
+    tracker.record(estimateAll(result) + overheadTokens - (managedLocal ? estimateOf(system) : 0), 0);
     notifyUsage();
     return result;
   }
@@ -326,7 +344,7 @@ public final class RunContextManager {
     if (contextSize <= 0) {
       return UNLIMITED;
     }
-    int budget = contextSize - overheadTokens - ConversationCompaction.RESERVE_OUTPUT_TOKENS;
+    int budget = contextSize - overheadTokens - outputReserve;
     return Math.max(0, budget);
   }
 

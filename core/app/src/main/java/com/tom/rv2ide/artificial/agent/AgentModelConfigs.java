@@ -20,6 +20,7 @@ package com.tom.rv2ide.artificial.agent;
 import com.tom.rv2ide.ai.protocol.ModelConfig;
 import com.tom.rv2ide.ai.protocol.ModelProtocolType;
 import com.tom.rv2ide.artificial.secrets.ApiKey;
+import com.tom.rv2ide.artificial.agents.Agents;
 
 /**
  * 把 IDE 里配置的服务商与密钥，转成协议层需要的 {@link ModelConfig}。
@@ -225,6 +226,17 @@ public final class AgentModelConfigs {
       }
     }
     return explicit;
+  }
+
+  /** 旧版外接服务没有选过模型时，保留记录优先，其次用终端外接模型偏好。 */
+  static String externalModelId(android.content.Context context, Agents agents, String providerId, String slot) {
+    if (!"localllm".equals(providerId)) return modelIdFor(providerId, agents.getAgent(), slot);
+    String model = modelIdFor(providerId, agents.getSelectedAgent(), slot);
+    if (!model.isEmpty()) return model;
+    String preference = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        .getString("local_llm_model_name", "");
+    String local = ContextSizeParser.stripSuffix(preference);
+    return local.isEmpty() ? defaultModelFor(providerId) : local;
   }
 
   /**

@@ -158,6 +158,18 @@ public class ProviderPresetsTest {
   }
 
   @Test
+  public void externalLocalProviderKeepsDefaultAndCustomPaths() {
+    assertEquals("http://127.0.0.1:11434/v1",
+        ProviderPresets.endpointFor("localllm", null, lookupFor()).baseUrl);
+    for (String url : new String[] {"http://localhost:1234", "http://localhost:1234/v1",
+        "http://127.0.0.1:38080/custom/path/"}) {
+      AgentModelConfigs.ProviderEndpoint endpoint = ProviderPresets.endpointFor("localllm", url, lookupFor());
+      assertEquals(url, endpoint.baseUrl);
+      assertEquals("localllm", endpoint.id);
+    }
+  }
+
+  @Test
   public void customBaseUrlOverridesPreset() {
     AgentModelConfigs.ProviderEndpoint endpoint =
         ProviderPresets.endpointFor("openai", "https://proxy.example.com/v1", lookupFor("openai"));

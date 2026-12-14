@@ -41,6 +41,21 @@ public final class FileReadTool extends BaseTool {
     private static final int MAX_LINE_RANGE = 2000;
     private static final int MAX_DIRECTORY_ITEMS = 400;
 
+    private final boolean compactSchema;
+
+    public FileReadTool() {
+        this(false);
+    }
+
+    private FileReadTool(boolean compactSchema) {
+        this.compactSchema = compactSchema;
+    }
+
+    /** 只精简本机文本模型看到的说明，参数、权限和执行路径与默认工具共用。 */
+    public static FileReadTool forManagedLocal() {
+        return new FileReadTool(true);
+    }
+
     @Override
     public String getName() {
         return NAME;
@@ -48,6 +63,9 @@ public final class FileReadTool extends BaseTool {
 
     @Override
     public String getDescription() {
+        if (compactSchema) {
+            return "Read project text. Lines (1-based, inclusive) take priority over KB offsets (default 0-50).";
+        }
         return "Read file contents. Returns line-numbered content. "
             + "Prefer start_line/end_line when you have a line number (from grep, diagnostics or lsp_navigate) "
             + "— they are 1-based and line-accurate. "
@@ -71,16 +89,22 @@ public final class FileReadTool extends BaseTool {
         return true;
     }
 
+    private JSONObject parameter(String type, String description) throws org.json.JSONException {
+        JSONObject schema = new JSONObject().put("type", type);
+        if (!compactSchema) schema.put("description", description);
+        return schema;
+    }
+
     @Override
     public JSONObject getParameters() throws org.json.JSONException {
         return new JSONObject()
                 .put("type", "object")
                 .put("properties", new JSONObject()
-                        .put("file_path", new JSONObject().put("type", "string").put("description", "Absolute or relative file path"))
-                        .put("start_kb", new JSONObject().put("type", "number").put("description", "Start position in KB, default 0"))
-                        .put("end_kb", new JSONObject().put("type", "number").put("description", "End position in KB, default 50; may exceed 50, clamped to the file size"))
-                        .put("start_line", new JSONObject().put("type", "number").put("description", "Start line, 1-based. Use this (instead of start_kb) when you have a line number from grep/diagnostics/lsp_navigate. Takes precedence over the KB range."))
-                        .put("end_line", new JSONObject().put("type", "number").put("description", "End line, inclusive. Defaults to start_line + " + (DEFAULT_LINE_RANGE - 1) + "; capped at " + MAX_LINE_RANGE + " lines per read.")))
+                        .put("file_path", parameter("string", "Absolute or relative file path"))
+                        .put("start_kb", parameter("number", "Start position in KB, default 0"))
+                        .put("end_kb", parameter("number", "End position in KB, default 50; may exceed 50, clamped to the file size"))
+                        .put("start_line", parameter("number", "Start line, 1-based. Use this (instead of start_kb) when you have a line number from grep/diagnostics/lsp_navigate. Takes precedence over the KB range."))
+                        .put("end_line", parameter("number", "End line, inclusive. Defaults to start_line + " + (DEFAULT_LINE_RANGE - 1) + "; capped at " + MAX_LINE_RANGE + " lines per read.")))
                 .put("required", new org.json.JSONArray().put("file_path"));
     }
 

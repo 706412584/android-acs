@@ -28,11 +28,12 @@ public final class OpenAiCompatibleCapabilities {
     }
 
     public static boolean supportsNativeTools(ModelConfig config) {
-        return config != null && !isNvidiaCompatibleGateway(config);
+        return config != null && (config.isManagedLocal()
+                ? config.allowsManagedProjectRead() : !isNvidiaCompatibleGateway(config));
     }
 
     public static boolean supportsReasoningRequestParameters(ModelConfig config) {
-        return config != null && !isNvidiaCompatibleGateway(config);
+        return config != null && !config.isManagedLocal() && !isNvidiaCompatibleGateway(config);
     }
 
     public static boolean isNvidiaCompatibleGateway(ModelConfig config) {

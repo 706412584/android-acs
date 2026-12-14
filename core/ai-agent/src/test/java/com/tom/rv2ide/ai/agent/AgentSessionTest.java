@@ -156,6 +156,43 @@ final class AgentSessionTest {
     return names;
   }
 
+  @Test
+  void managedModelUsesOnlyAdvertisedStructuredRead(@TempDir Path workspace) throws Exception {
+    Files.writeString(workspace.resolve("probe.txt"), "marker-for-local-test\n");
+    ToolRegistry registry = fileRegistry();
+    ScriptedProtocol protocol = new ScriptedProtocol(true)
+        .enqueue("", List.of(call("read1", "file_read", "{\"file_path\":\"probe.txt\",\"end_line\":1}"),
+            call("write1", "file_write", "{\"file_path\":\"not-created.txt\",\"content\":\"no\"}")))
+        .enqueue("marker-for-local-test", List.of());
+    ModelConfig config = ModelConfig.managedLocal("localllm", "test", "test", "test-only-key",
+        "test-model", 4096, true, () -> true);
+    AgentRunResult result = new AgentSession(clientWith(protocol), registry, new ToolExecutor(registry, null, null))
+        .run(config, "rules", "read the first line", ToolContext.builder().homePath(workspace.toString()).build(),
+            new ModelCancellationToken(), null);
+    assertEquals(1, result.getToolCallCount());
+    assertEquals(List.of("file_read"), namesOf(protocol.receivedOptions.get(0).getTools()));
+    var reply = assertInstanceOf(ToolModelMessage.class, protocol.receivedMessages.get(1).get(3));
+    assertEquals("read1", reply.getToolCallId());
+    assertTrue(reply.getContent().contains("marker-for-local-test"));
+    assertFalse(Files.exists(workspace.resolve("not-created.txt")));
+  }
+
+  @Test
+  void managedPlainTextDoesNotBecomeAToolCall(@TempDir Path workspace) {
+    ToolRegistry registry = fileRegistry();
+    String text = "<tool_call><tool_name>file_read</tool_name><parameters>"
+        + "<file_path>probe.txt</file_path></parameters></tool_call>";
+    ScriptedProtocol protocol = new ScriptedProtocol(true).enqueue(text, List.of());
+    ModelConfig config = ModelConfig.managedLocal("localllm", "test", "test", "test-only-key",
+        "test-model", 4096, false, () -> true);
+    AgentRunResult result = new AgentSession(clientWith(protocol), registry, new ToolExecutor(registry, null, null))
+        .run(config, "rules", "answer", ToolContext.builder().homePath(workspace.toString()).build(),
+            new ModelCancellationToken(), null);
+    assertEquals(0, result.getToolCallCount());
+    assertEquals(1, protocol.callCount);
+    assertTrue(protocol.receivedOptions.get(0).getTools().isEmpty());
+  }
+
   /** 最小延迟加载工具：只用于验证 tool_search 展开后进入 tools 数组。 */
   private static final class DeferredStubTool extends BaseTool {
     private final String name;
@@ -831,6 +868,42 @@ final class AgentSessionTest {
     assertEquals(2, attempts.get(), "超限后应收缩并重试一次");
     assertFalse(result.isFailed(), "收缩重试成功后不应标记失败");
     assertEquals("已恢复", result.getOutput());
+  }
+
+  @Test
+  void managedOverflowRetryKeepsOriginalRequestWhenMoreInputArrives() {
+    UserModelMessage request = new UserModelMessage("x".repeat(13900));
+    String extra = "补充".repeat(100);
+    ScriptedProtocol protocol = new ScriptedProtocol(false) {
+      private boolean first = true;
+
+      @Override public ModelCompletionResponse stream(ModelConfig config, List<ModelMessage> messages,
+          ModelStreamCallback callback, ModelCancellationToken token, ModelRequestOptions options)
+          throws ModelCompletionException {
+        if (first) {
+          first = false;
+          assertEquals(3, messages.size());
+          assertSame(request, messages.get(2));
+          throw new ModelCompletionException("context_length_exceeded");
+        }
+        return super.stream(config, messages, callback, token, options);
+      }
+    };
+    ToolRegistry registry = new ToolRegistry();
+    AgentSession session = new AgentSession(clientWith(protocol), registry, new ToolExecutor(registry, null, null));
+    ModelConfig model = ModelConfig.managedLocal("localllm", "test", "test", "fixture-key",
+        "fixture", 4096, false, () -> true);
+    session.run(model, "sys", request, List.of(new UserModelMessage("old")),
+        ToolContext.builder().build(), null, event -> {
+          if (event.getType() == AgentEvent.Type.PROGRESS) assertTrue(session.offerInject(extra));
+        }, new RunContextManager(new TokenUsageTracker(4096), 0), "off", null, true);
+
+    // 即使追加内容挤满窗口，也应交给协议层计数并报超限，不能静默丢掉原问题。
+    assertEquals(1, protocol.receivedMessages.size());
+    List<ModelMessage> retry = protocol.receivedMessages.get(0);
+    assertEquals(3, retry.size());
+    assertSame(request, retry.get(1));
+    assertTrue(retry.get(2).getContent().contains(extra));
   }
 
   @Test

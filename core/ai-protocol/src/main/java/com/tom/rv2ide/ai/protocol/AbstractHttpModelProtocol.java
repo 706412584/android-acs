@@ -53,6 +53,8 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
 
     /** 流空闲看门狗阈值：90s 无任何 SSE 数据视为卡死（借鉴 cc-haha streamWatchdog 默认值）。 */
     protected static final long STREAM_IDLE_TIMEOUT_MS = 90_000L;
+    private static final int MANAGED_JSON_LIMIT = 128 * 1024;
+    private static final int MANAGED_READ_TIMEOUT_MS = 90_000;
 
     protected int thinkingBudget(String effort) {
         if (AiBehaviorSettings.REASONING_LOW.equals(effort)) {
@@ -90,6 +92,15 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
             Map<String, String> headers,
             ModelCancellationToken cancellationToken
     ) throws ModelCompletionException {
+        return postJson(url, body, headers, cancellationToken, null);
+    }
+
+    protected String postJson(String url, JSONObject body, Map<String, String> headers,
+                              ModelCancellationToken cancellationToken, ModelConfig managed)
+            throws ModelCompletionException {
+        if (managed != null) {
+            return postJsonOnce(url, body, headers, cancellationToken, managed);
+        }
         RetryPolicy retryPolicy = new RetryPolicy();
         BackoffPolicy backoff = new BackoffPolicy();
         ModelCompletionException last = null;
@@ -98,7 +109,7 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
                 throw new ModelCompletionException("请求已取消");
             }
             try {
-                return postJsonOnce(url, body, headers, cancellationToken);
+                return postJsonOnce(url, body, headers, cancellationToken, null);
             } catch (ModelCompletionException e) {
                 last = e;
                 // 有 HTTP 状态码时按状态码分类（服务端已明确表态）；
@@ -141,24 +152,29 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
             String url,
             JSONObject body,
             Map<String, String> headers,
-            ModelCancellationToken cancellationToken
+            ModelCancellationToken cancellationToken,
+            ModelConfig managed
     ) throws ModelCompletionException {
+        boolean managedLocal = managed != null;
         HttpURLConnection connection = null;
+        Runnable cancelConnection = null;
         String response = "";
-        StringBuilder sseLog = new StringBuilder();
         int code = -1;
         try {
-            connection = openJsonPost(url, body, headers, "application/json");
+            connection = openJsonPost(url, headers, "application/json", managedLocal);
             HttpURLConnection activeConnection = connection;
             if (cancellationToken != null) {
-                cancellationToken.onCancel(activeConnection::disconnect);
+                cancelConnection = activeConnection::disconnect;
+                cancellationToken.onCancel(cancelConnection);
             }
-
+            writeBody(connection, body, cancellationToken, managed);
             code = connection.getResponseCode();
             if (cancellationToken != null && cancellationToken.isCancelled()) {
                 return "";
             }
-            response = readAll(code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream());
+            if (managedLocal && (code < 200 || code >= 300)) throw managedHttpError(code);
+            response = readAll(code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream(),
+                    managedLocal ? MANAGED_JSON_LIMIT : Integer.MAX_VALUE);
             if (code < 200 || code >= 300) {
                 // 异常 message 也必须截断：它与日志同源（服务端错误体可能回显整个请求），
                 // 不截断会让超大字符串经 ModelCompletionException 一路上浮到 UI
@@ -175,12 +191,15 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
             if (cancellationToken != null && cancellationToken.isCancelled()) {
                 return "";
             }
+            if (managedLocal) throw managedCommunicationError(e);
             logHttpError("http_io", url, headers, body, code, response, e);
             throw new ModelCompletionException("Model communication failed: " + e.getMessage(), e);
         } catch (Exception e) {
+            if (managedLocal) throw managedCommunicationError(e);
             logHttpError("http_error", url, headers, body, code, response, e);
             throw new ModelCompletionException("Model communication failed: " + e.getMessage(), e);
         } finally {
+            if (cancelConnection != null) cancellationToken.removeOnCancel(cancelConnection);
             if (connection != null) {
                 connection.disconnect();
             }
@@ -194,23 +213,33 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
             ModelCancellationToken cancellationToken,
             SseEventHandler handler
     ) throws ModelCompletionException {
+        postJsonSse(url, body, headers, cancellationToken, null, handler);
+    }
+
+    protected void postJsonSse(String url, JSONObject body, Map<String, String> headers,
+                               ModelCancellationToken cancellationToken, ModelConfig managed,
+                               SseEventHandler handler) throws ModelCompletionException {
+        boolean managedLocal = managed != null;
         HttpURLConnection connection = null;
+        Runnable cancelConnection = null;
         String response = "";
-        StringBuilder sseLog = new StringBuilder();
+        StringBuilder sseLog = managedLocal ? null : new StringBuilder();
         int code = -1;
         // 流空闲看门狗：90s 无数据（含首 token）视为卡死，disconnect 解除阻塞读
         java.util.concurrent.atomic.AtomicBoolean watchdogFired = new java.util.concurrent.atomic.AtomicBoolean(false);
         com.tom.rv2ide.ai.protocol.StreamWatchdog watchdog = new com.tom.rv2ide.ai.protocol.StreamWatchdog(STREAM_IDLE_TIMEOUT_MS);
         try {
-            connection = openJsonPost(url, body, headers, "text/event-stream");
+            connection = openJsonPost(url, headers, "text/event-stream", managedLocal);
             HttpURLConnection activeConnection = connection;
             if (cancellationToken != null) {
-                cancellationToken.onCancel(activeConnection::disconnect);
+                cancelConnection = activeConnection::disconnect;
+                cancellationToken.onCancel(cancelConnection);
             }
-
+            writeBody(connection, body, cancellationToken, managed);
             code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
-                response = readAll(connection.getErrorStream());
+                if (managedLocal) throw managedHttpError(code);
+                response = readAll(connection.getErrorStream(), Integer.MAX_VALUE);
                 String retryAfter = connection.getHeaderField("Retry-After");
                 // 异常 message 截断与日志截断一致（见 postJson 的同类注释）。
                 String truncated = truncateForLog(response);
@@ -227,7 +256,9 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
                 watchdogFired.set(true);
                 activeConnection.disconnect();
             });
-            readSse(connection.getInputStream(), cancellationToken, handler, sseLog, watchdog);
+            InputStream stream = connection.getInputStream();
+            if (managedLocal) stream = boundedStream(stream, 1024 * 1024);
+            readSse(stream, cancellationToken, handler, sseLog, watchdog);
         } catch (SseStreamCompleteException e) {
             return;
         } catch (ModelCompletionException e) {
@@ -236,6 +267,7 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
             if (cancellationToken != null && cancellationToken.isCancelled()) {
                 return;
             }
+            if (managedLocal) throw managedCommunicationError(e).withWatchdogFired(watchdogFired.get());
             response = sseLog.toString();
             logHttpError("sse_io", url, headers, body, code, response, e);
             ModelCompletionException exception = new ModelCompletionException("Model stream communication failed: " + e.getMessage(), e)
@@ -243,11 +275,13 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
                     .withWatchdogFired(watchdogFired.get());
             throw exception;
         } catch (Exception e) {
+            if (managedLocal) throw managedCommunicationError(e);
             response = sseLog.toString();
             logHttpError("sse_error", url, headers, body, code, response, e);
             throw new ModelCompletionException("Model stream communication failed: " + e.getMessage(), e);
         } finally {
             watchdog.stop();
+            if (cancelConnection != null) cancellationToken.removeOnCancel(cancelConnection);
             if (connection != null) {
                 connection.disconnect();
             }
@@ -277,33 +311,103 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
         return base + suffix;
     }
 
-    private HttpURLConnection openJsonPost(String url, JSONObject body, Map<String, String> headers, String accept) throws Exception {
-        java.net.URL target = new URL(UrlPolicy.requireHttpOrLocalCleartextUrl(url, "Model API URL"));
-        HttpURLConnection connection = (HttpURLConnection) target.openConnection(
-                com.tom.rv2ide.ai.protocol.AppProxy.proxyFor(target.getHost()));
+    private HttpURLConnection openJsonPost(String url, Map<String, String> headers, String accept,
+                                            boolean managed) throws Exception {
+        if (managed && !isManagedChatUrl(url)) {
+            throw new ModelCompletionException("内置模型的请求地址无效。");
+        }
+        URL target = new URL(UrlPolicy.requireHttpOrLocalCleartextUrl(url, "Model API URL"));
+        HttpURLConnection connection = (HttpURLConnection) target.openConnection(managed
+                ? java.net.Proxy.NO_PROXY : AppProxy.proxyFor(target.getHost()));
         connection.setRequestMethod("POST");
-        connection.setConnectTimeout(20000);
-        connection.setReadTimeout(600000);
+        connection.setConnectTimeout(managed ? 2_000 : 20_000);
+        connection.setReadTimeout(managed ? MANAGED_READ_TIMEOUT_MS : 600_000);
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("Accept", accept);
         connection.setRequestProperty("Connection", "close");
-        for (Map.Entry<String, String> header : headers.entrySet()) {
-            if (header.getValue() != null && header.getValue().length() > 0) {
-                connection.setRequestProperty(header.getKey(), header.getValue());
+        if (managed) {
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Authorization", headers.get("Authorization"));
+        } else {
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if (header.getValue() != null && header.getValue().length() > 0) {
+                    connection.setRequestProperty(header.getKey(), header.getValue());
+                }
+            }
+            if (hasCustomOutboundHeaders(headers)) {
+                ErrorLog.record("http_out", "模型请求出站头", null, describeOutboundHeaders(headers));
             }
         }
-        // 出站头日志：仅当确有「自定义 UA / 额外请求头」时记录，避免纯鉴权请求也刷日志。
-        if (hasCustomOutboundHeaders(headers)) {
-            ErrorLog.record("http_out", "模型请求出站头", null, describeOutboundHeaders(headers));
-        }
-
-        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(connection.getOutputStream(), StandardCharsets.UTF_8));
-        // 流式写出：不再先 stringify 成整包大字符串（请求体可能含多张图片 base64）。
-        com.tom.rv2ide.ai.protocol.StableJson.write(writer, body);
-        writer.flush();
-        writer.close();
         return connection;
+    }
+
+    static boolean isManagedChatUrl(String url) {
+        String chat = ModelConfig.MANAGED_LOCAL_BASE_URL + "/chat/completions";
+        return chat.equals(url) || (chat + "/input_tokens").equals(url);
+    }
+
+    private void writeBody(HttpURLConnection connection, JSONObject body,
+                           ModelCancellationToken token, ModelConfig managed) throws Exception {
+        if (token != null && token.isCancelled()) throw new ModelCompletionException("请求已取消");
+        if (managed != null) {
+            // 固定长度禁止 HttpURLConnection 遇到重定向/认证挑战后重发请求。
+            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > MANAGED_JSON_LIMIT) {
+                throw new ModelCompletionException("context_length_exceeded：内置模型输入过长，请缩短内容或新建会话。");
+            }
+            connection.setFixedLengthStreamingMode(bytes.length);
+            if (!managed.isManagedLocalReady()) {
+                throw new ModelCompletionException("内置模型运行已停止或更换，请重新启动后重试。");
+            }
+            try (java.io.OutputStream out = connection.getOutputStream()) {
+                if (!managed.isManagedLocalReady() || (token != null && token.isCancelled())) {
+                    throw new ModelCompletionException("内置模型运行已取消，请重试。");
+                }
+                out.write(bytes);
+            }
+            return;
+        }
+        // 外部模型保留流式序列化，不先物化可能含有大量图片的整包 JSON。
+        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
+                connection.getOutputStream(), StandardCharsets.UTF_8))) {
+            StableJson.write(writer, body);
+        }
+    }
+
+    private static ModelCompletionException managedHttpError(int status) {
+        String message = status == 401 || status == 403 ? "内置模型鉴权失败，请停止后重新启动。"
+                : status == 503 ? "内置模型尚未就绪，请稍后重试。" : "内置模型请求失败（HTTP " + status + "）。";
+        return new ModelCompletionException(message).withHttpStatus(status);
+    }
+
+    private static ModelCompletionException managedCommunicationError(Exception error) {
+        ModelApiError.Kind kind = ModelApiError.fromThrowable(error).kind();
+        String message = kind == ModelApiError.Kind.TIMEOUT ? "等待内置模型响应超时，请重试。"
+                : "内置模型连接中断，请检查运行状态后重试。";
+        return new ModelCompletionException(message).withKind(kind);
+    }
+
+    private static InputStream boundedStream(InputStream stream, int maxBytes) {
+        return new java.io.FilterInputStream(stream) {
+            private int remaining = maxBytes;
+
+            @Override public int read() throws IOException {
+                if (remaining == 0) throw new IOException("内置模型流超过大小限制");
+                int value = in.read();
+                if (value != -1) remaining--;
+                return value;
+            }
+
+            @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+                if (length == 0) return 0;
+                if (remaining == 0) throw new IOException("内置模型流超过大小限制");
+                int n = in.read(bytes, offset, Math.min(length, remaining));
+                if (n > 0) remaining -= n;
+                return n;
+            }
+        };
     }
 
     private void readSse(InputStream stream, ModelCancellationToken cancellationToken, SseEventHandler handler, StringBuilder sseLog) throws Exception {
@@ -370,9 +474,21 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
         }
     }
 
-    private String readAll(InputStream stream) throws Exception {
+    private String readAll(InputStream stream, int limit) throws Exception {
         if (stream == null) {
             return "";
+        }
+        if (limit != Integer.MAX_VALUE) {
+            try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                StringBuilder bounded = new StringBuilder();
+                char[] buffer = new char[4096];
+                int n;
+                while ((n = reader.read(buffer)) != -1) {
+                    if (n > limit - bounded.length()) throw new IOException("内置模型响应过长");
+                    bounded.append(buffer, 0, n);
+                }
+                return bounded.toString();
+            }
         }
         BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
         StringBuilder builder = new StringBuilder();

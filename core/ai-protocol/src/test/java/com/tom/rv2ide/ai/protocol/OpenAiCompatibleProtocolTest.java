@@ -317,7 +317,7 @@ final class OpenAiCompatibleProtocolTest {
     assertFalse(result.hasPartial());
   }
 
-  private static com.tom.rv2ide.ai.tool.api.ToolInfo stubTool(String name) {
+  static com.tom.rv2ide.ai.tool.api.ToolInfo stubTool(String name) {
     return new com.tom.rv2ide.ai.tool.api.ToolInfo() {
       @Override public String getName() { return name; }
       @Override public String getDescription() { return "desc"; }

@@ -60,7 +60,9 @@ internal class ProviderManagementPreference(
 
   /** 副标题给出「共几个 / 几个可用」，让用户不必点进去就知道状态。 */
   private fun summaryText(context: Context): String {
-    val records = ProviderConfigStore(context).load()
+    val records = ProviderConfigStore(context).load().filterNot {
+      it.id == com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint.PROVIDER_ID
+    }
     val usable = records.count { it.isUsable() }
     return "${context.getString(R.string.ai_agent_providers_summary)} · $usable/${records.size}"
   }

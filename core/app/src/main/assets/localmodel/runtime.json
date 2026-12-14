@@ -1,0 +1,11 @@
+{
+  "package": "acs-llama-server",
+  "version": "1.1.1-1+acs1",
+  "architecture": "aarch64",
+  "minSdk": 26,
+  "sourceCommit": "1579b02545274244eb159d204218d8dfab37baf0",
+  "file": "acs-llama-server_1.1.1-1+acs1_aarch64.deb",
+  "bytes": 3785956,
+  "sha256": "52ed7b8654528c84ada531aef27fd0b2044fffb72e68c7e21840566417ad7ce1",
+  "executableSha256": "4f5424efaf7d191cf2b2e15be362b8d241accba8c2f36d4b08e4349d7d926a21"
+}

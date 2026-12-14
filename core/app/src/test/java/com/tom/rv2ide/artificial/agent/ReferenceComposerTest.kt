@@ -207,6 +207,52 @@ class ReferenceComposerTest {
     assertEquals(listOf("a", "b"), candidates.map { it.id })
   }
 
+  @Test fun localStartDecisionIsSingleUseAndBoundToTheDraft() {
+    val bridge = AssistantInputBarBridge()
+    bridge.text = "本机消息"
+    var starts = 0
+    bridge.askToStartLocal { starts++ }
+    assertTrue(bridge.pendingLocalStart)
+    bridge.finishLocalConfirmation(false)
+    assertFalse(bridge.pendingLocalStart)
+    assertEquals("本机消息", bridge.text)
+    bridge.finishLocalConfirmation(true)
+    assertEquals(0, starts)
+
+    bridge.askToStartLocal { starts++ }
+    bridge.text = "编辑后的草稿"
+    assertFalse(bridge.pendingLocalStart)
+    bridge.finishLocalConfirmation(true)
+    bridge.askToStartLocal { starts++ }
+    bridge.switchSession("other")
+    bridge.switchSession(null)
+    bridge.finishLocalConfirmation(true)
+    assertEquals(0, starts)
+
+    bridge.askToStartLocal { starts++ }
+    bridge.finishLocalConfirmation(true)
+    bridge.finishLocalConfirmation(true)
+    assertEquals(1, starts)
+    assertFalse(bridge.pendingLocalStart)
+  }
+
+  @Test fun localStartKeepsOnlyAnUnchangedDraft() {
+    val bridge = AssistantInputBarBridge()
+    bridge.text = "启动后发送"
+    val unchanged = bridge.captureDraftCheck()
+    assertTrue(unchanged())
+    bridge.pendingAttachments.add(com.tom.rv2ide.artificial.agent.compose.compat.PendingUploadAttachment(
+        "probe.txt", "", "probe.txt", "text/plain", 4L))
+    assertFalse(unchanged())
+    val withFile = bridge.captureDraftCheck()
+    assertTrue(withFile())
+    bridge.pendingAttachments.clear()
+    assertFalse(withFile())
+    val edited = bridge.captureDraftCheck()
+    bridge.text = "新的草稿"
+    assertFalse(edited())
+  }
+
   @Test fun 队列编辑投影恢复引用和未落盘图片() {
     val bridge = AssistantInputBarBridge()
     bridge.insert(reference("session-identity"))
@@ -217,10 +263,14 @@ class ReferenceComposerTest {
     val requestType = Class.forName("${AgentOrchestrator::class.java.name}\$QueuedRequest")
     val configuration = com.tom.rv2ide.ai.agent.prompt.RunConfiguration(
         com.tom.rv2ide.ai.agent.prompt.ChatMode.PLAN, com.tom.rv2ide.ai.agent.prompt.WorkStyle.DEBUG)
-    val requestConstructor = requestType.declaredConstructors.single { it.parameterCount == 11 }
+    val requestConstructor = requestType.declaredConstructors.single { it.parameterCount == 12 }
     requestConstructor.isAccessible = true
+    val localTarget = com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget(
+        com.tom.rv2ide.services.localmodel.contract.LocalModelTarget("fixture", "a".repeat(64), "acs-fixture", 4096), "first")
     val request = requestConstructor.newInstance(
-        "provider", "model", model, bridge.text, null, raw, null, attachments, refs, true, configuration)
+        "provider", "model", model, bridge.text, null, raw, null, attachments, refs, true, configuration, localTarget)
+    val targetField = requestType.getDeclaredField("localTarget").apply { isAccessible = true }
+    assertEquals(localTarget, targetField.get(request))
     bridge.configuration = com.tom.rv2ide.ai.agent.prompt.RunConfiguration(null, null)
     val configField = requestType.getDeclaredField("configuration").apply { isAccessible = true }
     assertEquals(configuration, configField.get(request))

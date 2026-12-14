@@ -85,8 +85,13 @@ public final class ConversationCompaction {
       return Integer.MAX_VALUE;
     }
     int triggerPoint = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
-    int budget = triggerPoint - Math.max(0, overheadTokens) - RESERVE_OUTPUT_TOKENS;
+    int budget = triggerPoint - Math.max(0, overheadTokens) - outputReserve(config);
     return Math.max(0, budget);
+  }
+
+  public static int outputReserve(ModelConfig config) {
+    return config != null && config.getMaxOutputTokens() > 0
+        ? config.getMaxOutputTokens() : RESERVE_OUTPUT_TOKENS;
   }
 
   /**

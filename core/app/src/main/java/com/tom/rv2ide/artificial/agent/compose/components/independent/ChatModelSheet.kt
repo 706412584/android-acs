@@ -65,7 +65,6 @@ import com.tom.rv2ide.resources.R
 import com.tom.rv2ide.artificial.agent.compose.components.tools.AdaptiveModalBottomSheet
 import com.tom.rv2ide.ai.agent.prompt.ChatMode
 import com.tom.rv2ide.ai.agent.prompt.WorkStyle
-import com.tom.rv2ide.artificial.agent.compose.compat.ModelMetadata
 import com.tom.rv2ide.artificial.agent.compose.compat.ReasoningEffort
 import com.tom.rv2ide.artificial.agent.compose.theme.Radius
 import com.tom.rv2ide.artificial.agent.compose.theme.Spacing
@@ -80,26 +79,16 @@ import compose.icons.feathericons.X
 @Composable
 internal fun ModelSelector(
     sessionTitle: String,
-    provider: ProviderSelectionTarget?,
-    providers: List<ProviderSelectionTarget>,
-    modelMetadata: Map<String, ModelMetadata>,
-    onSelectModel: (String, String) -> Unit,
+    model: String,
+    label: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    forceOpenSheet: Boolean = false,
-    onSelectSuccessInOnboarding: (() -> Unit)? = null,
-    onSheetDismiss: (() -> Unit)? = null
 ) {
-    var showSheet by remember { mutableStateOf(false) }
-    val effectiveShowSheet = showSheet || forceOpenSheet
-
-    val model = provider?.effectiveModel.orEmpty()
-    val label = listOfNotNull(provider?.name?.takeIf { it.isNotBlank() && it != model },
-        model.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { stringResource(R.string.common_model) }
     val description = stringResource(com.tom.rv2ide.R.string.acs_model_selector, label)
     Row(
         modifier = modifier.heightIn(min = 48.dp)
             .clip(RoundedCornerShape(Radius.sm))
-            .clickable(onClickLabel = stringResource(R.string.common_model)) { showSheet = true }
+            .clickable(onClickLabel = stringResource(R.string.common_model), onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -112,24 +101,6 @@ internal fun ModelSelector(
         }
         Icon(FeatherIcons.ChevronDown, contentDescription = null,
             modifier = Modifier.padding(start = Spacing.xs).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    if (effectiveShowSheet) {
-        ModelSheet(
-            providers = providers,
-            currentProviderId = provider?.id ?: "",
-            currentModel = provider?.effectiveModel ?: "",
-            modelMetadata = modelMetadata,
-            onSelect = { pId, model ->
-                onSelectModel(pId, model)
-                showSheet = false
-                onSelectSuccessInOnboarding?.invoke()
-            },
-            onDismiss = {
-                showSheet = false
-                onSheetDismiss?.invoke()
-            }
-        )
     }
 }
 
@@ -282,29 +253,4 @@ internal fun ReasoningEffort.labelRes(): Int = when (this) {
     ReasoningEffort.HIGH -> R.string.chat_reasoning_effort_high
     ReasoningEffort.XHIGH -> R.string.chat_reasoning_effort_xhigh
     ReasoningEffort.MAX -> R.string.chat_reasoning_effort_max
-}
-
-/**
- * 模型选择弹窗：复用设置页默认模型的 [ModelSelectionSheet]（iOS 胶囊搜索框、提供商分组卡片、能力 Tag）。
- */
-@Composable
-internal fun ModelSheet(
-    providers: List<ProviderSelectionTarget>,
-    currentProviderId: String,
-    currentModel: String,
-    modelMetadata: Map<String, ModelMetadata>,
-    onSelect: (String, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModelSelectionSheet(
-        title = stringResource(R.string.common_model),
-        noModelsText = stringResource(R.string.chat_no_models_hint),
-        providers = providers,
-        currentProviderId = currentProviderId,
-        currentModel = currentModel,
-        modelMetadata = modelMetadata,
-        onSelect = onSelect,
-        onClear = null,
-        onDismiss = onDismiss
-    )
 }

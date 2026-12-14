@@ -30,6 +30,9 @@ import com.tom.rv2ide.artificial.agent.McpServers
 import com.tom.rv2ide.artificial.agent.ModelCatalogFetcher
 import com.tom.rv2ide.artificial.agent.ProviderConfigStore
 import com.tom.rv2ide.artificial.agent.compose.theme.AIEditorTheme
+import com.tom.rv2ide.artificial.agent.localmodel.LocalModelPanel
+import com.tom.rv2ide.services.AssistantOverlayService
+import com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint
 import com.tom.rv2ide.artificial.agents.Agents
 import com.tom.rv2ide.resources.R
 import kotlinx.coroutines.Dispatchers
@@ -55,9 +58,15 @@ class AssistantManageActivity : EdgeToEdgeIDEActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val section = this.section
+    AssistantOverlayService.suppressWhileStarted(this, "assistant_manage")
     setContent {
-      AIEditorTheme(followHostFrame = false) {
+      AIEditorTheme(followHostFrame = false,
+          presetOverride = if (section == SECTION_LOCAL_MODELS || section == SECTION_MODEL_PICKER)
+            com.tom.rv2ide.artificial.agent.compose.theme.AppThemePreset.DEFAULT else null) {
         when (section) {
+          SECTION_MODEL_PICKER -> com.tom.rv2ide.artificial.agent.compose.components.independent.ModelSelectionPage(
+              this@AssistantManageActivity)
+          SECTION_LOCAL_MODELS -> LocalModelPanel(onBack = { finish() })
           SECTION_MCP -> McpSection(this@AssistantManageActivity)
           else -> ProviderSection(this@AssistantManageActivity)
         }
@@ -68,6 +77,8 @@ class AssistantManageActivity : EdgeToEdgeIDEActivity() {
   companion object {
     const val EXTRA_SECTION = "assistant_manage_section"
     const val SECTION_PROVIDERS = "providers"
+    const val SECTION_LOCAL_MODELS = "local_models"
+    const val SECTION_MODEL_PICKER = "model_picker"
     const val SECTION_MCP = "mcp"
 
     /** 打开指定分区的管理页面。非 Activity 上下文自动补 NEW_TASK。 */
@@ -87,18 +98,25 @@ class AssistantManageActivity : EdgeToEdgeIDEActivity() {
 private fun ProviderSection(activity: AssistantManageActivity) {
   val reload = remember { mutableStateOf(0) }
   val store = remember { ProviderConfigStore(activity) }
-  val records = remember(reload.value) { store.load().map { ManageProviderItem.of(it) } }
-  val presets = remember { com.tom.rv2ide.artificial.agent.ProviderPresets.all() }
+  // 本地服务商始终由独立页面管理；已有外接记录仍留在原存储，不在普通列表再投影一次。
+  val records = remember(reload.value) {
+    store.load().filterNot { it.id == LocalModelEndpoint.PROVIDER_ID }.map { ManageProviderItem.of(it) }
+  }
+  val presets = remember {
+    com.tom.rv2ide.artificial.agent.ProviderPresets.all().filterNot { it.id == LocalModelEndpoint.PROVIDER_ID }
+  }
 
-  // onSave / onFetchModels 都不是 Composable lambda，文案先在作用域内取好。
+  // 在组合内解析保存回调需要的文案。
   val saveFailedText = stringResource(R.string.manage_save_failed)
-  val unknownErrorText = stringResource(R.string.manage_unknown_error)
-  val resources = activity.resources
+  val localLabel = stringResource(com.tom.rv2ide.R.string.acs_local_model)
+  val reserved = stringResource(com.tom.rv2ide.R.string.acs_local_provider_reserved)
 
   ProviderManageScreen(
       records = records,
       presets = presets,
-      onSave = { item ->
+      onOpenLocal = { AssistantManageActivity.start(activity, AssistantManageActivity.SECTION_LOCAL_MODELS) },
+      onSave = save@{ item ->
+        if (item.conflictsWithLocalProvider(localLabel)) return@save reserved
         val error =
             withContext(Dispatchers.IO) {
               try {
@@ -122,19 +140,20 @@ private fun ProviderSection(activity: AssistantManageActivity) {
         reload.value++
         ManageChangeSignal.markChanged()
       },
-      onFetchModels = { item ->
-        withContext(Dispatchers.IO) {
-          try {
-            ModelCatalogFetcher.fetch(item.toConfig()) to ""
-          } catch (e: Exception) {
-            emptyList<String>() to
-                resources.getString(R.string.manage_fetch_failed, e.message ?: unknownErrorText)
-          }
-        }
-      },
+      onFetchModels = { item -> fetchProviderModels(activity, item) },
       onBack = { activity.finish() },
   )
 }
+
+internal suspend fun fetchProviderModels(context: Context, item: ManageProviderItem) =
+    withContext(Dispatchers.IO) {
+      try {
+        ModelCatalogFetcher.fetch(item.toConfig()) to ""
+      } catch (e: Exception) {
+        emptyList<String>() to context.getString(R.string.manage_fetch_failed,
+            e.message ?: context.getString(R.string.manage_unknown_error))
+      }
+    }
 
 /** MCP 分区。 */
 @androidx.compose.runtime.Composable

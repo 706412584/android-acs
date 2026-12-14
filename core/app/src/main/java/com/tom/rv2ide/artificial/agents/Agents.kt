@@ -193,9 +193,10 @@ class Agents(ctx: Context) {
       sp.edit().putString(AGENT_KEY, name).apply()
   }
 
+  fun getSelectedAgent(): String? = sp.getString(AGENT_KEY, null)?.takeIf { it.isNotBlank() }
+
   fun getAgent(): String {
-    val savedModel = sp.getString(AGENT_KEY, null)
-    if (!savedModel.isNullOrBlank()) return savedModel
+    getSelectedAgent()?.let { return it }
 
     // 未选过模型时取该服务商的推荐值（预设表首项）。
     val provider = getProvider()
@@ -211,6 +212,10 @@ class Agents(ctx: Context) {
       else -> "deepseek-chat"
     }
   }
+
+  /** 用户明确指定了服务商和模型时，一次写入，不按同名模型反推服务商。 */
+  internal fun selectModel(provider: String, model: String): Boolean =
+      sp.edit().putString(PROVIDER_KEY, provider).putString(AGENT_KEY, model).commit()
 
   fun setProvider(provider: String) {
     sp.edit().putString(PROVIDER_KEY, provider).apply()

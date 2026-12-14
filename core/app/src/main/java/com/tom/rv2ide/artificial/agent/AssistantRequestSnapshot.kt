@@ -14,6 +14,16 @@ internal data class AssistantRequestSnapshot(
     val rawInputJson: String?,
     val attachments: List<AssistantMessageAdapter.MessageAttachment>,
     val configuration: com.tom.rv2ide.ai.agent.prompt.RunConfiguration,
+    val destination: AssistantModelDestination? = null,
+    val consumeDraft: Boolean = true,
+)
+
+/** 草稿消费前固定的发送目标，不含内置凭据。 */
+internal data class AssistantModelDestination(
+    val providerId: String,
+    val modelId: String,
+    val baseUrl: String?,
+    val localTarget: com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget? = null,
 )
 
 /** 图片直接取队列原始载荷；没有落盘路径的附件也必须保留。 */

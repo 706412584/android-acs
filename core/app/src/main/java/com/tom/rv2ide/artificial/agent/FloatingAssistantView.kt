@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.tom.rv2ide.artificial.agent.compose.components.independent.ModelSelector
-import com.tom.rv2ide.artificial.agent.compose.components.independent.ProviderSelectionTarget
 import androidx.compose.runtime.mutableStateOf
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.tom.rv2ide.activities.TerminalActivity
@@ -48,6 +47,11 @@ import com.tom.rv2ide.artificial.agent.compose.components.independent.HeaderTogg
 import com.tom.rv2ide.artificial.agent.compose.theme.AppThemePreset
 import com.tom.rv2ide.artificial.agent.host.AssistantHost
 import com.tom.rv2ide.artificial.agents.Agents
+import com.tom.rv2ide.artificial.agent.localmodel.LocalModelSelection
+import com.tom.rv2ide.services.localmodel.LocalModelManager
+import com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint
+import com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget
+import kotlinx.coroutines.flow.first
 import com.tom.rv2ide.databinding.LayoutAiAssistantBinding
 import com.tom.rv2ide.databinding.LayoutAiAssistantFabBinding
 import com.tom.rv2ide.resources.R.string
@@ -98,6 +102,10 @@ class FloatingAssistantView(
 
   private val context: Context = host.context
   private val lifecycleScope: LifecycleCoroutineScope = host.lifecycleScope
+  private val localModels by lazy { LocalModelManager.get(context) }
+  private val localSelection by lazy { LocalModelSelection.get(context) }
+  private var localSelectionWatch: Job? = null
+  private var localStartJob: Job? = null
 
   /**
    * 是否跑在应用外悬浮窗（Service 宿主）里。
@@ -292,18 +300,9 @@ class FloatingAssistantView(
         }
       }
 
-  /**
-   * 服务商配置变更监听：设置页新增/删除服务商后，就地重建选择列表。
-   *
-   * <p>刷新动作走主线程 post：`save()` 的调用线程不作假设（当前设置页在主线程
-   * 保存，但存储类不应把线程约束泄漏给监听方）。
-   *
-   * <p>只调 `refreshModelLabel()`（它重建 `inputBar.providers`）——不动当前选中的
-   * 服务商与模型：用户可能正在用旧服务商对话，新服务商只是「多了个可选项」，
-   * 不该顺手把当前选择切走。
-   */
+  // 独立选模页与服务商页可能在 IO 线程保存，返回对话时更新标题和窗口预算。
   private val providerConfigListener =
-      OnProviderConfigChanged { binding.root.post { refreshModelLabel() } }
+      OnProviderConfigChanged { binding.root.post { if (!disposed) onModelSelectionChanged() } }
 
   /**
    * 跨视图重建存活的渲染槽位（见 [ChatRenderStore]）。
@@ -485,7 +484,10 @@ class FloatingAssistantView(
   private var displayedConversationId: String?
     get() = renderState.displayedConversationId
     set(value) {
-      if (renderState.displayedConversationId != value) cancelProjectSelection()
+      if (renderState.displayedConversationId != value) {
+        cancelProjectSelection()
+        cancelLocalSend()
+      }
       inputBar.switchSession(value)
       renderState.displayedConversationId = value
     }
@@ -925,6 +927,15 @@ class FloatingAssistantView(
     // 抽屉底部三个动作改由 Compose 抽屉的设置卡承载（见 installDrawerCompose）。
 
     refreshModelLabel()
+    localSelectionWatch?.cancel()
+    localSelectionWatch = lifecycleScope.launch {
+      localSelection.changes.collect {
+        if (!disposed) {
+          inputBar.finishLocalConfirmation(false)
+          onModelSelectionChanged()
+        }
+      }
+    }
 
     // 斜杠命令投影一次：catalog 是静态表，attach 时写进桥即可。
     inputBar.slashCommands =
@@ -1431,6 +1442,7 @@ class FloatingAssistantView(
   fun close() {
     cancelProjectSelection()
     cancelOwnedRewrite()
+    cancelLocalSend()
     binding.assistantOverlay.isVisible = false
     // 面板收起 = 宿主可以收回让出的空间。必须与 open() 的 onPanelOpened 对称，
     // 否则收起后编辑器永远停在半屏/半宽，用户得重启 Activity 才能恢复。
@@ -1471,6 +1483,8 @@ class FloatingAssistantView(
    */
   fun dispose() {
     disposed = true
+    localSelectionWatch?.cancel()
+    cancelLocalSend()
     (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.removeObserver(projectSelectionLifecycle)
     cancelProjectSelection()
     cancelOwnedRewrite()
@@ -1715,16 +1729,19 @@ class FloatingAssistantView(
 
   private fun optimizeInputPrompt() {
     val bridge = inputBar
+    if (localSelection.managed != null) return
     val request = bridge.beginRewrite() ?: return
     ownedRewrite = request
     // 未发过消息的新草稿没有会话 id；不能用 orchestrator 的上一个活跃会话兜底。
     val session = displayedConversationId
     val reasoning = inputFeatures.reasoningEffort()
+    val destination = externalDestination()
     fun notice(res: Int) = android.widget.Toast.makeText(context, res, android.widget.Toast.LENGTH_SHORT).show()
     lifecycleScope.launch {
       try {
         val answer = withContext(Dispatchers.IO) {
-          val config = orchestrator.resolveCurrentModelConfig() ?: return@withContext null
+          val config = orchestrator.resolveExternalModelConfig(destination.providerId, destination.modelId,
+              destination.baseUrl) ?: return@withContext null
           DraftPromptOptimizer.optimize(config, orchestrator.conversationStore, session, request.projection.prompt, request.token, reasoning)
         }
         if (bridge.rewriting !== request) return@launch
@@ -1878,13 +1895,23 @@ class FloatingAssistantView(
       }
 
       com.tom.rv2ide.ai.agent.command.SlashCommandCatalog.Kind.MODEL -> {
+        if (localSelection.managed != null) {
+          openModelPicker()
+          return
+        }
         // 模型名必须在当前服务商的预设列表里，否则请求必然失败。
         // 用户手打一个模型名很可能拼错，这里直接拒绝并给出可用值。
         val provider = Agents(context).getProvider()
         val models = ProviderPresets.modelsFor(provider)
         if (models.contains(parsed.argument)) {
-          Agents(context).setAgent(parsed.argument)
-          appendTrace(context.getString(string.ai_assistant_model_changed, parsed.argument))
+          lifecycleScope.launch {
+            val error = withContext(Dispatchers.IO) {
+              AssistantModelPicker.selectExternalModel(context, provider, parsed.argument)
+            }
+            if (disposed) return@launch
+            if (error != null) appendTrace(context.getString(error))
+            else appendTrace(context.getString(string.ai_assistant_model_changed, parsed.argument))
+          }
         } else {
           appendTrace(
               context.getString(
@@ -1935,10 +1962,24 @@ class FloatingAssistantView(
       appendTrace(context.getString(string.ai_assistant_compact_busy))
       return
     }
+    val selected = localSelection.managed
+    val destination = if (selected == null) externalDestination() else {
+      val asset = localSelection.selectedAsset(localModels, selected)
+      if (asset == null) {
+        appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_selection_invalid))
+        return
+      }
+      val target = localModels.readyTarget(asset.target)
+      if (target == null) {
+        appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_run_expired))
+        return
+      }
+      localDestination(target)
+    }
     lifecycleScope.launch(Dispatchers.IO) {
       val result =
           try {
-            orchestrator.compactConversation(displayed)
+            orchestrator.compactConversation(displayed, destination)
           } catch (e: Exception) {
             com.tom.rv2ide.ai.tool.api.ErrorLog.record("agent", "手动压缩失败", e, null)
             null
@@ -1954,11 +1995,90 @@ class FloatingAssistantView(
     }
   }
 
-  private fun execute(
-      request: AssistantRequestSnapshot,
-      reasoningEffort: String? = null,
-  ) {
-    refreshDraftWorkspaceFromHost()
+  private fun execute(request: AssistantRequestSnapshot, reasoningEffort: String? = null) {
+    val selected = localSelection.managed
+    val destination = request.destination ?: if (selected != null) {
+      if (request.attachments.any { it.isImage } ||
+          com.tom.rv2ide.ai.protocol.ImageInputPayload.fromRawInputJson(request.rawInputJson) != null) {
+        appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_text_only))
+        return
+      }
+      val asset = localSelection.selectedAsset(localModels, selected)
+      if (asset == null) {
+        appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_selection_invalid))
+        return
+      }
+      val ready = localModels.readyTarget(asset.target)
+      if (ready == null) {
+        startLocalAndSend(request, reasoningEffort, asset, selected)
+        return
+      }
+      localDestination(ready)
+    } else externalDestination()
+    if (destination.localTarget != null &&
+        localModels.readyTarget(destination.localTarget.model) != destination.localTarget) {
+      appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_run_expired))
+      return
+    }
+    consumeAndSend(request.copy(destination = destination), reasoningEffort)
+  }
+
+  private fun localDestination(target: LocalModelRunTarget) =
+      AssistantModelDestination(LocalModelEndpoint.PROVIDER_ID, target.model.alias, null, target)
+
+  private fun externalDestination(): AssistantModelDestination {
+    val agents = Agents(context)
+    val provider = agents.getProvider()
+    return AssistantModelDestination(provider,
+        AgentModelConfigs.externalModelId(context, agents, provider, inputFeatures.currentSlot()),
+        AgentOrchestrator.customBaseUrlFor(context, provider))
+  }
+
+  private fun cancelLocalSend() {
+    inputBar.finishLocalConfirmation(false)
+    localStartJob?.cancel()
+  }
+
+  private fun startLocalAndSend(request: AssistantRequestSnapshot, reasoning: String?,
+      asset: com.tom.rv2ide.services.localmodel.assets.LocalModelAsset, selection: LocalModelSelection.Managed) {
+    if (localStartJob?.isActive == true) {
+      appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_start_pending))
+      return
+    }
+    if (!localModels.files.installed(asset) || !localModels.apt.hasRuntimeCandidate()) {
+      appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_repair_needed))
+      return
+    }
+    val conversation = displayedConversationId
+    val pending = draftPending
+    val project = draftProject
+    val workspaceAtSend = workspace
+    inputBar.askToStartLocal { sameDraft ->
+      fun unchanged() = !disposed && isOpen && localSelection.managed === selection && sameDraft() &&
+          displayedConversationId == conversation && draftPending == pending && draftProject == project && workspace == workspaceAtSend
+      if (!unchanged() || localStartJob?.isActive == true) return@askToStartLocal
+      localStartJob = lifecycleScope.launch {
+        val target = localModels.requestStart(asset, false, false)
+        if (target == null) { appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_busy)); return@launch }
+        appendTrace(context.getString(com.tom.rv2ide.R.string.acs_local_start_pending))
+        val terminal = kotlinx.coroutines.withTimeoutOrNull(180_000) {
+          localModels.status.first { it.runTarget != target || it.stage == LocalModelManager.Stage.READY || !it.stage.active }
+        }
+        if (!unchanged()) return@launch
+        if (terminal?.runTarget != target || terminal.stage != LocalModelManager.Stage.READY) {
+          appendTrace(terminal?.takeIf { it.runTarget == target }?.detail
+              ?: context.getString(com.tom.rv2ide.R.string.acs_local_run_expired))
+          return@launch
+        }
+        // 首条消息会把草稿换成正式会话，此时不再有待启动请求。
+        localStartJob = null
+        execute(request.copy(destination = localDestination(target)), reasoning)
+      }
+    }
+  }
+
+  private fun consumeAndSend(request: AssistantRequestSnapshot, reasoningEffort: String?) {
+    if (request.destination?.localTarget == null) refreshDraftWorkspaceFromHost()
     // 空目录表示未绑定；失效的旧绑定不能静默退回其他项目。
     if (workspace != null && workspace?.isDirectory != true) {
       appendTrace(context.getString(string.ai_assistant_no_workspace))
@@ -1974,9 +2094,11 @@ class FloatingAssistantView(
       return
     }
 
-    // 会话创建和工作区校验通过才消费草稿；切换到正式会话前清理原草稿槽。
-    inputBar.text = ""
-    inputFeatures.clearAttachments()
+    // 续跑历史不消费用户当前草稿。
+    if (request.consumeDraft) {
+      inputBar.text = ""
+      inputFeatures.clearAttachments()
+    }
 
     // 该会话已在跑（可能是本视图发起的，也可能是**另一个入口**发起的——三个入口
     // 共享 orchestrator 单例）：入队，等它结束后串行发出。
@@ -2018,6 +2140,7 @@ class FloatingAssistantView(
   ) {
     val userRequest = request.displayText
     val attachments = request.attachments
+    val destination = checkNotNull(request.destination)
     // 用户在当前视图里发消息，就是要看这个会话：切显示过去，并清掉上一会话的渲染指针。
     displayedConversationId = conversationId
     lastOpenedConversationId = conversationId
@@ -2068,19 +2191,9 @@ class FloatingAssistantView(
           if (subscribedConversationId != conversationId) {
             subscribeToConversation(conversationId)
           }
-          val agents = Agents(context)
-          val providerId = agents.getProvider()
-          // 注意：不要在启动前 cancel 本会话的旧 job。这里已确认本会话没有活跃 job
-          // （上面的重入判定），启动时再 cancel 会取消掉即将执行的自己。
-          // 传当前槽位：此前不传，modelIdFor 无条件用主模型，
-          // 于是界面「切到 Opus」改了偏好但请求仍发主模型（假反馈）。
-          val modelId =
-              AgentModelConfigs.modelIdFor(
-                  providerId,
-                  agents.getAgent(),
-                  inputFeatures.currentSlot(),
-              )
-          val customBaseUrl = AgentOrchestrator.customBaseUrlFor(context, providerId)
+          val providerId = destination.providerId
+          val modelId = destination.modelId
+          val customBaseUrl = destination.baseUrl
 
           withContext(Dispatchers.Main) {
             // 运行中把发送按钮换成「停止」。原先只是置灰：用户看到一个灰掉的按钮，
@@ -2118,6 +2231,7 @@ class FloatingAssistantView(
                     attachments.map { it.toAttachmentMeta() },
                     request.references,
                     request.configuration,
+                    destination.localTarget,
                 )
             withContext(Dispatchers.Main) {
               // 会话可能已被切走：后台会话的结果不写控件（已落盘，切回时回放）。
@@ -2240,10 +2354,9 @@ class FloatingAssistantView(
     adapter.appendWithAttachments(AssistantMessageAdapter.Role.USER, text, attachments, request.references)
     // 用户主动发送：无条件滚到底（否则看不到自己刚发的那条）。
     scrollToBottom(force = true)
-    val agents = Agents(context)
-    val providerId = agents.getProvider()
-    val modelId =
-        AgentModelConfigs.modelIdFor(providerId, agents.getAgent(), inputFeatures.currentSlot())
+    val destination = checkNotNull(request.destination)
+    val providerId = destination.providerId
+    val modelId = destination.modelId
     // 位置取 orchestrator 的队列长度：它是全局真相（本视图看不到别的入口排了什么）。
     val ahead =
         orchestrator.enqueue(
@@ -2252,12 +2365,13 @@ class FloatingAssistantView(
             modelId,
             request.modelText,
             request.displayText,
-            AgentOrchestrator.customBaseUrlFor(context, providerId),
+            destination.baseUrl,
             request.rawInputJson,
             reasoningEffort,
             attachments.map { it.toAttachmentMeta() },
             request.references,
             request.configuration,
+            destination.localTarget,
         )
     // 只显示「前面还有几条」，不显示总数：用户关心的是还要等多久（前面几条），
     // 总数对「什么时候轮到我」没有信息量。
@@ -2317,7 +2431,7 @@ class FloatingAssistantView(
     val injected = orchestrator.interjectQueued(conversationId, requestId)
     appendTrace(context.getString(when {
       injected -> string.ai_assistant_interjected
-      differs -> com.tom.rv2ide.R.string.acs_execution_queue_mismatch
+      differs -> com.tom.rv2ide.R.string.acs_local_queued_target_mismatch
       else -> string.ai_assistant_interject_fallback
     }))
     refreshQueueProjection()
@@ -3298,7 +3412,9 @@ class FloatingAssistantView(
                 .setTitle("上次运行已中断")
                 .setMessage("检测到本会话在应用退出前仍在运行，最后一条消息尚未得到完整回复。是否让 AI 接着继续？")
                 .setPositiveButton("续跑") { _, _ ->
-                  startRun(conversationId, AssistantRequestSnapshot("继续", "继续", emptyList(), null, emptyList(), orchestrator.chatModeStore.snapshot()), null)
+                  if (displayedConversationId == conversationId) execute(
+                      AssistantRequestSnapshot("继续", "继续", emptyList(), null, emptyList(),
+                          orchestrator.chatModeStore.snapshot(), consumeDraft = false))
                 }
                 .setNegativeButton("忽略", null))
       }
@@ -3678,21 +3794,24 @@ class FloatingAssistantView(
         else -> com.tom.rv2ide.ai.protocol.AiBehaviorSettings.REASONING_MEDIUM
       }
 
-  /**
-   * 刷新工具条上的服务商与模型两个标签。
-   *
-   * <p>由选择器在每次选择后回调，以及面板 attach 时调用一次。不订阅偏好变更：
-   * 目前只有本面板会改这两个值，回调已经覆盖；引入全局监听反而要为「谁改的」
-   * 做去重，得不偿失。
-   *
-   * <p>两者是**分开的两个控件**而不是合成一段「服务商 / 模型」：合成后两段文字在
-   * 窄面板里会一起被压成省略号，用户既看不出服务商也看不出模型。分开之后各自独立
-   * 省略，且服务商标签可随宽度让位（见 [applyToolbarDensity]）。
-   */
+  private fun openModelPicker() {
+    inputBar.finishLocalConfirmation(false)
+    try {
+      AssistantModelPicker.open(context)
+    } catch (_: android.content.ActivityNotFoundException) {
+      openAssistantSettings()
+    }
+  }
+
+  private fun onModelSelectionChanged() {
+    refreshModelLabel()
+    refreshContextRingFromConfig()
+  }
+
   private fun refreshModelLabel() {
     val agents = Agents(context)
-    val providerId = agents.getProvider()
-    val providerLabel = com.tom.rv2ide.artificial.agent.ProviderPresets.labelFor(providerId)
+    val managed = localSelection.managed != null
+    inputBar.managedLocal = managed
     // 推理强度：从持久化偏好恢复（重建视图时输入栏的初值）。与 onReasoningEffortChange
     // 的落盘互为逆操作——少了这一读，用户的选择在每次点开/切全屏后回到默认档（实测）。
     //
@@ -3704,44 +3823,10 @@ class FloatingAssistantView(
     android.util.Log.i(
         "ACSDebug",
         "reasoning read: $persistedEffort -> ${inputBar.reasoningEffort} (view=${System.identityHashCode(this)})")
-    // 未配置密钥的服务商加「⚠」前缀：否则用户切过去、发一条消息、收到
-    // 「未配置有效的 API 密钥」，要绕一圈才知道问题在哪。
-    val usable =
-        AgentModelConfigs.isProviderUsable(
-            providerId,
-            AgentOrchestrator.customBaseUrlFor(context, providerId),
-        )
-    // 模型入口在输入栏芯片（ChatInputBar 的 ModelIconButton）。它按 provider 列表
-    // 渲染选择面板，所以这里必须把**真实的**已配置服务商投影进去——空列表会弹出
-    // 一张没有内容的卡片（曾经就是这个问题）。
-    inputBar.modelName = agents.getAgent()
-    val currentModel = agents.getAgent()
-    // currentProvider 用于选中态与 logo 识别；models 里要含当前模型，
-    // 否则面板出现「服务商在列表里、正在用的模型却不在」的矛盾。
-    inputBar.currentProvider =
-        com.tom.rv2ide.artificial.agent.compose.components.independent.ProviderSelectionTarget(
-            id = providerId,
-            name = providerLabel,
-            isEnabled = usable,
-            models = if (currentModel.isBlank()) emptyList() else listOf(currentModel),
-            effectiveModel = currentModel,
-        )
-    inputBar.providers =
-        AssistantModelPicker.configuredProviderEntries(context).map { entry ->
-          com.tom.rv2ide.artificial.agent.compose.components.independent.ProviderSelectionTarget(
-              id = entry.id,
-              name = entry.label,
-              models = entry.models,
-              // 从已配置清单来的服务商必然可用（configuredProviders 已按同一判据筛过）。
-              isEnabled = true,
-              effectiveModel =
-                  if (entry.id == providerId && currentModel.isNotBlank()) {
-                    currentModel
-                  } else {
-                    entry.models.firstOrNull().orEmpty()
-                  },
-          )
-        }
+    val summary = AssistantModelPicker.summaryLabel(context)
+    inputBar.modelSummary = summary
+    inputBar.modelName = if (managed || agents.getProvider() == LocalModelEndpoint.PROVIDER_ID) summary
+        else agents.getAgent()
   }
 
   /**
@@ -3774,7 +3859,7 @@ class FloatingAssistantView(
    * 把输入栏装进 [binding.assistantInputBarCompose]。
    *
    * <p>状态全部读 [inputBar] 桥；动作直接闭包回本类既有方法（sendFromInput /
-   * onStopClicked / showModelPicker），与 XML 时代的点击监听一一对应。
+   * onStopClicked），选模入口由顶栏承载。
    * 附件的增删仍在 [AssistantInputFeatures]（已改为读写桥）。
    */
   private fun installInputBar() {
@@ -3814,7 +3899,8 @@ class FloatingAssistantView(
               { query, kind -> referenceCandidates(context, orchestrator, workspace, displayedConversationId, query, kind) }
             },
             onSend = ::sendFromInput,
-            onOptimizePrompt = if (bridge.canOptimize && !bridge.isBusy && bridge.rewriting == null) ::optimizeInputPrompt else null,
+            onLocalStartDecision = if (bridge.pendingLocalStart) bridge::finishLocalConfirmation else null,
+            onOptimizePrompt = if (!bridge.managedLocal && bridge.canOptimize && !bridge.isBusy && bridge.rewriting == null) ::optimizeInputPrompt else null,
             onCancelOptimize = if (bridge.rewriting != null) bridge::cancelRewrite else null,
             onUndoOptimize = if (bridge.canUndoRewrite && bridge.rewriting == null) bridge::restoreOriginal else null,
             onStop = { onStopClicked() },
@@ -3829,6 +3915,7 @@ class FloatingAssistantView(
             workStyle = bridge.configuration.workStyle,
             onWorkStyleChange = { next -> orchestrator.chatModeStore.setWorkStyle(next) },
             reasoningEffort = bridge.reasoningEffort,
+            reasoningEnabled = !bridge.managedLocal,
             onReasoningEffortChange = { next ->
               bridge.reasoningEffort = next
               // 落盘：推理强度是跨会话偏好，重建视图（点开/切全屏）后必须恢复。
@@ -3848,7 +3935,7 @@ class FloatingAssistantView(
               }
             },
             canUploadFiles = true,
-            canUploadImages = true,
+            canUploadImages = !bridge.managedLocal,
             onUploadFile = { inputFeatures.pickFileAttachment() },
             onUploadImage = { inputFeatures.pickImageAttachment() },
             onTakePhoto = { inputFeatures.pickImageAttachment() },
@@ -4049,16 +4136,10 @@ class FloatingAssistantView(
               ModelSelector(
                   sessionTitle = drawerSessions.value.firstOrNull { it.id == drawerActiveId.value }?.title
                       ?: context.getString(string.ai_assistant_title),
-                  provider = bridge.currentProvider ?: bridge.modelName?.let {
-                    ProviderSelectionTarget(id = "", name = it, isEnabled = true, models = listOf(it), effectiveModel = it)
-                  },
-                  providers = bridge.providers,
-                  modelMetadata = emptyMap(),
+                  model = bridge.modelName.orEmpty(),
+                  label = bridge.modelSummary,
                   modifier = Modifier.weight(1f).onboardingTarget(OnboardingStep.SELECT_MODEL),
-                  onSelectModel = { providerId, model ->
-                    AssistantModelPicker.applySelection(context, providerId, model)
-                    refreshModelLabel()
-                  },
+                  onClick = ::openModelPicker,
               )
             },
             onOpenDrawer = { toggleConversationPanel() },
@@ -5252,6 +5333,7 @@ class FloatingAssistantView(
    * 创建，cwd 就是这里选定的项目。
    */
   private fun beginNewConversation(projectDir: File?) {
+    cancelLocalSend()
     cancelProjectSelection()
     restoredOnce = true
     // 退订旧会话：新会话的历史为空，继续收旧会话的增量会让两个会话的内容混在

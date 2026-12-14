@@ -35,6 +35,10 @@ final class OpenAiMessageSerializer {
     }
 
     JSONArray messagesJson(List<ModelMessage> messages, boolean preserveReasoning) throws Exception {
+        return messagesJson(messages, preserveReasoning, false);
+    }
+
+    JSONArray messagesJson(List<ModelMessage> messages, boolean preserveReasoning, boolean textOnly) throws Exception {
         JSONArray array = new JSONArray();
         for (ModelMessage message : messages) {
             JSONObject object = new JSONObject();
@@ -49,8 +53,8 @@ final class OpenAiMessageSerializer {
                 // 改为把图片作为紧随其后的 user 消息投递后，同一模型能正确描述截图内容。
                 object.put("content", toolContentForModel(message));
                 array.put(object);
-                ImageInputPayload.Payload image =
-                        ImageInputPayload.fromImageResult(message.getRawInputJson());
+                ImageInputPayload.Payload image = textOnly ? null
+                        : ImageInputPayload.fromImageResult(message.getRawInputJson());
                 if (image != null) {
                     array.put(imageCarrierMessage(message, image));
                 }
@@ -69,7 +73,7 @@ final class OpenAiMessageSerializer {
                             .put("function", function));
                 }
                 object.put("tool_calls", toolCalls);
-            } else if ("user".equals(message.getRole()) && ImageInputPayload.fromRawInputJson(message.getRawInputJson()) != null) {
+            } else if (!textOnly && "user".equals(message.getRole()) && ImageInputPayload.fromRawInputJson(message.getRawInputJson()) != null) {
                 object.put("content", imageContent(message));
             } else {
                 object.put("content", message.getContent());

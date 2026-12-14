@@ -85,18 +85,20 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
 
     @Override
     public ModelCompletionResponse complete(ModelConfig config, List<ModelMessage> messages) throws ModelCompletionException {
+        ModelConfig managed = config.isManagedLocal() ? config : null;
         String raw = "";
         try {
             JSONObject body = new JSONObject();
             body.put("model", ModelContextParser.apiModelId(config));
-            body.put("messages", messageSerializer.messagesJson(messages));
+            body.put("messages", messageSerializer.messagesJson(messages, false, managed != null));
             body.put("temperature", 0.2);
             applyReasoningRequest(config, body, ModelRequestOptions.defaults());
 
             HashMap<String, String> headers = new HashMap<>();
             headers.put("Authorization", "Bearer " + config.getApiKey());
             OutboundHeaders.apply(headers, config);
-            raw = postJson(endpoint(config.getBaseUrl(), "/chat/completions"), body, headers);
+            checkManagedBudget(managed, body, headers, null);
+            raw = postJson(endpoint(config.getBaseUrl(), "/chat/completions"), body, headers, null, managed);
             JSONObject response = new JSONObject(raw);
             String text = response
                     .getJSONArray("choices")
@@ -110,6 +112,7 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
         } catch (ModelCompletionException e) {
             throw e;
         } catch (Exception e) {
+            if (managed != null) throw new ModelCompletionException("内置模型返回的响应无效。");
             logParseError("parse_openai_complete", raw, e);
             throw new ModelCompletionException("OpenAI compatible protocol parse failed: " + e.getMessage(), e);
         }
@@ -123,20 +126,30 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
             ModelCancellationToken cancellationToken,
             ModelRequestOptions options
     ) throws ModelCompletionException {
+        ModelConfig managed = config.isManagedLocal() ? config : null;
         ModelRequestOptions requestOptions = options == null ? ModelRequestOptions.defaults() : options;
         JSONObject body;
         try {
             body = new JSONObject();
             body.put("model", ModelContextParser.apiModelId(config));
-            body.put("messages", messageSerializer.messagesJson(messages, requestOptions.isPreserveReasoning()));
+            body.put("messages", messageSerializer.messagesJson(messages,
+                    managed == null && requestOptions.isPreserveReasoning(), managed != null));
             body.put("temperature", 0.2);
             body.put("stream", true);
-            if (!requestOptions.getTools().isEmpty()) {
-                body.put("tools", ToolInfo.toJsonArray(requestOptions.getTools()));
+            List<ToolInfo> tools = requestOptions.getTools();
+            if (managed != null) {
+                tools = new ArrayList<>(tools);
+                tools.removeIf(tool -> !config.allowsManagedProjectRead()
+                        || !com.tom.rv2ide.ai.tool.api.ToolNames.FILE_READ.equals(tool.getName()));
+                body.put("stream_options", new JSONObject().put("include_usage", true));
+            }
+            if (!tools.isEmpty()) {
+                body.put("tools", ToolInfo.toJsonArray(tools));
                 body.put("tool_choice", "auto");
             }
             applyReasoningRequest(config, body, requestOptions);
         } catch (Exception e) {
+            if (managed != null) throw new ModelCompletionException("无法构造内置模型请求。");
             throw new ModelCompletionException("OpenAI request build failed: " + e.getMessage(), e);
         }
 
@@ -155,7 +168,8 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
         com.tom.rv2ide.ai.protocol.AssistantCommitBuffer commitBuffer = new com.tom.rv2ide.ai.protocol.AssistantCommitBuffer();
 
         try {
-        postJsonSse(endpoint(config.getBaseUrl(), "/chat/completions"), body, headers, cancellationToken, (eventType, data) -> {
+        checkManagedBudget(managed, body, headers, cancellationToken);
+        postJsonSse(endpoint(config.getBaseUrl(), "/chat/completions"), body, headers, cancellationToken, managed, (eventType, data) -> {
             if ("[DONE]".equals(data.trim())) {
                 // **正常结束标记**：抛它让 readSse 立刻收尾，而不是继续读到 EOF。
                 // 见 AbstractHttpModelProtocol.readSse 的结束语义说明。
@@ -163,7 +177,8 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
             }
             JSONObject event = new JSONObject(data);
             if (event.has("error")) {
-                throw new ModelCompletionException("OpenAI stream error: " + describeError(event.opt("error")));
+                throw new ModelCompletionException(managed != null ? "内置模型生成失败。"
+                        : "OpenAI stream error: " + describeError(event.opt("error")));
             }
             // 部分兼容端点会在最后一个 chunk（含空 choices）携带 usage，先于 choices 处理。
             JSONObject usage = event.optJSONObject("usage");
@@ -224,7 +239,7 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
 
             // 本帧的 delta 已经处理完。若它带着 finish_reason，说明这是最后一帧 ——
             // 抛结束标记收尾，不再等 [DONE]（部分中转根本不发）。
-            if (!finishReason.isEmpty()) {
+            if (managed == null && !finishReason.isEmpty()) {
                 throw new SseStreamCompleteException();
             }
         });
@@ -241,15 +256,15 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
         return new ModelCompletionResponse(
                 text.toString(),
                 reasoning.toString(),
-                buildToolCalls(toolCallBuilders),
+                buildToolCalls(toolCallBuilders, managed == null),
                 usageInputTokens[0],
                 usageOutputTokens[0]
         );
         } catch (ModelCompletionException e) {
             throw attachPartial(e, commitBuffer);
         } catch (Exception e) {
-            throw attachPartial(
-                    new ModelCompletionException("OpenAI compatible protocol stream parse failed: " + e.getMessage(), e),
+            throw attachPartial(managed != null ? new ModelCompletionException("内置模型返回的流式响应无效。")
+                    : new ModelCompletionException("OpenAI compatible protocol stream parse failed: " + e.getMessage(), e),
                     commitBuffer);
         }
     }
@@ -389,7 +404,7 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
     return max < 0 ? max + 1 : Integer.MIN_VALUE;
   }
 
-  private List<ToolCall> buildToolCalls(Map<Integer, ToolCallBuilder> builders) {
+  private List<ToolCall> buildToolCalls(Map<Integer, ToolCallBuilder> builders, boolean logMalformed) {
     ArrayList<Integer> indexes = new ArrayList<>(builders.keySet());
     indexes.sort(Integer::compareTo);
     ArrayList<ToolCall> calls = new ArrayList<>();
@@ -400,7 +415,7 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
       }
       if (!builder.hasName()) {
         // 不静默丢弃：这类丢帧会让「模型什么都没做」变得无从排查
-        ErrorLog.record(
+        if (logMalformed) ErrorLog.record(
             "parse",
             "丢弃无 function.name 的 tool_call 增量",
             null,
@@ -430,6 +445,23 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
         ReasoningRequestStrategy strategy = reasoningStrategyRegistry.find(base, model);
         if (strategy != null) {
             strategy.apply(body, context);
+        }
+    }
+
+    private void checkManagedBudget(ModelConfig config, JSONObject body, Map<String, String> headers,
+                                    ModelCancellationToken cancellationToken) throws Exception {
+        if (config == null) return;
+        body.put("max_tokens", config.getMaxOutputTokens());
+        // 和生成使用同一份消息、工具定义、模板；不用字符数冒充分词结果。
+        String raw = postJson(ModelConfig.MANAGED_LOCAL_BASE_URL + "/chat/completions/input_tokens",
+                body, headers, cancellationToken, config);
+        if (cancellationToken != null && cancellationToken.isCancelled()) {
+            throw new ModelCompletionException("请求已取消");
+        }
+        int tokens = new JSONObject(raw).optInt("input_tokens", -1);
+        if (tokens <= 0) throw new ModelCompletionException("无法确认内置模型的输入长度。");
+        if (tokens > config.getContextSize() - config.getMaxOutputTokens()) {
+            throw new ModelCompletionException("context_length_exceeded：内置模型上下文不足，请缩短输入、减少引用或新建会话。");
         }
     }
 

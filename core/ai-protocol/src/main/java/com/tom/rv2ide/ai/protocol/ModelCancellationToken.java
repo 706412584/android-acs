@@ -59,4 +59,10 @@ public final class ModelCancellationToken {
             callback.run();
         }
     }
+
+    public void removeOnCancel(Runnable callback) {
+        synchronized (listeners) {
+            listeners.remove(callback);
+        }
+    }
 }

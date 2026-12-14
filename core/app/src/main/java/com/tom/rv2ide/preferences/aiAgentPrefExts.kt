@@ -94,6 +94,7 @@ class AIAgentPreferencesScreen(
     if (children.isEmpty()) {
       addPreference(AIAgentEnabled())
       addPreference(CurrentAssistantModelPreference())
+      addPreference(LocalModelsPreference())
       addPreference(ProvidersPage())
       addPreference(ToolsPage())
       addPreference(CapabilitiesPage())
@@ -115,9 +116,21 @@ private class CurrentAssistantModelPreference(
   }
 
   override fun onPreferenceClick(preference: Preference): Boolean {
-    com.tom.rv2ide.artificial.agent.AssistantModelPicker.show(preference.context, onChanged = {
-      preference.summary = com.tom.rv2ide.artificial.agent.AssistantModelPicker.summaryLabel(preference.context)
-    })
+    com.tom.rv2ide.artificial.agent.AssistantModelPicker.open(preference.context)
+    return true
+  }
+}
+
+@Parcelize
+private class LocalModelsPreference(
+    override val key: String = "idepref_assistant_local_models",
+    override val title: Int = R.string.acs_local_model,
+    override val summary: Int? = R.string.acs_local_settings_summary,
+) : SimplePreference() {
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.start(
+        preference.context,
+        com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.SECTION_LOCAL_MODELS)
     return true
   }
 }

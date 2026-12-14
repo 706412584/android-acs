@@ -43,6 +43,11 @@ public final class ModelConfig {
     public static final String SLOT_HAIKU = "haiku";
     public static final String SLOT_SONNET = "sonnet";
     public static final String SLOT_OPUS = "opus";
+    public static final String MANAGED_LOCAL_HOST = "127.0.0.1";
+    public static final int MANAGED_LOCAL_PORT = 38080;
+    public static final String MANAGED_LOCAL_BASE_URL =
+            "http://" + MANAGED_LOCAL_HOST + ":" + MANAGED_LOCAL_PORT + "/v1";
+    private static final int MANAGED_LOCAL_OUTPUT_TOKENS = 512;
 
     private final String id;
     private final String name;
@@ -62,6 +67,8 @@ public final class ModelConfig {
     private final String userAgent;
     /** 额外出站请求头（键值），随模型请求一起发送；空表表示无。 */
     private final java.util.Map<String, String> extraHeaders;
+    private final java.util.function.BooleanSupplier managedLease;
+    private final boolean managedProjectRead;
 
     /**
      * 显式带上 contextSize 的构造函数。新代码请优先使用 {@link Builder}。
@@ -126,6 +133,21 @@ public final class ModelConfig {
             String userAgent,
             java.util.Map<String, String> extraHeaders
     ) {
+        this(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
+                compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize,
+                groupId, slotRole, userAgent, extraHeaders, null, false);
+    }
+
+    private ModelConfig(
+            String id, String name, ModelProtocolType protocolType, String providerLabel,
+            String baseUrl, String apiKey, String modelId, int toolCallLimit,
+            boolean compressionModelEnabled, boolean compressionModelAuto, String compressionModelId,
+            int contextSize, String groupId, String slotRole, String userAgent,
+            java.util.Map<String, String> extraHeaders, java.util.function.BooleanSupplier managedLease,
+            boolean managedProjectRead
+    ) {
+        this.managedLease = managedLease;
+        this.managedProjectRead = managedProjectRead;
         this.id = Strings.nullToEmpty(id);
         this.name = Strings.nullToEmpty(name);
         this.protocolType = protocolType == null ? ModelProtocolType.OPENAI_COMPATIBLE : protocolType;
@@ -152,22 +174,39 @@ public final class ModelConfig {
     }
 
     private ModelConfig(Builder builder) {
-        this.id = Strings.nullToEmpty(builder.id);
-        this.name = Strings.nullToEmpty(builder.name);
-        this.protocolType = builder.protocolType == null ? ModelProtocolType.OPENAI_COMPATIBLE : builder.protocolType;
-        this.providerLabel = builder.providerLabel == null ? this.protocolType.getLabel() : builder.providerLabel;
-        this.baseUrl = Strings.nullToEmpty(builder.baseUrl);
-        this.apiKey = Strings.nullToEmpty(builder.apiKey);
-        this.modelId = Strings.nullToEmpty(builder.modelId);
-        this.toolCallLimit = normalizeToolCallLimit(builder.toolCallLimit);
-        this.compressionModelEnabled = builder.compressionModelEnabled && this.protocolType.supportsDedicatedCompression();
-        this.compressionModelAuto = builder.compressionModelAuto;
-        this.compressionModelId = Strings.nullToEmpty(builder.compressionModelId).trim();
-        this.contextSize = builder.contextSize < 0 ? CONTEXT_SIZE_UNSET : builder.contextSize;
-        this.groupId = Strings.nullToEmpty(builder.groupId);
-        this.slotRole = Strings.nullToEmpty(builder.slotRole);
-        this.userAgent = Strings.nullToEmpty(builder.userAgent).trim();
-        this.extraHeaders = immutableHeaders(builder.extraHeaders);
+        this(builder.id, builder.name, builder.protocolType, builder.providerLabel,
+                builder.baseUrl, builder.apiKey, builder.modelId, builder.toolCallLimit,
+                builder.compressionModelEnabled, builder.compressionModelAuto, builder.compressionModelId,
+                builder.contextSize, builder.groupId, builder.slotRole, builder.userAgent, builder.extraHeaders);
+    }
+
+    /** 仅由当前就绪代次构造；不能从服务商配置反序列化得到。 */
+    public static ModelConfig managedLocal(String id, String name, String label, String key,
+                                           String alias, int contextSize, boolean allowProjectRead,
+                                           java.util.function.BooleanSupplier lease) {
+        if (key == null || key.isEmpty() || contextSize <= MANAGED_LOCAL_OUTPUT_TOKENS || lease == null) {
+            throw new IllegalArgumentException("内置模型缺少运行凭据或上下文配置");
+        }
+        return new ModelConfig(id, name, ModelProtocolType.OPENAI_COMPATIBLE, label,
+                MANAGED_LOCAL_BASE_URL, key, alias, 4, false, true, "", contextSize,
+                "", "", "", java.util.Collections.emptyMap(), lease, allowProjectRead);
+    }
+
+    public boolean isManagedLocal() {
+        return managedLease != null;
+    }
+
+    public boolean isManagedLocalReady() {
+        return managedLease != null && managedLease.getAsBoolean();
+    }
+
+    public boolean allowsManagedProjectRead() {
+        return managedProjectRead;
+    }
+
+    /** 0 表示沿用服务商默认值，不发送 max_tokens。 */
+    public int getMaxOutputTokens() {
+        return isManagedLocal() ? MANAGED_LOCAL_OUTPUT_TOKENS : 0;
     }
 
     public static Builder builder(String id, String name, ModelProtocolType protocolType,
@@ -347,29 +386,30 @@ public final class ModelConfig {
     public ModelConfig withId(String nextId) {
         return new ModelConfig(nextId, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize, groupId, slotRole,
-                userAgent, extraHeaders);
+                userAgent, extraHeaders, managedLease, managedProjectRead);
     }
 
     public ModelConfig withModelId(String nextModelId) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, nextModelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize, groupId, slotRole,
-                userAgent, extraHeaders);
+                userAgent, extraHeaders, managedLease, managedProjectRead);
     }
 
     /** 返回一个更新了 contextSize 的副本。 */
     public ModelConfig withContextSize(int nextContextSize) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, nextContextSize, groupId, slotRole,
-                userAgent, extraHeaders);
+                userAgent, extraHeaders, managedLease, managedProjectRead);
     }
 
     public ModelConfig withGroup(String nextGroupId, String nextSlotRole) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize,
-                nextGroupId, nextSlotRole, userAgent, extraHeaders);
+                nextGroupId, nextSlotRole, userAgent, extraHeaders, managedLease, managedProjectRead);
     }
 
     public JSONObject toJson() throws JSONException {
+        if (isManagedLocal()) throw new IllegalStateException("不能持久化内置模型运行配置");
         JSONObject object = new JSONObject();
         object.put("id", id);
         object.put("name", name);

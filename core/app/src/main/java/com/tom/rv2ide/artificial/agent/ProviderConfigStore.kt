@@ -250,8 +250,8 @@ class ProviderConfigStore(private val context: Context) {
       listeners.remove(listener)
     }
 
-    /** 广播一次变更。任何写入路径（[save]）落盘后调用。 */
-    private fun notifyChanged() {
+    /** 记录或旧版外接偏好保存后，通知所有已打开的选模宿主。 */
+    internal fun notifyChanged() {
       for (listener in listeners) {
         try {
           listener.onProviderConfigChanged()
@@ -268,11 +268,7 @@ class ProviderConfigStore(private val context: Context) {
 /**
  * 服务商配置变更监听器（进程内，不跨进程）。
  *
- * <p><b>为什么需要它</b>：`FloatingAssistantView` 的服务商选择列表（`inputBar.providers`）
- * 只在面板 attach / open 时构建一次。用户在设置页新增服务商后回到对话面板——
- * 面板不重建（侧栏 Fragment 不重走 onViewCreated），列表还是旧的，**必须重启应用
- * 才能看到新服务商**（实测反馈）。有了这条通知，写入方（设置页）落盘即广播，
- * 已打开的视图就地刷新。
+ * <p>从独立选模页或服务商管理页返回时，已打开的侧栏不会重建，需主动通知它刷新模型标签。
  *
  * <p>顶层声明（不在 [ProviderConfigStore] 的 companion 里）：嵌套在 companion 中的
  * `fun interface` 在被其它文件以 `ProviderConfigStore.OnChanged` 引用时解析不到
