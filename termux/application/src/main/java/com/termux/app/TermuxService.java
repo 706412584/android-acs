@@ -40,6 +40,7 @@ import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.shared.termux.settings.properties.TermuxAppSharedProperties;
 import com.termux.shared.termux.shell.TermuxShellManager;
 import com.termux.shared.termux.shell.TermuxShellUtils;
+import com.termux.shared.shell.command.environment.IShellEnvironment;
 import com.termux.shared.termux.shell.command.environment.TermuxShellEnvironment;
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.terminal.TermuxTerminalSessionClientBase;
@@ -592,6 +593,19 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
     /** Create a {@link TermuxSession}. */
     @Nullable
     public synchronized TermuxSession createTermuxSession(ExecutionCommand executionCommand) {
+        return createTermuxSession(executionCommand, new TermuxShellEnvironment());
+    }
+
+    /**
+     * Create a {@link TermuxSession} with a custom environment.
+     *
+     * <p>{@link TermuxShellEnvironment} injects the termux-exec {@code LD_PRELOAD}, which
+     * rewrites execve paths and breaks programs that are not Termux packages（例如 proot）。
+     * 需要另一套环境的会话（如 Ubuntu 容器）用这个重载传入自己的 {@link IShellEnvironment}。
+     */
+    @Nullable
+    public synchronized TermuxSession createTermuxSession(
+        ExecutionCommand executionCommand, @NonNull IShellEnvironment shellEnvironment) {
         if (executionCommand == null) return null;
 
         Logger.logDebug(LOG_TAG, "Creating \"" + executionCommand.getCommandIdAndLabelLogString() + "\" TermuxSession");
@@ -611,7 +625,7 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         // Otherwise if command was manually started by the user like by adding a new terminal session,
         // then no need to set stdout
         TermuxSession newTermuxSession = TermuxSession.execute(this, executionCommand, getTermuxTerminalSessionClient(),
-            this, new TermuxShellEnvironment(), null, executionCommand.isPluginExecutionCommand);
+            this, shellEnvironment, null, executionCommand.isPluginExecutionCommand);
         if (newTermuxSession == null) {
             Logger.logError(LOG_TAG, "Failed to execute new TermuxSession command for:\n" + executionCommand.getCommandIdAndLabelLogString());
             // If the execution command was started for a plugin, then process the error

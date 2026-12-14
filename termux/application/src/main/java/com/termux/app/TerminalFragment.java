@@ -78,6 +78,7 @@ import com.termux.terminal.TextStyle;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl;
+import com.tom.rv2ide.terminal.UbuntuSessions;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -323,6 +324,17 @@ public class TerminalFragment extends Fragment implements ServiceConnection {
         if (drawerNewSessionButton != null) {
             drawerNewSessionButton.setOnClickListener(v -> {
                 createNewSession();
+                if (drawerLayout != null) drawerLayout.closeDrawers();
+            });
+        }
+
+        View drawerUbuntuSessionButton = rootView.findViewById(R.id.new_ubuntu_session_button);
+        if (drawerUbuntuSessionButton != null) {
+            drawerUbuntuSessionButton.setOnClickListener(v -> {
+                TermuxSession ubuntuSession = UbuntuSessions.create(requireActivity(), mTermuxService);
+                if (ubuntuSession != null && mTermuxService != null) {
+                    switchToSession(mTermuxService.getTermuxSessions().indexOf(ubuntuSession));
+                }
                 if (drawerLayout != null) drawerLayout.closeDrawers();
             });
         }

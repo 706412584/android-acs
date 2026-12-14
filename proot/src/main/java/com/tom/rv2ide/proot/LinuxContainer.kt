@@ -107,14 +107,28 @@ class LinuxContainer(
   fun terminalEnvironment(): Map<String, String> = layout.containerEnvironment()
 
   /**
-   * 终端会话的启动参数：进入交互 shell，工作区绑定到 [CONTAINER_WORKSPACE]。
+   * 终端会话的启动参数：进入交互 shell。
+   *
+   * <p>默认把工作区绑定到 [CONTAINER_WORKSPACE]（独立助手用）。IDE 的终端希望
+   * 项目目录保持原路径，传入 `bindings = [Binding.same(项目目录)]` 与
+   * `workDir = 项目目录` 即可，对象是同一个方法。
    *
    * @param guestCommand 要执行的客户机命令，例如 `listOf("/bin/bash", "-l")`
+   * @param bindings 目录绑定
+   * @param workDir 容器内的初始工作目录，必须已由 [bindings] 或镜像本身提供
+   * @param fakeProcBinds 可选的 `/proc` 替身绑定（见 [FakeProcFiles]）。终端会话里用户会跑
+   *   `ps`、`top`，没有替身时 App 无权读的那几个文件会让这些命令报错
    */
-  fun terminalArgv(guestCommand: List<String>): List<String> =
+  fun terminalArgv(
+      guestCommand: List<String>,
+      bindings: List<Binding> = listOf(Binding(workspace.absolutePath, CONTAINER_WORKSPACE)),
+      workDir: String = CONTAINER_WORKSPACE,
+      fakeProcBinds: List<String> = emptyList(),
+  ): List<String> =
       layout.buildArgv(
-          bindings = listOf(Binding(workspace.absolutePath, CONTAINER_WORKSPACE)),
-          workDir = CONTAINER_WORKSPACE,
+          bindings = bindings,
+          fakeProcBinds = fakeProcBinds,
+          workDir = workDir,
           guestCommand = guestCommand,
       )
 

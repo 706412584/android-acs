@@ -31,6 +31,7 @@ import com.termux.app.terminal.TermuxTerminalSessionActivityClient
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession
 import com.tom.rv2ide.terminal.IdeTerminalSessionClient
 import com.tom.rv2ide.terminal.IdesetupSession
+import com.tom.rv2ide.terminal.UbuntuSessions
 import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.flashError
 import org.slf4j.LoggerFactory
@@ -65,6 +66,9 @@ class TerminalActivity : TermuxActivity() {
     controller.isAppearanceLightStatusBars = false
     super.onCreate(savedInstanceState)
     canAddNewSessions = savedInstanceState?.getBoolean(KEY_TERMINAL_CAN_ADD_SESSIONS, true) ?: true
+    findViewById<View>(R.id.new_ubuntu_session_button)?.setOnClickListener {
+      createUbuntuSession()
+    }
   }
 
   override fun onCreateTerminalSessionClient(): TermuxTerminalSessionActivityClient {
@@ -116,6 +120,12 @@ class TerminalActivity : TermuxActivity() {
         existingSession,
         launchFailsafe,
     )
+  }
+
+  /** 新建 Ubuntu（proot）会话并切换到它；未安装时的引导由 [UbuntuSessions] 负责。 */
+  private fun createUbuntuSession() {
+    val session = UbuntuSessions.create(this, termuxService) ?: return
+    termuxTerminalSessionClient.setCurrentSession(session.terminalSession)
   }
 
   private fun addIdesetupSession(args: Array<String>) {

@@ -38,6 +38,7 @@ import java.io.File
 class FakeProcFiles private constructor(
     /** 替身文件所在的目录。 */
     private val dir: File,
+    private val isAlive: () -> Boolean,
     private val elapsedRealtime: () -> Long,
     private val currentTimeMillis: () -> Long,
     private val processorCount: Int,
@@ -58,9 +59,14 @@ class FakeProcFiles private constructor(
      * @param cacheDir 替身文件的存放位置，各实例在它下面各有自己的子目录
      * @param key 实例标识，同时用于子目录名。必须每个实例唯一
      */
+    /**
+     * @param isAlive 返回 false 后刷新线程自行退出。终端会话的生命周期由会话决定，
+     *   没有显式的 [close] 调用点，靠它让线程随会话结束
+     */
     fun open(
         cacheDir: File,
         key: String,
+        isAlive: () -> Boolean = { true },
         elapsedRealtime: () -> Long = { android.os.SystemClock.elapsedRealtime() },
         currentTimeMillis: () -> Long = { System.currentTimeMillis() },
         processorCount: Int = Runtime.getRuntime().availableProcessors(),
@@ -68,6 +74,7 @@ class FakeProcFiles private constructor(
     ): FakeProcFiles =
         FakeProcFiles(
             File(cacheDir, "proot-fakeproc/$key"),
+            isAlive,
             elapsedRealtime,
             currentTimeMillis,
             processorCount,
@@ -95,7 +102,7 @@ class FakeProcFiles private constructor(
     binds = FILES.map { "${File(dir, it).absolutePath}:/proc/$it" }
     thread =
         Thread({
-              while (!closed) {
+              while (!closed && isAlive()) {
                 // close() 会中断这次睡眠，中断只用于让线程尽快退出，不是错误。
                 runCatching {
                   refresh()

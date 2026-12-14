@@ -882,6 +882,11 @@
   <string name="msg_enable_ide_logs">If checked IDE Logs will be enabled</string>
   <string name="msg_ide_logs_disabled">Logs are disabled. \nTo re-enable them, navigate to Settings -> Developer Options and check the "IDE logs" switch</string>
   <string name="terminal_bstab">Terminal</string>
+  <string name="terminal_ubuntu_session">Ubuntu</string>
+  <string name="terminal_ubuntu_session_title">Ubuntu (proot)</string>
+  <string name="terminal_ubuntu_not_installed">The Ubuntu environment is not installed yet. Install it in Build Environment → Tools, then try again.</string>
+  <string name="terminal_ubuntu_no_proot">This build has no proot for this device architecture (missing %1$s).</string>
+  <string name="terminal_ubuntu_go_install">Install</string>
   <!-- AndroidIDE-R -->
   <string name="discussions_on_qq">Discussions on QQ</string>
   <string name="idepref_installViaShizuku_title">Install Via Shizuku</string>

@@ -851,6 +851,11 @@
   <string name="msg_enable_ide_logs">如果选中，将启用 IDE 日志</string>
   <string name="msg_ide_logs_disabled">日志已禁用。\n要重新启用它们，请导航至 “设置” -> “开发人员选项” 并检查 “IDE 日志” 开关</string>
   <string name="terminal_bstab">终端</string>
+  <string name="terminal_ubuntu_session">Ubuntu</string>
+  <string name="terminal_ubuntu_session_title">Ubuntu（proot）</string>
+  <string name="terminal_ubuntu_not_installed">Ubuntu 环境尚未安装。请先在「构建环境 → Tools」里安装，再重试。</string>
+  <string name="terminal_ubuntu_no_proot">当前安装包不含本机架构的 proot（缺少 %1$s）。</string>
+  <string name="terminal_ubuntu_go_install">去安装</string>
   <!-- AndroidIDE-R -->
   <string name="discussions_on_qq">QQ 讨论组</string>
   <string name="idepref_installViaShizuku_title">通过 Shizuku 安装</string>

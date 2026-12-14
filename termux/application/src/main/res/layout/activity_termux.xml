@@ -78,6 +78,15 @@
             android:layout_weight="1"
             android:text="@string/action_new_session" />
         </LinearLayout>
+
+        <!-- 新建 Ubuntu（proot）会话。未安装环境时点击会给出安装引导。 -->
+        <com.google.android.material.button.MaterialButton
+          android:id="@+id/new_ubuntu_session_button"
+          style="@style/Widget.Material3.Button.TextButton"
+          android:textAllCaps="true"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="@string/terminal_ubuntu_session_title" />
       </LinearLayout>
 
     </androidx.drawerlayout.widget.DrawerLayout>

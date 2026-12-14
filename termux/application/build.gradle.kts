@@ -60,6 +60,8 @@ dependencies {
     implementation(projects.core.projects)
     implementation(projects.core.common)
     implementation(projects.core.resources)
+    // Ubuntu（proot）会话的容器运行时。
+    implementation(projects.proot)
     implementation(projects.termux.view)
     implementation(projects.termux.shared)
     implementation(projects.utilities.preferences)
