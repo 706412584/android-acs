@@ -38,9 +38,7 @@ internal class LocalModelApt(context: Context, private val directory: File) {
   enum class PrefixState { READY, EMPTY, DAMAGED }
 
   fun prefixState(): PrefixState {
-    if (prefix.canonicalFile != File("/data/data/dev.acs.ide/files/usr").canonicalFile) {
-      return PrefixState.DAMAGED
-    }
+    if (!isExpectedPrefix(prefix, File(EXPECTED_PREFIX))) return PrefixState.DAMAGED
     if (statusFile.isFile && listOf("apt-get", "dpkg", "dpkg-query", "dpkg-deb").all {
           File(prefix, "bin/$it").canExecute()
         }) return PrefixState.READY
@@ -232,6 +230,15 @@ internal class LocalModelApt(context: Context, private val directory: File) {
   companion object {
     private const val PACKAGE = "acs-llama-server"
     private const val ARCH = "aarch64"
+    private const val EXPECTED_PREFIX = "/data/data/dev.acs.ide/files/usr"
+
+    /**
+     * 运行时包按 [EXPECTED_PREFIX] 编译，前缀必须就是那个目录。按文件身份（设备号 + inode）比较，
+     * 不比较路径字符串：新系统的应用挂载命名空间里 `/data/user/0` 是 bind mount 而非符号链接，
+     * `canonicalFile` 不会把它解析成 `/data/data`。任一方不存在或无法访问时视为不一致。
+     */
+    internal fun isExpectedPrefix(prefix: File, expected: File): Boolean =
+        runCatching { Files.isSameFile(prefix.toPath(), expected.toPath()) }.getOrDefault(false)
     private const val DIRECT = "https://github.com/706412584/android-acs/raw/dev/apt"
     private const val GITEE = "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/apt"
 

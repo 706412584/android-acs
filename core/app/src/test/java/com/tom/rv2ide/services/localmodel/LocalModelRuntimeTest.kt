@@ -219,6 +219,25 @@ class LocalModelRuntimeTest {
     assertFalse(LocalModelApt.onlyRuntimeChanges(safe, "1.1.1-1+acs2"))
   }
 
+  @Test fun prefixMatchesByFileIdentityNotPathString() {
+    val prefix = temporary.newFolder("files", "usr")
+    assertTrue(LocalModelApt.isExpectedPrefix(prefix, prefix))
+    // 路径字符串不同但是同一目录：对应 /data/user/0 被 bind mount 到 /data 的情形。
+    assertTrue(LocalModelApt.isExpectedPrefix(File(prefix.parentFile, "./usr"), prefix))
+    assertFalse(LocalModelApt.isExpectedPrefix(temporary.newFolder("other"), prefix))
+    assertFalse(LocalModelApt.isExpectedPrefix(File(temporary.root, "missing"), prefix))
+    assertFalse(LocalModelApt.isExpectedPrefix(prefix, File(temporary.root, "missing")))
+  }
+
+  @Test fun prefixMatchesThroughSymbolicLink() {
+    val prefix = temporary.newFolder("real", "usr")
+    val link = File(temporary.root, "link")
+    val created = runCatching { java.nio.file.Files.createSymbolicLink(link.toPath(), prefix.toPath()) }.isSuccess
+    org.junit.Assume.assumeTrue("symbolic links unavailable on this host", created)
+    assertTrue(LocalModelApt.isExpectedPrefix(link, prefix))
+    assertFalse(LocalModelApt.isExpectedPrefix(link, temporary.newFolder("elsewhere")))
+  }
+
   private fun runtime(launch: (ProcessBuilder) -> Process, open: (String) -> HttpURLConnection,
       checkPort: () -> Unit = {}): LocalModelRuntime = LocalModelRuntime(File(temporary.root, "run"),
       42, launch, open, checkPort, { File.createTempFile("key-", ".txt", it) })
