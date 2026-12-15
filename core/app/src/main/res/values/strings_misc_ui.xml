@@ -169,7 +169,12 @@
   <string name="tools_ubuntu_unavailable">This build has no proot for this device architecture.</string>
   <string name="tools_ubuntu_confirm">Downloads the official rootfs (about 35 MB) from an Ubuntu mirror, verifies SHA-256, and extracts it into the app private storage. Needs network.</string>
   <string name="tools_ubuntu_installed_size">Installed · uses %s</string>
+  <string name="tools_ubuntu_checking">Checking Ubuntu status. This will refresh when any running task finishes…</string>
   <string name="tools_ubuntu_base_tools">Install basic tools</string>
+  <string name="tools_ubuntu_base_remove">Uninstall basic tools</string>
+  <string name="tools_ubuntu_base_remove_confirm">Remove only these tools from the current Ubuntu environment:\n%1$s\n\nKeep Ubuntu, certificates, time zone data, process utilities and packages shared with other installed components.</string>
+  <string name="tools_ubuntu_base_unknown">Cannot read basic tools status</string>
+  <string name="tools_ubuntu_remove_environment">Uninstall Ubuntu environment</string>
   <string name="tools_ubuntu_base_title">Ubuntu basic tools</string>
   <string name="tools_ubuntu_base_confirm">Installs curl, wget, git, python3-pip and other common tools with apt inside Ubuntu, and sets the time zone to match the phone. Needs network.</string>
   <string name="tools_ubuntu_uninstall_confirm">Deletes the Ubuntu environment and everything installed in it. If Ubuntu is the default shell backend, it switches back to Termux. This cannot be undone.</string>

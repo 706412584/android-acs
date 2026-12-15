@@ -174,7 +174,12 @@
   <string name="tools_ubuntu_unavailable">当前安装包不含本机架构的 proot。</string>
   <string name="tools_ubuntu_confirm">从 Ubuntu 镜像站下载官方 rootfs（约 35MB），校验 SHA-256 后解压到应用私有目录。需要联网。</string>
   <string name="tools_ubuntu_installed_size">已安装 · 占用 %s</string>
+  <string name="tools_ubuntu_checking">正在检查 Ubuntu 状态，已有任务结束后会自动刷新…</string>
   <string name="tools_ubuntu_base_tools">安装基础工具</string>
+  <string name="tools_ubuntu_base_remove">卸载基础工具</string>
+  <string name="tools_ubuntu_base_remove_confirm">仅从当前 Ubuntu 卸载以下工具：\n%1$s\n\n保留 Ubuntu 环境、证书、时区、进程工具及其他已装组件共用的包。</string>
+  <string name="tools_ubuntu_base_unknown">无法读取基础工具状态</string>
+  <string name="tools_ubuntu_remove_environment">卸载 Ubuntu 环境</string>
   <string name="tools_ubuntu_base_title">Ubuntu 基础工具</string>
   <string name="tools_ubuntu_base_confirm">在 Ubuntu 里用 apt 安装 curl、wget、git、python3-pip 等常用工具，并把时区设为与手机一致。需要联网。</string>
   <string name="tools_ubuntu_uninstall_confirm">删除 Ubuntu 环境以及其中安装的全部软件。默认 shell 后端是 Ubuntu 时会改回 Termux。不可撤销。</string>

@@ -139,29 +139,33 @@ class ToolsManagerFragment : Fragment() {
 
     container.addEnvironmentDivider()
 
-    // Ubuntu（proot）：已安装时右侧是「更多」按钮，菜单里是安装基础工具与卸载。
-    // 支持 arm64 与 v7a，所以不可用时的文案不能用通用的「仅 arm64 可用」。
+    // 重进页面时，后台 apt 可能仍持有 rootfs 锁。连查询激活目录也必须离开主线程。
     val appContext = requireContext().applicationContext
-    val ubuntuInstalled = UbuntuEnvironment.isInstalled(appContext)
-    val ubuntuRow =
-        addToolRow(
-            container,
-            title = getString(R.string.tools_ubuntu_title),
-            meta = getString(R.string.tools_ubuntu_meta),
-            installed = ubuntuInstalled,
-            unavailable = !UbuntuEnvironment.isSupported(appContext),
-            icon = R.drawable.logo_ubuntu,
-            unavailableMeta = getString(R.string.tools_ubuntu_unavailable),
-            onMore = { anchor -> showUbuntuMenu(anchor) },
-        ) { confirmInstall(R.string.tools_ubuntu_title, R.string.tools_ubuntu_confirm,
+    val ubuntuRow = createToolRow(container, getString(R.string.tools_ubuntu_title), R.drawable.logo_ubuntu)
+    ubuntuRow.versionMeta.setText(R.string.tools_ubuntu_checking)
+    viewLifecycleOwner.lifecycleScope.launch {
+      val (supported, installed) = withContext(Dispatchers.IO) {
+        val ubuntu = UbuntuEnvironment.container(appContext)
+        val supported = ubuntu.isProotAvailable
+        supported to (supported && ubuntu.isRootfsInstalled)
+      }
+      if (ubuntuRow.root.parent !== container) return@launch
+      bindToolRow(
+          ubuntuRow,
+          meta = getString(R.string.tools_ubuntu_meta),
+          installed = installed,
+          unavailable = !supported,
+          unavailableMeta = getString(R.string.tools_ubuntu_unavailable),
+          onMore = ::showUbuntuMenu,
+      ) {
+        confirmInstall(R.string.tools_ubuntu_title, R.string.tools_ubuntu_confirm,
             R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
           withContext(Dispatchers.IO) { UbuntuEnvironment.install(appContext, log::append) }
-        } }
-    if (ubuntuInstalled) {
-      // 统计要遍历上万个文件，放到后台；算完再回填，界面先显示「已安装」。
-      viewLifecycleOwner.lifecycleScope.launch {
+        }
+      }
+      if (installed) {
         val bytes = withContext(Dispatchers.IO) { UbuntuEnvironment.diskUsageBytes(appContext) }
-        if (_binding != null) {
+        if (ubuntuRow.root.parent === container) {
           ubuntuRow.versionMeta.text =
               getString(R.string.tools_ubuntu_installed_size, com.tom.rv2ide.utils.MirrorSources.sizeText(bytes))
         }
@@ -201,10 +205,6 @@ class ToolsManagerFragment : Fragment() {
    *
    * @param icon 行首图标。布局里的默认图标是 Java 的，每一行都必须显式指定
    * @param keepIconColors 位图品牌图标（Flutter、React Native）不着色，否则会被染成纯色剪影
-   * @param unavailableMeta 不可用时的说明；为 null 时用通用的「仅 arm64 设备可用」
-   * @param onMore 已安装时右侧显示「更多」按钮并调用它（与 JDK 标签页的已安装行一致）；
-   *   为 null 时已安装的行没有按钮
-   * @return 这一行的视图，调用方可以稍后更新描述（例如异步算出的占用空间）
    */
   private fun addToolRow(
       container: LinearLayout,
@@ -214,9 +214,17 @@ class ToolsManagerFragment : Fragment() {
       unavailable: Boolean,
       @DrawableRes icon: Int,
       keepIconColors: Boolean = false,
-      unavailableMeta: String? = null,
-      onMore: ((View) -> Unit)? = null,
       onInstall: () -> Unit,
+  ) {
+    val row = createToolRow(container, title, icon, keepIconColors)
+    bindToolRow(row, meta, installed, unavailable, onInstall = onInstall)
+  }
+
+  private fun createToolRow(
+      container: LinearLayout,
+      title: String,
+      @DrawableRes icon: Int,
+      keepIconColors: Boolean = false,
   ): LayoutBuildEnvironmentVersionBinding {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     row.versionIcon.isVisible = true
@@ -224,9 +232,23 @@ class ToolsManagerFragment : Fragment() {
     if (keepIconColors) {
       row.versionIcon.imageTintList = null
     }
+    row.versionTitle.text = title
+    container.addView(row.root)
+    return row
+  }
+
+  private fun bindToolRow(
+      row: LayoutBuildEnvironmentVersionBinding,
+      meta: String,
+      installed: Boolean,
+      unavailable: Boolean,
+      unavailableMeta: String? = null,
+      onMore: ((View) -> Unit)? = null,
+      onInstall: () -> Unit,
+  ) {
+    val title = row.versionTitle.text
     row.versionIcon.environmentBackground(
         if (installed) R.attr.colorPrimaryContainer else R.attr.colorSurfaceContainerLow)
-    row.versionTitle.text = title
     row.versionMeta.text =
         when {
           installed -> getString(R.string.tools_installed)
@@ -254,21 +276,43 @@ class ToolsManagerFragment : Fragment() {
       row.versionAction.setTextColor(MaterialColors.getColor(row.root, R.attr.colorOnPrimaryContainer))
       row.versionAction.setOnClickListener { onInstall() }
     }
-    container.addView(row.root)
-    return row
   }
 
   /** 已安装 Ubuntu 时「更多」按钮的菜单：基础工具、服务、组件、存储、快照、镜像与审计。 */
   private fun showUbuntuMenu(anchor: View) {
     if (!host.canStartOperation()) return
     val appContext = requireContext().applicationContext
+    viewLifecycleOwner.lifecycleScope.launch {
+      anchor.isEnabled = false
+      val state = try {
+        withContext(Dispatchers.IO) { UbuntuEnvironment.baseToolsState(appContext) }
+      } finally {
+        anchor.isEnabled = true
+      }
+      if (!isResumed || !anchor.isShown || !host.canStartOperation()) return@launch
+      openUbuntuMenu(anchor, state)
+    }
+  }
+
+  private fun openUbuntuMenu(anchor: View, state: UbuntuEnvironment.BaseToolsState?) {
+    val appContext = requireContext().applicationContext
     PopupMenu(requireContext(), anchor).apply {
-      menu.add(R.string.tools_ubuntu_base_tools).setOnMenuItemClickListener {
-        confirmInstall(R.string.tools_ubuntu_base_title, R.string.tools_ubuntu_base_confirm,
-            R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
-          withContext(Dispatchers.IO) { UbuntuEnvironment.installBaseTools(appContext, log::append) }
+      when {
+        state == null -> menu.add(R.string.tools_ubuntu_base_unknown).isEnabled = false
+        state.installed -> menu.add(R.string.tools_ubuntu_base_remove).apply {
+          isEnabled = state.removable.isNotEmpty()
+          setOnMenuItemClickListener {
+            confirmUninstallBaseTools(state)
+            true
+          }
         }
-        true
+        else -> menu.add(R.string.tools_ubuntu_base_tools).setOnMenuItemClickListener {
+          confirmInstall(R.string.tools_ubuntu_base_title, R.string.tools_ubuntu_base_confirm,
+              R.string.tools_installing, R.string.tools_install_ok, R.string.tools_install_failed) { log ->
+            withContext(Dispatchers.IO) { UbuntuEnvironment.installBaseTools(appContext, log::append) }
+          }
+          true
+        }
       }
       menu.add(com.tom.rv2ide.resources.R.string.ubuntu_services_title).setOnMenuItemClickListener {
         showUbuntuServicesDialog()
@@ -302,7 +346,7 @@ class ToolsManagerFragment : Fragment() {
         showUbuntuAuditDialog()
         true
       }
-      menu.add(R.string.jdk_uninstall_action).setOnMenuItemClickListener {
+      menu.add(R.string.tools_ubuntu_remove_environment).setOnMenuItemClickListener {
         confirmUninstallUbuntu(appContext)
         true
       }
@@ -403,32 +447,86 @@ class ToolsManagerFragment : Fragment() {
 
   private fun showUbuntuComponentsDialog() {
     val appContext = requireContext().applicationContext
-    val comps = UbuntuComponentCatalog.list(appContext)
-    val labels = comps.map { "${it.title} — ${it.description}" }.toTypedArray()
-    MaterialAlertDialogBuilder(requireContext())
-        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_components_title)
-        .setItems(labels) { _, which ->
-          val comp = comps[which]
-          MaterialAlertDialogBuilder(requireContext())
-              .setTitle(comp.title)
-              .setMessage("将在 Ubuntu 中通过 apt 安装：${comp.packages.joinToString(" ")}")
-              .setPositiveButton(android.R.string.ok) { _, _ ->
-                performOperation(
-                    comp.title,
-                    R.string.tools_installing,
-                    R.string.tools_install_ok,
-                    R.string.tools_install_failed,
-                ) { log ->
-                  withContext(Dispatchers.IO) {
-                    UbuntuComponentCatalog.install(appContext, comp.id) { line -> log.append(line) }
-                  }
-                }
+    viewLifecycleOwner.lifecycleScope.launch {
+      val comps =
+          withContext(Dispatchers.IO) {
+            val installed = UbuntuEnvironment.baseToolsState(appContext)?.packages
+            if (installed == null) {
+              null
+            } else {
+              UbuntuComponentCatalog.list(appContext).map { comp ->
+                comp to comp.isInstalled(installed)
               }
-              .setNegativeButton(android.R.string.cancel, null)
-              .show()
+            }
+          }
+      if (!isAdded) return@launch
+      if (comps == null) {
+        android.widget.Toast.makeText(
+            requireContext(), R.string.tools_ubuntu_base_unknown, android.widget.Toast.LENGTH_SHORT).show()
+        return@launch
+      }
+      val pending = comps.filterNot { it.second }.map { it.first }
+      if (pending.isEmpty()) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_components_title)
+            .setMessage(com.tom.rv2ide.resources.R.string.ubuntu_components_none)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        return@launch
+      }
+      val checked = BooleanArray(pending.size) { true }
+      val labels =
+          pending.map { comp ->
+            getString(com.tom.rv2ide.resources.R.string.ubuntu_components_list_item,
+                comp.title, comp.description)
+          }.toTypedArray()
+      var dialog: androidx.appcompat.app.AlertDialog? = null
+      dialog = MaterialAlertDialogBuilder(requireContext())
+          .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_components_title)
+          .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+            checked[which] = isChecked
+            updateComponentsInstallButton(dialog, checked)
+          }
+          .setPositiveButton(com.tom.rv2ide.resources.R.string.ubuntu_components_install_selected, null)
+          .setNegativeButton(android.R.string.cancel, null)
+          .show()
+      dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+        val selected = pending.filterIndexed { index, _ -> checked[index] }
+        if (selected.isEmpty()) {
+          android.widget.Toast.makeText(
+              requireContext(), R.string.tools_ubuntu_base_unknown, android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+          installUbuntuComponents(appContext, selected)
+          dialog.dismiss()
         }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+      }
+      updateComponentsInstallButton(dialog, checked)
+    }
+  }
+
+  private fun updateComponentsInstallButton(
+      dialog: androidx.appcompat.app.AlertDialog?,
+      checked: BooleanArray,
+  ) {
+    val button = dialog?.getButton(android.app.AlertDialog.BUTTON_POSITIVE) ?: return
+    button.text = getString(
+        com.tom.rv2ide.resources.R.string.ubuntu_components_install_selected, checked.count { it })
+    button.isEnabled = checked.any { it }
+  }
+
+  private fun installUbuntuComponents(
+      appContext: android.content.Context,
+      selected: List<com.tom.rv2ide.ubuntu.UbuntuComponent>,
+  ) {
+    val title = selected.joinToString("、") { it.title }
+    performOperation(
+        title,
+        R.string.tools_installing,
+        R.string.tools_install_ok,
+        R.string.tools_install_failed,
+    ) { log ->
+      withContext(Dispatchers.IO) { UbuntuComponentCatalog.install(appContext, selected, log::append) }
+    }
   }
 
   private fun showUbuntuStorageDialog() {
@@ -819,18 +917,36 @@ class ToolsManagerFragment : Fragment() {
         .show()
   }
 
+  private fun confirmUninstallBaseTools(state: UbuntuEnvironment.BaseToolsState) {
+    val appContext = requireContext().applicationContext
+    confirmUbuntuRemoval(
+        R.string.tools_ubuntu_base_title,
+        getString(R.string.tools_ubuntu_base_remove_confirm, state.removable.joinToString(", ")),
+    ) { log ->
+      withContext(Dispatchers.IO) { UbuntuEnvironment.uninstallBaseTools(appContext, state, log::append) }
+    }
+  }
+
   private fun confirmUninstallUbuntu(appContext: android.content.Context) {
-    val title = getString(R.string.tools_ubuntu_title)
+    confirmUbuntuRemoval(R.string.tools_ubuntu_title, getString(R.string.tools_ubuntu_uninstall_confirm)) { log ->
+      val error = withContext(Dispatchers.IO) { UbuntuEnvironment.uninstall(appContext) }
+      error?.let(log::append)
+      error == null
+    }
+  }
+
+  private fun confirmUbuntuRemoval(
+      @StringRes titleRes: Int,
+      message: String,
+      action: suspend (BuildEnvironmentLog) -> Boolean,
+  ) {
+    val title = getString(titleRes)
     MaterialAlertDialogBuilder(requireContext())
         .setTitle(title)
-        .setMessage(R.string.tools_ubuntu_uninstall_confirm)
+        .setMessage(message)
         .setPositiveButton(R.string.jdk_uninstall_action) { _, _ ->
           performOperation(title, R.string.tools_uninstalling, R.string.tools_uninstall_ok,
-              R.string.tools_uninstall_failed) { log ->
-            val error = withContext(Dispatchers.IO) { UbuntuEnvironment.uninstall(appContext) }
-            error?.let(log::append)
-            error == null
-          }
+              R.string.tools_uninstall_failed, action)
         }
         .setNegativeButton(android.R.string.cancel, null)
         .show()

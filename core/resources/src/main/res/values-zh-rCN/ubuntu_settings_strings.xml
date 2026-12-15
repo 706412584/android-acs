@@ -24,6 +24,11 @@
   <string name="ubuntu_snapshot_title">快照与导入/导出</string>
   <string name="ubuntu_services_title">Ubuntu 服务管理</string>
   <string name="ubuntu_components_title">安装常用环境</string>
+  <string name="ubuntu_components_installed">已安装</string>
+  <string name="ubuntu_components_none">所有常用环境都已安装</string>
+  <string name="ubuntu_components_list_item">%1$s — %2$s</string>
+  <string name="ubuntu_components_install_selected">安装所选（%1$d）</string>
+  <string name="ubuntu_components_packages">包含：%1$s</string>
   <string name="ubuntu_oct_import_title">导入 Docker/OCI 镜像</string>
   <string name="ubuntu_offline_install_title">从本地压缩包安装</string>
   <string name="ubuntu_audit_title">查看操作审计日志</string>

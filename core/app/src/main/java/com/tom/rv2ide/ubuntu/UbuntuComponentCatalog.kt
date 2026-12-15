@@ -33,7 +33,11 @@ data class UbuntuComponent @JvmOverloads constructor(
     val description: String,
     val packages: List<String>,
     val postCommands: List<String> = emptyList(),
-)
+) {
+  /** 所有列出的包都已安装时组件才算装好；空包列表的组件永远算未安装。 */
+  fun isInstalled(installedPackages: Set<String>): Boolean =
+      packages.isNotEmpty() && packages.all { it in installedPackages }
+}
 
 /**
  * Ubuntu 组件目录：内置常用栈 + 可选覆盖文件 `assets/ubuntu-components.json`。
@@ -240,29 +244,57 @@ object UbuntuComponentCatalog {
       audit(app, "component_install", "unknown id=$id", false)
       return false
     }
+    return install(context, listOf(comp), onOutput)
+  }
+
+  /**
+   * 一次安装多个组件：合并去重后共用同一条 apt 命令，依赖 apt 自己解决包间依赖。
+   *
+   * @param components 非空且必须全部是已注册组件
+   */
+  @JvmStatic
+  @JvmOverloads
+  fun install(
+      context: Context,
+      components: List<UbuntuComponent>,
+      onOutput: ((String) -> Unit)? = null,
+  ): Boolean {
+    val app = context.applicationContext
+    val known = list(app).associateBy { it.id }
+    val unknown = components.filter { it.id !in known.keys }
+    if (components.isEmpty() || unknown.isNotEmpty()) {
+      val message =
+          "未知组件：" + unknown.joinToString(", ") { it.id }.ifEmpty { "<空>" } +
+              "。可用：" + known.keys.joinToString(", ")
+      onOutput?.invoke(message)
+      audit(app, "component_install", "unknown ids=${unknown.joinToString(",") { it.id }}", false)
+      return false
+    }
+    val ids = components.joinToString(",") { it.id }
+    val packages = components.flatMap { it.packages }.distinct()
     if (!UbuntuEnvironment.isInstalled(app)) {
       val message =
           "Ubuntu 环境未安装。请先安装 Ubuntu（install_build_tool tool=ubuntu 或 构建环境→工具链）。"
       onOutput?.invoke(message)
-      audit(app, "component_install", "${comp.id}: $message", false)
+      audit(app, "component_install", "$ids: $message", false)
       return false
     }
     try {
-      UbuntuNetworkPolicy.requireNetwork(app, "apt install ${comp.id}")
+      UbuntuNetworkPolicy.requireNetwork(app, "apt install ${components.joinToString(",") { it.id }}")
     } catch (e: Exception) {
       // requireNetwork 抛 IOException（不是 RuntimeException），这里必须一起捕获。
       val message = "网络不可用：${e.message ?: e.javaClass.simpleName}"
       onOutput?.invoke(message)
-      audit(app, "component_install", "${comp.id}: $message", false)
+      audit(app, "component_install", "${components.joinToString(",") { it.id }}: $message", false)
       return false
     }
 
     val quotedPackages =
-        comp.packages.filter { isValidPackage(it) }.joinToString(" ") { UbuntuShell.shellQuote(it) }
+        packages.filter { isValidPackage(it) }.joinToString(" ") { UbuntuShell.shellQuote(it) }
     if (quotedPackages.isEmpty()) {
-      val message = "组件 ${comp.id} 没有有效的包定义"
+      val message = "组件 $ids 没有有效的包定义"
       onOutput?.invoke(message)
-      audit(app, "component_install", "${comp.id}: $message", false)
+      audit(app, "component_install", "$ids: $message", false)
       return false
     }
     val script =
@@ -278,14 +310,16 @@ object UbuntuComponentCatalog {
           appendLine(ContainerScripts.APT_LOCK_RELEASE)
           appendLine(
               "if [ \"\$ok\" != \"1\" ]; then echo '组件安装失败（apt 返回非零）'; exit 1; fi")
-          if (comp.postCommands.isNotEmpty()) {
+          if (components.any { it.postCommands.isNotEmpty() }) {
             appendLine("set -e")
           }
-          for (command in comp.postCommands) {
-            val trimmed = command.trim()
-            if (trimmed.isNotEmpty()) appendLine(trimmed)
+          for (component in components) {
+            for (command in component.postCommands) {
+              val trimmed = command.trim()
+              if (trimmed.isNotEmpty()) appendLine(trimmed)
+            }
           }
-          appendLine("echo '组件安装完成：${comp.id}'")
+          appendLine("echo '组件安装完成：$ids'")
         }
     val result =
         try {
@@ -297,7 +331,7 @@ object UbuntuComponentCatalog {
         } catch (e: Exception) {
           val message = "安装异常：${e.message ?: e.javaClass.simpleName}"
           onOutput?.invoke(message)
-          audit(app, "component_install", "${comp.id}: $message", false)
+          audit(app, "component_install", "$ids: $message", false)
           return false
         }
     val success = result.isSuccess
@@ -314,7 +348,7 @@ object UbuntuComponentCatalog {
     audit(
         app,
         "component_install",
-        "${comp.id} packages=${comp.packages.joinToString(",")} exit=${result.exitCode} success=$success",
+        "$ids packages=${packages.joinToString(",")} exit=${result.exitCode} success=$success",
         success,
     )
     return success

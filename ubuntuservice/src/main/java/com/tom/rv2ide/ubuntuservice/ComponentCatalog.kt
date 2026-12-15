@@ -18,6 +18,7 @@
 package com.tom.rv2ide.ubuntuservice
 
 import com.tom.rv2ide.proot.ContainerScripts
+import com.tom.rv2ide.proot.DpkgStatus
 
 /**
  * 独立 Ubuntu 服务 App 里可在线下载安装的组件定义。
@@ -162,35 +163,7 @@ object ComponentCatalog {
 
   /** 解析 dpkg 的 `/var/lib/dpkg/status`，返回所有状态为 installed 的包名。 */
   @JvmStatic
-  fun parseInstalled(statusText: String): Set<String> {
-    val installed = LinkedHashSet<String>()
-    var pkg = ""
-    var status = ""
-    fun flush() {
-      if (pkg.isNotEmpty() && status.endsWith(" ok installed")) {
-        installed.add(pkg)
-        val base = pkg.substringBefore(':')
-        if (base.isNotEmpty()) {
-          installed.add(base)
-        }
-      }
-      pkg = ""
-      status = ""
-    }
-    for (raw in statusText.lineSequence()) {
-      val line = raw.trimEnd('\r')
-      if (line.isEmpty()) {
-        flush()
-        continue
-      }
-      when {
-        line.startsWith("Package:") -> pkg = line.substringAfter("Package:").trim()
-        line.startsWith("Status:") -> status = line.substringAfter("Status:").trim()
-      }
-    }
-    flush()
-    return installed
-  }
+  fun parseInstalled(statusText: String): Set<String> = DpkgStatus.parse(statusText.lineSequence()).installed
 
   /**
    * 解析用户输入的 apt 包名（空格、逗号、中文逗号分隔）。

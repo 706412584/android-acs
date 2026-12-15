@@ -20,9 +20,13 @@ package com.tom.rv2ide.utils
 import android.content.Context
 import com.tom.rv2ide.artificial.agent.AgentToolSettings
 import com.tom.rv2ide.proot.ContainerScripts
+import com.tom.rv2ide.proot.DpkgStatus
 import com.tom.rv2ide.proot.LinuxContainer
 import com.tom.rv2ide.proot.RootfsInstaller
 import com.tom.rv2ide.proot.UbuntuBase
+import com.tom.rv2ide.ubuntu.UbuntuComponent
+import com.tom.rv2ide.ubuntu.UbuntuComponentCatalog
+import com.tom.rv2ide.ubuntu.UbuntuShell
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -413,6 +417,65 @@ object UbuntuEnvironment {
       }
       onOutput("$LABEL 已保存离线缓存：${cacheFile.absolutePath}")
     }.onFailure { onOutput("$LABEL 保存离线缓存失败：${it.message}") }
+  }
+
+  internal data class BaseToolsState(
+      val rootfs: File,
+      val installed: Boolean,
+      val removable: List<String>,
+      /** 当前 rootfs 里所有 dpkg 已登记为安装的包，供组件目录判断各栈是否齐备。 */
+      val packages: Set<String> = emptySet(),
+  )
+
+  internal fun baseToolsState(context: Context): BaseToolsState? =
+      synchronized(lock) {
+        val ubuntu = container(context)
+        if (!ubuntu.isRootfsInstalled) return null
+        baseToolsState(ubuntu.rootfs, UbuntuComponentCatalog.list(context))
+      }
+
+  // 不用偏好标记：终端、AI 和快照还原都会改变各自 rootfs 的实际包状态。
+  internal fun baseToolsState(rootfs: File, components: List<UbuntuComponent>): BaseToolsState? {
+    val status = try {
+      File(rootfs, "var/lib/dpkg/status").useLines { DpkgStatus.parse(it) }
+    } catch (_: IOException) {
+      return null
+    }
+    if (status.installed.isEmpty()) return null
+    val installed = status.installed.containsAll(ContainerScripts.BASE_PACKAGES.split(' '))
+    if (!installed) return BaseToolsState(rootfs, false, emptyList(), status.installed)
+
+    // procps 来自原始镜像；证书、时区是共享运行环境的一部分。只允许移除明确列出的工具。
+    val shared = components.filter { status.installed.containsAll(it.packages) }.flatMap { it.packages }
+    val removable = listOf("curl", "wget", "git", "xz-utils", "iputils-ping", "python3-pip")
+        .filter { it in status.installed && it !in status.held && it !in shared }
+    return BaseToolsState(rootfs, true, removable, status.installed)
+  }
+
+  internal fun uninstallBaseTools(
+      context: Context,
+      confirmed: BaseToolsState,
+      onOutput: (String) -> Unit,
+  ): Boolean = synchronized(lock) {
+    val current = baseToolsState(context)
+    if (current == null || current != confirmed || current.removable.isEmpty()) {
+      onOutput("$LABEL 当前 Ubuntu 环境或软件包状态已变化，请重新打开菜单。")
+      return false
+    }
+    val packages = current.removable.joinToString(" ") { UbuntuShell.shellQuote(it) }
+    // dpkg 不会级联移除依赖它们的包。先模拟整批，遇到依赖冲突不执行真正的移除。
+    val result = UbuntuShell.runApt(
+        context,
+        "dpkg --no-act --remove $packages 2>&1 && dpkg --remove $packages 2>&1",
+        BASE_TOOLS_TIMEOUT_MS,
+    ) { onOutput(it) }
+    when {
+      result.failure != null -> onOutput("$LABEL ${result.failure}")
+      result.timedOut -> onOutput("$LABEL 卸载超时。")
+      !result.isSuccess -> onOutput("$LABEL 卸载失败，退出码 ${result.exitCode}。")
+    }
+    UbuntuAuditLog.record(context, "ubuntu_remove_base_tools", packages, result.isSuccess)
+    result.isSuccess
   }
 
   /**

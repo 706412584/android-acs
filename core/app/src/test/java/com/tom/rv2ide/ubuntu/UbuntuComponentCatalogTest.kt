@@ -18,6 +18,7 @@
 package com.tom.rv2ide.ubuntu
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -100,5 +101,15 @@ class UbuntuComponentCatalogTest {
     assertEquals("Node 覆盖", merged.first { it.id == "node" }.title)
     assertEquals(listOf("nodejs"), merged.first { it.id == "node" }.packages)
     assertEquals(listOf("echo done"), merged.last().postCommands)
+  }
+
+  @Test
+  fun installedComponentStateIsPurelyDerivedFromDpkg() {
+    val python = UbuntuComponentCatalog.builtIns().first { it.id == "python-data" }
+    val all = python.packages.toSet()
+    assertTrue(python.isInstalled(all))
+    assertFalse(python.isInstalled(all - "python3-venv"))
+    assertFalse(python.isInstalled(emptySet()))
+    assertFalse(UbuntuComponent("empty", "E", "E", emptyList()).isInstalled(all))
   }
 }
