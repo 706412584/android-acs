@@ -65,8 +65,10 @@ class AndroidFileOps : FileOps {
  *   <li><b>符号链接必须原样重建</b>。Ubuntu 的目录结构大量依赖软链（`bin -> usr/bin`、
  *       `/etc/alternatives/...`）。当成普通文件写会得到一个空文件，于是 `/bin` 不是目录，
  *       容器起来后所有命令都找不到。
- *   <li><b>硬链接</b>。App 私有目录禁止建硬链接，失败时把目标文件的内容复制过来。
- *       当成普通文件写同样会得到空文件。
+ *   <li><b>硬链接</b>。App 私有目录禁止建硬链接（link(2) 被 SELinux 拦截），失败时退化为
+ *       相对符号链接，避免多调用二进制被复制成多份（Ubuntu 26.04 base 的 coreutils 有
+ *       114 个 applet 指向同一个 10.5MB 文件，逐个复制会让 rootfs 膨胀约 1.2GB）；
+ *       文件系统连符号链接也不支持时才复制内容。当成普通文件写同样会得到空文件。
  *   <li><b>权限位必须完整设置</b>。只用 `File.setExecutable` 只能改所有者那一位，其余位
  *       取决于 umask，结果得到 `7xx` 而不是 `755`，其他用户读不了、执行不了。
  * </ul>
@@ -131,12 +133,38 @@ object RootfsExtractor {
             val source = safeResolve(dest, entry.linkName)
             target.parentFile?.mkdirs()
             deleteQuietly(target)
-            if (source != null && source.isFile) {
-              try {
-                ops.hardlink(source, target)
-              } catch (e: IOException) {
-                source.copyTo(target, overwrite = true)
-                applyMode(target, entry.mode, ops)
+            if (source != null) {
+              val hardlinkCreated =
+                  try {
+                    ops.hardlink(source, target)
+                    true
+                  } catch (e: IOException) {
+                    false
+                  }
+              if (!hardlinkCreated) {
+                // Android 的 App 私有目录禁止 link(2)。硬链接主要来自多调用二进制：
+                // 逐个复制会让 Ubuntu 26.04 base 的 coreutils 从 10.5MB 膨胀到 1.2GB。
+                // 用相对符号链接保留单份存储；目标在归档后部尚未解出时也能先建链接。
+                val parent = target.parentFile
+                val relative =
+                    if (parent != null) {
+                      parent
+                          .toPath()
+                          .relativize(source.toPath())
+                          .toString()
+                          .replace(File.separatorChar, '/')
+                    } else {
+                      source.absolutePath
+                    }
+                try {
+                  ops.symlink(relative, target)
+                } catch (e: IOException) {
+                  // 文件系统连符号链接也不支持时，最后退回复制内容。
+                  if (source.isFile) {
+                    source.copyTo(target, overwrite = true)
+                    applyMode(target, entry.mode, ops)
+                  }
+                }
               }
             }
           }

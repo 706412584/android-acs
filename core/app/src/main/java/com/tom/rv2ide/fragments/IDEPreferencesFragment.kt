@@ -189,15 +189,24 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
     val permission = getString(when (tools.getString("permission_mode", "confirm")) {
       "auto" -> AppR.string.settings_tools_permission_auto
       "readonly" -> AppR.string.settings_tools_permission_readonly
+      "unlimited" -> com.tom.rv2ide.resources.R.string.ai_assistant_permission_unlimited
       else -> AppR.string.settings_tools_permission_confirm
     })
-    val backend = when (tools.getString("shell_backend", "termux")) {
-      "shizuku" -> "Shizuku"; "root" -> "Root"; "ssh" -> "SSH"; else -> "Termux"
-    }
+    val backend = shellBackendLabel(tools.getString("shell_backend", "termux"))
     findPreference<androidx.preference.Preference>("idepref_ai_agent_tools")?.summary =
         getString(AppR.string.settings_assistant_tools_value,
             com.tom.rv2ide.artificial.agent.PrefsChatModeStore(context).get().label, permission, backend)
   }
+
+  /** 设置页摘要里的 shell 后端短标签；需与 ShellBackendPreference 的 id 列表保持一致。 */
+  private fun shellBackendLabel(id: String?): String =
+      when (id) {
+        com.tom.rv2ide.utils.UbuntuEnvironment.BACKEND_ID -> "Ubuntu"
+        "shizuku" -> "Shizuku"
+        "root" -> "Root"
+        "ssh" -> "SSH"
+        else -> "Termux"
+      }
 
   private fun filterSettings() {
     if (!isRootSettings) return
@@ -458,15 +467,14 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
             .getString("permission_mode", "confirm")) {
           "auto" -> getString(AppR.string.settings_tools_permission_auto)
           "readonly" -> getString(AppR.string.settings_tools_permission_readonly)
+          "unlimited" -> getString(com.tom.rv2ide.resources.R.string.ai_assistant_permission_unlimited)
           else -> getString(AppR.string.settings_tools_permission_confirm)
         }
       }
       "shell_backend" -> {
         summaryView?.visibility = View.GONE
-        requireContext().getSharedPreferences("ai_agent_tools", 0)
-            .getString("shell_backend", "termux").let {
-              when (it) { "shizuku" -> "Shizuku"; "root" -> "Root"; "ssh" -> "SSH"; else -> "Termux" }
-            }
+        shellBackendLabel(requireContext().getSharedPreferences("ai_agent_tools", 0)
+            .getString("shell_backend", "termux"))
       }
       "refusal_recovery_max_attempts" -> {
         summaryView?.setText(AppR.string.settings_tools_attempts_summary)

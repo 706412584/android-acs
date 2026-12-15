@@ -221,7 +221,7 @@ class RootfsExtractorTest {
   }
 
   @Test
-  fun failedHardlinkFallsBackToCopyWithMode() {
+  fun failedHardlinkFallsBackToSymlink() {
     val ops =
         extract(
             archive(
@@ -229,6 +229,21 @@ class RootfsExtractorTest {
                 Item.Hardlink("usr/bin/perl5.38", "usr/bin/perl", oct("100755")),
             ),
             RecordingOps(hardlinkFails = true),
+        )
+    // 不能把 10MB 的多调用二进制逐个复制成上百份，用相对软链指向原文件。
+    assertEquals(listOf("perl" to "usr/bin/perl5.38"), ops.symlinks)
+    assertFalse(File(dest, "usr/bin/perl5.38").exists())
+  }
+
+  @Test
+  fun failedHardlinkAndSymlinkFallsBackToCopyWithMode() {
+    val ops =
+        extract(
+            archive(
+                Item.Regular("usr/bin/perl", "PERL", oct("100755")),
+                Item.Hardlink("usr/bin/perl5.38", "usr/bin/perl", oct("100755")),
+            ),
+            RecordingOps(symlinkFails = true, hardlinkFails = true),
         )
     // 当成普通文件写会得到空文件，perl 就跑不起来了。
     assertEquals("PERL", File(dest, "usr/bin/perl5.38").readText())
