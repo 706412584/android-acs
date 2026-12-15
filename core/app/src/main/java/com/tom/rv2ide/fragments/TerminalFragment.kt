@@ -159,7 +159,8 @@ class TerminalFragment : Fragment() {
             terminalSessionClient = terminalSessionClient,
             onSessionChange = { hasSession ->
                 if (hasSession) showTerminal() else showEmptyState()
-            }
+            },
+            serviceProvider = { termuxService },
         )
         
         extraKeysHandler = ExtraKeysHandler(rootView, terminalView)

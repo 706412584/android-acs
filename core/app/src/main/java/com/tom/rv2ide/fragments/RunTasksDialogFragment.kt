@@ -47,6 +47,7 @@ import com.tom.rv2ide.projects.GradleProject
 import com.tom.rv2ide.projects.IProjectManager
 import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.resources.R
+import com.tom.rv2ide.services.builder.TaskBackendPrefs
 import com.tom.rv2ide.tasks.executeAsync
 import com.tom.rv2ide.tooling.api.models.GradleTask
 import com.tom.rv2ide.utils.SingleTextWatcher
@@ -119,6 +120,8 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
 
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
+    binding.confirm.taskBackend.setOnClickListener { showTaskBackendChooser() }
+    refreshTaskBackendButton()
     viewModel.observeDisplayedChild(viewLifecycleOwner) {
       val transition =
           MaterialSharedAxis(MaterialSharedAxis.X, it > this.binding.flipper.displayedChild)
@@ -216,5 +219,46 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
           displayMetrics.heightPixels
         }
     return height
+  }
+
+  private fun projectDirOrNull(): java.io.File? =
+      runCatching { IProjectManager.getInstance().projectDirPath }
+          .getOrNull()
+          ?.takeIf { it.isNotBlank() }
+          ?.let { java.io.File(it) }
+
+  private fun refreshTaskBackendButton() {
+    if (!::binding.isInitialized) return
+    val context = context ?: return
+    val project = projectDirOrNull()
+    val projectChoice = TaskBackendPrefs.getProject(context, project)
+    val global = TaskBackendPrefs.getGlobal(context)
+    val effective = projectChoice ?: global
+    val label = if (effective == TaskBackendPrefs.BACKEND_UBUNTU) "Ubuntu" else "Termux"
+    val scope =
+        if (projectChoice != null) getString(string.task_backend_project)
+        else getString(string.task_backend_global)
+    binding.confirm.taskBackend.text =
+        getString(string.task_backend_title) + ": " + label + " (" + scope + ")"
+  }
+
+  private fun showTaskBackendChooser() {
+    val context = context ?: return
+    val project = projectDirOrNull()
+    val choices = arrayOf("Termux", "Ubuntu (proot)", getString(string.task_backend_global))
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(string.task_backend_title)
+        .setMessage(string.task_backend_hint)
+        .setItems(choices) { _, which ->
+          val value =
+              when (which) {
+                0 -> TaskBackendPrefs.BACKEND_TERMUX
+                1 -> TaskBackendPrefs.BACKEND_UBUNTU
+                else -> null
+              }
+          TaskBackendPrefs.setProject(context, project, value)
+          refreshTaskBackendButton()
+        }
+        .show()
   }
 }

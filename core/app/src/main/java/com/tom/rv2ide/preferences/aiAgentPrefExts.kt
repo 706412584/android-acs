@@ -282,8 +282,331 @@ private class ToolsDeviceOptions(
 ) : IPreferenceGroup() {
   init {
     addPreference(ShellBackendPreference())
+    addPreference(ProjectShellBackendPreference())
+    addPreference(UbuntuMirrorPreference())
+    addPreference(UbuntuNetworkPolicyPreference())
+    addPreference(UbuntuNoSeccompSwitch())
+    addPreference(UbuntuQuotaPreference())
     addPreference(SshConnectionPreference())
     addPreference(AccessibilityPreference())
+  }
+}
+
+/**
+ * 当前项目的默认 shell 后端（仅覆盖本项目，未设置时跟随全局）。
+ *
+ * <p>项目身份用当前打开项目目录的绝对路径（[ProjectShellBackendStore] 内部会规范化）。
+ */
+@Parcelize
+private class ProjectShellBackendPreference(
+    override val key: String = "project_shell_backend",
+    override val title: Int =
+        com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_title,
+    override val summary: Int? = null,
+) : BasePreference() {
+
+  private val values =
+      arrayOf(
+          "",
+          "termux",
+          com.tom.rv2ide.utils.UbuntuEnvironment.BACKEND_ID,
+          ShizukuShellBackend.ID,
+          RootShellBackend.ID,
+          SSH_BACKEND_ID,
+      )
+
+  private fun labels(context: Context): Array<String> =
+      arrayOf(
+          context.getString(
+              com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_follow),
+          context.getString(com.tom.rv2ide.resources.R.string.ai_agent_shell_backend_termux),
+          context.getString(com.tom.rv2ide.resources.R.string.ai_agent_shell_backend_ubuntu),
+          context.getString(com.tom.rv2ide.resources.R.string.ai_agent_shell_backend_shizuku),
+          context.getString(com.tom.rv2ide.resources.R.string.ai_agent_shell_backend_root),
+          context.getString(com.tom.rv2ide.resources.R.string.ai_agent_shell_backend_ssh),
+      )
+
+  private fun projectPath(): String? =
+      runCatching { com.tom.rv2ide.projects.IProjectManager.getInstance().projectDirPath }
+          .getOrNull()
+          ?.takeIf { it.isNotBlank() }
+
+  private fun labelFor(context: Context, backend: String?): String {
+    val labels = labels(context)
+    if (backend.isNullOrBlank()) return labels[0]
+    val index = values.indexOf(backend)
+    return if (index >= 0) labels[index] else backend
+  }
+
+  private fun updateSummary(preference: Preference) {
+    val context = preference.context
+    val project = projectPath()
+    if (project == null) {
+      preference.summary =
+          context.getString(
+              com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_no_project)
+      return
+    }
+    val stored =
+        com.tom.rv2ide.artificial.agent.ProjectShellBackendStore.get(context, project)
+    preference.summary =
+        context.getString(
+            com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_summary,
+            labelFor(context, stored),
+        )
+  }
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.Preference(context).apply {
+      key = this@ProjectShellBackendPreference.key
+      title =
+          context.getString(
+              com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_title)
+      updateSummary(this)
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val project = projectPath()
+    val labels = labels(context)
+    if (project == null) {
+      android.widget.Toast.makeText(
+              context,
+              com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_no_project,
+              android.widget.Toast.LENGTH_SHORT)
+          .show()
+      return true
+    }
+    val stored =
+        com.tom.rv2ide.artificial.agent.ProjectShellBackendStore.get(context, project) ?: ""
+    val checked = values.indexOf(stored).coerceAtLeast(0)
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_project_shell_backend_title)
+        .setSingleChoiceItems(labels, checked) { dialog, which ->
+          val selected = values[which]
+          if (selected == com.tom.rv2ide.utils.UbuntuEnvironment.BACKEND_ID &&
+              !com.tom.rv2ide.utils.UbuntuEnvironment.isInstalled(context)) {
+            dialog.dismiss()
+            UbuntuInstallDialog.confirmAndInstall(context) {
+              com.tom.rv2ide.artificial.agent.ProjectShellBackendStore.set(
+                  context, project, selected)
+              updateSummary(preference)
+            }
+            return@setSingleChoiceItems
+          }
+          if (selected.isEmpty()) {
+            com.tom.rv2ide.artificial.agent.ProjectShellBackendStore.clear(context, project)
+          } else {
+            com.tom.rv2ide.artificial.agent.ProjectShellBackendStore.set(
+                context, project, selected)
+          }
+          updateSummary(preference)
+          dialog.dismiss()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
+  }
+}
+
+@Parcelize
+private class UbuntuMirrorPreference(
+    override val key: String = "ubuntu_mirror_mode_pref",
+    override val title: Int = com.tom.rv2ide.resources.R.string.ubuntu_mirror_title,
+    override val summary: Int? = null,
+) : BasePreference() {
+
+  private fun labelFor(context: Context, mode: String): String =
+      when (com.tom.rv2ide.utils.UbuntuMirrorConfig.normalizeMode(mode)) {
+        com.tom.rv2ide.utils.UbuntuMirrorConfig.MODE_TSINGHUA ->
+            context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_tsinghua)
+        com.tom.rv2ide.utils.UbuntuMirrorConfig.MODE_ALIYUN ->
+            context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_aliyun)
+        com.tom.rv2ide.utils.UbuntuMirrorConfig.MODE_HUAWEI ->
+            context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_huawei)
+        com.tom.rv2ide.utils.UbuntuMirrorConfig.MODE_GITHUB_GITEE ->
+            context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_github_gitee)
+        else ->
+            context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_auto)
+      }
+
+  private fun updateSummary(preference: Preference) {
+    val context = preference.context
+    val current = com.tom.rv2ide.utils.UbuntuMirrorConfig.mirrorMode(context)
+    preference.summary =
+        context.getString(
+            com.tom.rv2ide.resources.R.string.ubuntu_mirror_summary,
+            labelFor(context, current),
+        )
+  }
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.Preference(context).apply {
+      key = this@UbuntuMirrorPreference.key
+      title = context.getString(com.tom.rv2ide.resources.R.string.ubuntu_mirror_title)
+      updateSummary(this)
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val modes = com.tom.rv2ide.utils.UbuntuMirrorConfig.MODES
+    val labels = modes.map { labelFor(context, it) }.toTypedArray()
+    val current = com.tom.rv2ide.utils.UbuntuMirrorConfig.mirrorMode(context)
+    val checked = modes.indexOf(current).coerceAtLeast(0)
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_mirror_title)
+        .setSingleChoiceItems(labels, checked) { dialog, which ->
+          com.tom.rv2ide.utils.UbuntuMirrorConfig.setMirrorMode(context, modes[which])
+          updateSummary(preference)
+          dialog.dismiss()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
+  }
+}
+
+@Parcelize
+private class UbuntuNetworkPolicyPreference(
+    override val key: String = "ubuntu_network_policy_pref",
+    override val title: Int = com.tom.rv2ide.resources.R.string.ubuntu_network_policy_title,
+    override val summary: Int? = null,
+) : BasePreference() {
+
+  private fun labels(context: Context): Array<String> =
+      arrayOf(
+          context.getString(com.tom.rv2ide.resources.R.string.ubuntu_network_allow),
+          context.getString(com.tom.rv2ide.resources.R.string.ubuntu_network_block),
+      )
+
+  private fun updateSummary(preference: Preference) {
+    val context = preference.context
+    val mode = com.tom.rv2ide.utils.UbuntuNetworkPolicy.mode(context)
+    val label =
+        labels(context)[
+            if (mode == com.tom.rv2ide.utils.UbuntuNetworkPolicy.MODE_BLOCK) 1 else 0]
+    preference.summary =
+        context.getString(
+            com.tom.rv2ide.resources.R.string.ubuntu_network_summary,
+            label,
+        )
+  }
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.Preference(context).apply {
+      key = this@UbuntuNetworkPolicyPreference.key
+      title = context.getString(com.tom.rv2ide.resources.R.string.ubuntu_network_policy_title)
+      updateSummary(this)
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val current = com.tom.rv2ide.utils.UbuntuNetworkPolicy.mode(context)
+    val checked = if (current == com.tom.rv2ide.utils.UbuntuNetworkPolicy.MODE_BLOCK) 1 else 0
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_network_policy_title)
+        .setSingleChoiceItems(labels(context), checked) { dialog, which ->
+          val mode =
+              if (which == 1) com.tom.rv2ide.utils.UbuntuNetworkPolicy.MODE_BLOCK
+              else com.tom.rv2ide.utils.UbuntuNetworkPolicy.MODE_ALLOW
+          com.tom.rv2ide.utils.UbuntuNetworkPolicy.setMode(context, mode)
+          updateSummary(preference)
+          dialog.dismiss()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
+  }
+}
+
+@Parcelize
+private class UbuntuNoSeccompSwitch(
+    override val key: String = "ubuntu_no_seccomp",
+    override val title: Int = com.tom.rv2ide.resources.R.string.ubuntu_no_seccomp_title,
+    override val summary: Int? = com.tom.rv2ide.resources.R.string.ubuntu_no_seccomp_summary,
+) : SwitchPreference(
+    setValue = { enabled ->
+      com.tom.rv2ide.app.BaseApplication.getBaseInstance()?.let { ctx ->
+        com.tom.rv2ide.utils.UbuntuRuntimeOptions.setNoSeccomp(ctx, enabled)
+      }
+    },
+    getValue = {
+      com.tom.rv2ide.app.BaseApplication.getBaseInstance()?.let { ctx ->
+        com.tom.rv2ide.utils.UbuntuRuntimeOptions.noSeccomp(ctx)
+      } ?: false
+    },
+) {
+  override fun onCreatePreference(context: Context): Preference {
+    return super.onCreatePreference(context).apply {
+      key = "ubuntu_no_seccomp"
+      title = context.getString(com.tom.rv2ide.resources.R.string.ubuntu_no_seccomp_title)
+      summary = context.getString(com.tom.rv2ide.resources.R.string.ubuntu_no_seccomp_summary)
+    }
+  }
+}
+
+@Parcelize
+private class UbuntuQuotaPreference(
+    override val key: String = "ubuntu_storage_quota_pref",
+    override val title: Int = com.tom.rv2ide.resources.R.string.ubuntu_quota_title,
+    override val summary: Int? = null,
+) : BasePreference() {
+
+  private fun updateSummary(preference: Preference) {
+    val context = preference.context
+    val mb =
+        com.tom.rv2ide.utils.UbuntuStorageManager.getQuotaBytes(context) / (1024L * 1024L)
+    preference.summary =
+        context.getString(
+            com.tom.rv2ide.resources.R.string.ubuntu_quota_summary,
+            mb.toString(),
+        )
+  }
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.Preference(context).apply {
+      key = this@UbuntuQuotaPreference.key
+      title = context.getString(com.tom.rv2ide.resources.R.string.ubuntu_quota_title)
+      updateSummary(this)
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val currentMb =
+        (com.tom.rv2ide.utils.UbuntuStorageManager.getQuotaBytes(context) / (1024L * 1024L))
+            .coerceAtLeast(1L)
+    val edit = android.widget.EditText(context).apply {
+      inputType = android.text.InputType.TYPE_CLASS_NUMBER
+      setText(currentMb.toString())
+      setSelection(length())
+    }
+    val wrapper = android.widget.FrameLayout(context).apply {
+      addView(
+          edit,
+          android.widget.FrameLayout.LayoutParams(
+                  android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                  android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+              .apply { setMargins(48, 16, 48, 0) },
+      )
+    }
+    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_quota_title)
+        .setView(wrapper)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          val mb = edit.text.toString().trim().toLongOrNull() ?: return@setPositiveButton
+          if (mb > 0) {
+            com.tom.rv2ide.utils.UbuntuStorageManager.setQuotaBytes(
+                context, mb * 1024L * 1024L)
+            updateSummary(preference)
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
   }
 }
 

@@ -185,6 +185,11 @@ class IDEApplication : TermuxApplication() {
     // core/common，读不到本模块的 BuildConfig，必须在这里注入；越早越好——任何组件
     // 下载发生在它之后都能拿到正确顺序。
     com.tom.rv2ide.utils.MirrorSources.setCnMirror(BuildConfig.CN_MIRROR)
+    com.tom.rv2ide.utils.UbuntuRuntimeOptions.syncToProot(this)
+    runCatching {
+      com.tom.rv2ide.proot.ProotRuntimeSettings.activeRootfsName =
+          com.tom.rv2ide.utils.UbuntuRootfsRegistry.activeRootfsName(this)
+    }
 
     // agent 的协议/工具层是纯 Java 模块，错误默认只写 java.util.logging（Android 上不落 logcat）。
     // 接到应用日志设施后，模型请求失败、工具执行失败才能在 IDE 日志里看到。
@@ -204,6 +209,16 @@ class IDEApplication : TermuxApplication() {
     // 旧版（Android Code Studio）用户数据一次性迁移：AI 会话/凭据/偏好。
     // 后台执行——27MB 级拷贝不该卡启动；失败只记日志（下次启动重试）。
     Thread({ com.tom.rv2ide.app.LegacyMigrator.migrateIfNeeded(this) }, "legacy-migration")
+        .start()
+
+    // 上次 App 进程被系统/用户杀掉后可能残留的 proot 进程：启动时后台统一回收。
+    // 只结束比当前进程更早启动的 proot 进程，当前进程新建的会话不受影响。
+    Thread(
+            {
+              runCatching { com.tom.rv2ide.proot.LinuxContainer(this).sweepLeftoverProcesses() }
+                  .onFailure { log.warn("Ubuntu orphan cleanup failed", it) }
+            },
+            "ubuntu-orphan-cleanup")
         .start()
 
     // 后台先试跑一次随包带的 aapt2 37.0.0，第一次构建时就不必等它自检（能不能用见 Aapt2Selector）。

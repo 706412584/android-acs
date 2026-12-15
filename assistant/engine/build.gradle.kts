@@ -49,6 +49,12 @@ android {
   }
 
   buildToolsVersion = BuildConfig.buildToolsVersion
+
+  testOptions {
+    unitTests.all {
+      it.useJUnitPlatform()
+    }
+  }
 }
 
 kotlin {
@@ -65,4 +71,7 @@ dependencies {
   compileOnly(libs.org.json)
 
   implementation(libs.common.kotlin)
+
+  testImplementation(libs.tests.junit.jupiter)
+  testRuntimeOnly(libs.tests.junit.platformLauncher)
 }

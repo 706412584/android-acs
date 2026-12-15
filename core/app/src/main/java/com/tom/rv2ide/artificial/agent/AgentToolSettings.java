@@ -572,6 +572,18 @@ public final class AgentToolSettings implements ToolSettingsPort {
     return prefs.getString(KEY_SHELL_BACKEND, "termux");
   }
 
+  /** 项目级绑定优先；未绑定或路径空白时回退到全局默认后端。 */
+  @Override
+  public String getShellBackendId(String projectPath) {
+    if (projectPath != null && !projectPath.trim().isEmpty()) {
+      String projectBackend = ProjectShellBackendStore.get(appContext, projectPath);
+      if (projectBackend != null && !projectBackend.trim().isEmpty()) {
+        return projectBackend;
+      }
+    }
+    return getShellBackendId();
+  }
+
   /** 设置 shell 后端 id。 */
   public void setShellBackendId(String backendId) {
     if (backendId != null && !backendId.isEmpty()) {

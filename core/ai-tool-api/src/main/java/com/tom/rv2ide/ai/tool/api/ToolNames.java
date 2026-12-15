@@ -531,6 +531,15 @@ public final class ToolNames {
      */
     public static final String INSTALL_BUILD_TOOL = "install_build_tool";
 
+    // ---- Ubuntu（proot）环境工具 ----
+
+    /** Ubuntu 环境里的结构化 apt 操作（搜索/已装/更新/安装/卸载/历史/回滚）。 */
+    public static final String UBUNTU_APT = "ubuntu_apt";
+    /** 管理 Ubuntu 本地常驻服务（列表/启动/停止/状态/日志/预览）。 */
+    public static final String UBUNTU_SERVICE = "ubuntu_service";
+    /** 一键安装 Ubuntu 常用组件栈（Python/Node/Web/Rust/Go 等）。 */
+    public static final String UBUNTU_COMPONENT = "ubuntu_component";
+
     private static final String CUSTOM_AGENT_PREFIX = "agentx_";
     private static final String CUSTOM_MCP_PREFIX = "mcpx_";
 

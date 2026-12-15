@@ -22,11 +22,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 
 /**
  * {@link RootShellBackend} 的探测、缓存与执行语义。
@@ -70,10 +74,34 @@ final class RootShellBackendTest {
         if (probeExit != 0) {
           script = "exit " + probeExit;
         }
-        return shell(script);
+        return shell(script, null);
       }
-      return shell(command);
+      String token = null;
+      String prefix = "export " + ProcessTreeReaper.TOKEN_ENV + "=";
+      if (command.startsWith(prefix)) {
+        int semi = command.indexOf("; ");
+        if (semi > 0) {
+          String quoted = command.substring(prefix.length(), semi).trim();
+          if (quoted.length() >= 2 && quoted.startsWith("'") && quoted.endsWith("'")) {
+            token = quoted.substring(1, quoted.length() - 1).replace("'\\''", "'");
+          }
+          command = command.substring(semi + 2);
+        }
+      }
+      return shell(command, token);
     }
+  }
+
+  private static Process shell(String command, String token) throws IOException {
+    boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
+    ProcessBuilder builder =
+        windows
+            ? new ProcessBuilder("cmd", "/c", command)
+            : new ProcessBuilder("/bin/sh", "-c", command);
+    if (token != null) {
+      builder.environment().put(ProcessTreeReaper.TOKEN_ENV, token);
+    }
+    return builder.start();
   }
 
   private static RootShellBackend backend(
@@ -362,5 +390,93 @@ final class RootShellBackendTest {
         seen::append);
 
     assertTrue(seen.toString().contains("streamed"), seen.toString());
+  }
+
+  @Test
+  void cancelCleansChildProcessTree() throws Exception {
+    Assumptions.assumeTrue(
+        ProcessTreeReaper.isSupported(), "需要 /proc（Linux/Android）验证子进程清理");
+    File pidFile = File.createTempFile("root-cancel-child", ".pid");
+    assertTrue(pidFile.delete());
+    pidFile.deleteOnExit();
+    String command = "sleep 30 & echo $! > " + pidFile.getAbsolutePath() + "; wait";
+    RootShellBackend backend = backend(Arrays.asList("su"), new ShellStarter("0", 0));
+    ShellRequest request =
+        new ShellRequest(
+            command,
+            "",
+            30_000L,
+            null,
+            () -> pidFile.length() > 0);
+
+    ShellRequest.ShellResult result = backend.execute(request, ShellRequest.ShellOutputSink.NOOP);
+
+    assertTrue(result.isTimedOut(), "取消按超时语义返回");
+    long childPid = readPid(pidFile);
+    assertTrue(
+        waitUntilGone(childPid, 3_000L),
+        "取消后子进程 " + childPid + " 仍存活；stderr=" + result.getStderr());
+    assertTrue(result.getStderr().contains("已清理"), result.getStderr());
+  }
+
+  @Test
+  void timeoutCleansChildProcessTree() throws Exception {
+    Assumptions.assumeTrue(
+        ProcessTreeReaper.isSupported(), "需要 /proc（Linux/Android）验证子进程清理");
+    File pidFile = File.createTempFile("root-timeout-child", ".pid");
+    assertTrue(pidFile.delete());
+    pidFile.deleteOnExit();
+    String command = "sleep 30 & echo $! > " + pidFile.getAbsolutePath() + "; wait";
+    RootShellBackend backend = backend(Arrays.asList("su"), new ShellStarter("0", 0));
+
+    ShellRequest.ShellResult result =
+        backend.execute(
+            new ShellRequest(command, "", 1_000L, null),
+            ShellRequest.ShellOutputSink.NOOP);
+
+    assertTrue(result.isTimedOut());
+    long childPid = readPid(pidFile);
+    assertTrue(
+        waitUntilGone(childPid, 3_000L),
+        "超时后子进程 " + childPid + " 仍存活；stderr=" + result.getStderr());
+    assertTrue(result.getStderr().contains("已清理"), result.getStderr());
+  }
+
+  private static long readPid(File file) throws Exception {
+    long deadline = System.currentTimeMillis() + 2_000L;
+    while (System.currentTimeMillis() < deadline) {
+      if (file.length() > 0) {
+        String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+        if (!text.isEmpty()) {
+          return Long.parseLong(text.split("\\s+")[0]);
+        }
+      }
+      Thread.sleep(20L);
+    }
+    throw new AssertionError("子进程 pid 文件未写入：" + file);
+  }
+
+  private static boolean waitUntilGone(long pid, long timeoutMs) throws InterruptedException {
+    File stat = new File("/proc/" + pid + "/stat");
+    long deadline = System.currentTimeMillis() + timeoutMs;
+    while (System.currentTimeMillis() < deadline) {
+      String text =
+          stat.canRead()
+              ? new String(safeRead(stat), StandardCharsets.ISO_8859_1)
+              : "";
+      if (text.isEmpty() || !ProcessTreeReaper.isRunning(text)) {
+        return true;
+      }
+      Thread.sleep(25L);
+    }
+    return false;
+  }
+
+  private static byte[] safeRead(File file) {
+    try {
+      return Files.readAllBytes(file.toPath());
+    } catch (IOException e) {
+      return new byte[0];
+    }
   }
 }

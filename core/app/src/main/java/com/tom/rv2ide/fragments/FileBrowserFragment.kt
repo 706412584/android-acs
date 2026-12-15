@@ -395,22 +395,32 @@ class FileBrowserFragment : Fragment() {
     }
 
     private fun showFileActionsDialog(fileItem: FileItem) {
-        val actions = arrayOf(
+        val actions = mutableListOf(
             getString(R.string.file_browser_action_copy_to),
             getString(R.string.file_browser_action_move_to),
             getString(R.string.rename),
             getString(R.string.file_browser_action_copy_path),
             getString(R.string.delete)
         )
+        val ubuntuInstalled = com.tom.rv2ide.utils.UbuntuEnvironment.isInstalled(requireContext())
+        if (ubuntuInstalled) {
+            actions.add(getString(com.tom.rv2ide.resources.R.string.ubuntu_terminal_open))
+        }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(fileItem.name)
-            .setItems(actions) { _, which ->
+            .setItems(actions.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> showCopyDestinationBrowser(fileItem)
                     1 -> showMoveDestinationBrowser(fileItem)
                     2 -> showRenameDialog(fileItem)
                     3 -> copyFullPathToClipboard(fileItem)
                     4 -> showDeleteConfirmation(fileItem)
+                    5 -> {
+                        val target = java.io.File(fileItem.path)
+                        val dir = if (target.isDirectory) target else target.parentFile
+                        com.tom.rv2ide.actions.filetree.UbuntuTerminalLauncher.open(
+                            requireContext(), dir?.absolutePath, dir?.name)
+                    }
                 }
             }
             .show()

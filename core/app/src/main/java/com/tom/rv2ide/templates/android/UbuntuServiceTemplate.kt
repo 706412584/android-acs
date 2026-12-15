@@ -38,13 +38,13 @@ import kotlinx.coroutines.withContext
  *
  * <p>生成的工程自带两份本地模块（`:proot` 与 `:ubuntuservice`）、按 ABI 划分的 rootfs
  * assets，以及一个可启动前台 Ubuntu 服务的 [MainActivity]。编译出的 APK 离线解压 rootfs，
- * 用 proot 启动 PHP 内置服务器并通过 WebView 预览。
+ * 用 proot 启动默认 PHP 内置服务器并通过 WebView 预览；应用内还能按需下载安装其他组件
+ * （Nginx、Python、Node.js、Redis、数据库等）或自定义 apt 包。
  */
 class UbuntuServiceTemplate : Template {
   override val displayName = UbuntuServiceTemplateSources.TEMPLATE_DISPLAY_NAME
 
-  override val description =
-      "自带 proot 与 Ubuntu 26.04 + PHP 运行时的独立 App：不依赖 ACS，编译出的 APK 离线解压 rootfs 并启动本地 PHP Web 服务"
+  override val description = UbuntuServiceTemplateSources.TEMPLATE_DESCRIPTION
 
   override val supportedLanguages = listOf("kotlin")
   override val templateKind = "android"

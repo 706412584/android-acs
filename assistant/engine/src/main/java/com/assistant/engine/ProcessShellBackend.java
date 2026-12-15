@@ -17,6 +17,7 @@
 
 package com.assistant.engine;
 
+import com.tom.rv2ide.ai.tool.ProcessTreeReaper;
 import com.tom.rv2ide.ai.tool.ShellBackend;
 import com.tom.rv2ide.ai.tool.ShellRequest;
 import java.io.ByteArrayOutputStream;
@@ -100,7 +101,12 @@ public final class ProcessShellBackend implements ShellBackend {
       argv = new String[] {"sh", "-c", request.getCommand()};
     }
 
+    final String token = ProcessTreeReaper.newToken();
     Process process = null;
+    ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+    ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+    Thread outReader = null;
+    Thread errReader = null;
     try {
       ProcessBuilder builder = new ProcessBuilder(argv);
       builder.redirectErrorStream(false);
@@ -110,6 +116,8 @@ public final class ProcessShellBackend implements ShellBackend {
           builder.directory(dir);
         }
       }
+      // 令牌会遗传给所有后代（包括被 init 收养的孤儿），取消/超时时据此精准清理进程树。
+      builder.environment().put(ProcessTreeReaper.TOKEN_ENV, token);
       process = builder.start();
 
       // stdin：工具可能要给命令喂输入（例如 cat > file）。写完后立刻关，否则命令等输入会挂住。
@@ -122,41 +130,61 @@ public final class ProcessShellBackend implements ShellBackend {
         process.getOutputStream().close();
       }
 
-      ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-      ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-      Thread outReader = drain(process.getInputStream(), stdout, sink);
-      Thread errReader = drain(process.getErrorStream(), stderr, null);
+      outReader = drain(process.getInputStream(), stdout, sink);
+      errReader = drain(process.getErrorStream(), stderr, null);
 
       long deadline = System.currentTimeMillis() + request.getTimeoutMs();
-      boolean timedOut = false;
       while (true) {
         if (process.waitFor(POLL_MS, TimeUnit.MILLISECONDS)) {
           break;
         }
         if (request.getCancellation() != null && request.getCancellation().isCancelled()) {
-          process.destroy();
-          outReader.interrupt();
-          errReader.interrupt();
-          return ShellRequest.ShellResult.error("命令已取消");
+          ProcessTreeReaper.CleanupReport report =
+              terminateTree(token, process, outReader, errReader);
+          String errText = stderr.toString(StandardCharsets.UTF_8.name());
+          errText = errText.isEmpty() ? "命令已取消" : errText + "\n(命令已取消)";
+          errText += "\n(" + report.diagnostic() + ")";
+          return new ShellRequest.ShellResult(
+              -1, stdout.toString(StandardCharsets.UTF_8.name()), errText, false, false);
         }
         if (System.currentTimeMillis() > deadline) {
-          timedOut = true;
-          process.destroy();
-          break;
+          ProcessTreeReaper.CleanupReport report =
+              terminateTree(token, process, outReader, errReader);
+          String errText = stderr.toString(StandardCharsets.UTF_8.name());
+          if (errText.isEmpty()) {
+            errText = "命令超时被终止";
+          } else {
+            errText = errText + "\n(命令超时被终止)";
+          }
+          errText += "\n(" + report.diagnostic() + ")";
+          boolean truncated =
+              stdout.size() >= MAX_OUTPUT_BYTES || stderr.size() >= MAX_OUTPUT_BYTES;
+          return new ShellRequest.ShellResult(
+              -1,
+              stdout.toString(StandardCharsets.UTF_8.name()),
+              errText,
+              true,
+              truncated);
         }
       }
       // 进程结束后等读线程把剩余输出读完（否则大输出的尾部会丢）。
       outReader.join(2000);
       errReader.join(2000);
+      // 后台子进程可能仍持有管道写端；关闭读端让 reader 退出并回收 FD（异步，避免
+      // 平台 close 阻塞）。正常退出不主动清理后台进程（`server &` 的语义要保持）。
+      if (outReader.isAlive() || errReader.isAlive()) {
+        closeStreamsQuietly(process);
+        outReader.join(100);
+        errReader.join(100);
+      }
 
       boolean truncated =
           stdout.size() >= MAX_OUTPUT_BYTES || stderr.size() >= MAX_OUTPUT_BYTES;
-      int exit = timedOut ? -1 : process.exitValue();
       return new ShellRequest.ShellResult(
-          exit,
+          process.exitValue(),
           stdout.toString(StandardCharsets.UTF_8.name()),
           stderr.toString(StandardCharsets.UTF_8.name()),
-          timedOut,
+          false,
           truncated);
     } catch (IOException e) {
       return ShellRequest.ShellResult.error("无法启动命令：" + e.getMessage());
@@ -165,9 +193,69 @@ public final class ProcessShellBackend implements ShellBackend {
       return ShellRequest.ShellResult.error("命令被中断");
     } finally {
       if (process != null) {
+        if ((outReader != null && outReader.isAlive())
+            || (errReader != null && errReader.isAlive())) {
+          closeStreamsQuietly(process);
+        }
         process.destroy();
       }
     }
+  }
+
+  /**
+   * 取消或超时时结束整棵命令进程树，并保证 reader 线程能退出。
+   *
+   * <p>先按令牌 + ppid 子树扫描并终止后代，再销毁直接进程、关闭管道读端；
+   * 无法确认清理干净时由 {@link ProcessTreeReaper.CleanupReport#diagnostic()} 给出原因。
+   */
+  private static ProcessTreeReaper.CleanupReport terminateTree(
+      String token, Process process, Thread outReader, Thread errReader) {
+    ProcessTreeReaper.CleanupReport report =
+        ProcessTreeReaper.reap(token, process, ProcessTreeReaper.DEFAULT_GRACE_MS);
+    try {
+      process.destroyForcibly();
+    } catch (Throwable ignored) {
+      // 已退出
+    }
+    if (outReader != null) {
+      try {
+        outReader.join(500);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+    if (errReader != null) {
+      try {
+        errReader.join(500);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+    if ((outReader != null && outReader.isAlive())
+        || (errReader != null && errReader.isAlive())) {
+      closeStreamsQuietly(process);
+    }
+    return report;
+  }
+
+  private static void closeStreamsQuietly(final Process process) {
+    Thread closer =
+        new Thread(
+            () -> {
+              try {
+                process.getInputStream().close();
+              } catch (Throwable ignored) {
+                // 已关闭
+              }
+              try {
+                process.getErrorStream().close();
+              } catch (Throwable ignored) {
+                // 已关闭
+              }
+            },
+            "shell-close");
+    closer.setDaemon(true);
+    closer.start();
   }
 
   /**
@@ -195,6 +283,12 @@ public final class ProcessShellBackend implements ShellBackend {
                 }
               } catch (IOException ignored) {
                 // 进程被 destroy 时读会抛，属正常路径。
+              } finally {
+                try {
+                  input.close();
+                } catch (IOException ignored) {
+                  // 已关闭
+                }
               }
             },
             "shell-drain");

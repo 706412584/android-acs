@@ -58,7 +58,8 @@ class UbuntuShellBackend(context: Context) : ShellBackend {
   }
 
   private val appContext = context.applicationContext
-  private val container = LinuxContainer(appContext)
+  private val container: LinuxContainer
+    get() = UbuntuEnvironment.container(appContext)
 
   override fun id(): String = ID
 

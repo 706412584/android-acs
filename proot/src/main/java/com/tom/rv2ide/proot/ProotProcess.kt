@@ -59,6 +59,7 @@ object ProotProcess {
    * @param timeoutMs 最长等待时间；到期后结束进程树并返回 [ProotResult.timedOut] 为 true 的结果
    * @param isCancelled 每次轮询时调用，返回 true 表示用户要求停止
    * @param onOutput 每读到一行标准输出就调用一次，用于把输出实时写进后台任务的日志
+   * @param onErrorOutput 每读到一行标准错误就调用一次；默认丢弃，apt/dpkg 等工具的错误走 stderr
    */
   fun run(
       argv: List<String>,
@@ -66,6 +67,7 @@ object ProotProcess {
       timeoutMs: Long,
       isCancelled: (() -> Boolean)? = null,
       onOutput: ((String) -> Unit)? = null,
+      onErrorOutput: ((String) -> Unit)? = null,
   ): ProotResult {
     val process =
         try {
@@ -81,7 +83,7 @@ object ProotProcess {
 
     // 必须持续读走输出：进程往管道写满缓冲后会永久阻塞，表现为命令「卡住不动」。
     val stdout = Drain(process.inputStream, onOutput)
-    val stderr = Drain(process.errorStream, null)
+    val stderr = Drain(process.errorStream, onErrorOutput)
     stdout.start()
     stderr.start()
 

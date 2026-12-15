@@ -522,16 +522,21 @@ class MainFragment : BaseFragment() {
 
   private fun showProjectOptionsDialog(project: File, onActionComplete: () -> Unit) {
     val options =
-        arrayOf(
+        mutableListOf(
             getString(string.project_options_backup),
             getString(string.project_options_delete),
             getString(string.rename),
             getString(R.string.acs_ui_project_details),
         )
+    val ubuntuInstalled =
+        com.tom.rv2ide.utils.UbuntuEnvironment.isInstalled(requireContext())
+    if (ubuntuInstalled) {
+      options.add(getString(string.ubuntu_terminal_open_project))
+    }
 
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     builder.setTitle(project.name)
-    builder.setItems(options) { dialog, which ->
+    builder.setItems(options.toTypedArray()) { dialog, which ->
       when (which) {
         0 -> {
           backupProject(project, onActionComplete)
@@ -543,6 +548,10 @@ class MainFragment : BaseFragment() {
           showRenameDialog(project, onActionComplete)
         }
         3 -> showProjectDetails(project)
+        4 -> {
+          com.tom.rv2ide.actions.filetree.UbuntuTerminalLauncher.open(
+              requireContext(), project.absolutePath, project.name)
+        }
       }
       dialog.dismiss()
     }

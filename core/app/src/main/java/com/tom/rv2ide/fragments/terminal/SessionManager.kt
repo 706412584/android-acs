@@ -20,7 +20,8 @@ class SessionManager(
     private val terminalView: TerminalView?,
     private val sessionTabs: TabLayout?,
     private val terminalSessionClient: TerminalSessionClient,
-    private val onSessionChange: (hasSession: Boolean) -> Unit
+    private val onSessionChange: (hasSession: Boolean) -> Unit,
+    private val serviceProvider: () -> TermuxService? = { null },
 ) {
     
     private val sessionsList = mutableListOf<TermuxSession>()
@@ -134,26 +135,29 @@ class SessionManager(
         sessionsList.find { it.terminalSession == terminalSession }?.let { session ->
             for (i in 0 until (sessionTabs?.tabCount ?: 0)) {
                 if (sessionTabs?.getTabAt(i)?.tag == session) {
-                    sessionTabs.getTabAt(i)?.text =
-                        terminalSession.title
-                            ?: fragment.getString(com.tom.rv2ide.R.string.terminal_session_named, i + 1)
+                    sessionTabs.getTabAt(i)?.text = tabTitle(session, i)
                     break
                 }
             }
         }
     }
-    
+
     private fun addTabForSession(session: TermuxSession) {
         if (!fragment.isAdded) return
         sessionTabs?.newTab()?.apply {
             tag = session
-            text =
-                session.terminalSession.title
-                    ?: fragment.getString(
-                        com.tom.rv2ide.R.string.terminal_session_named,
-                        sessionsList.indexOf(session) + 1)
+            text = tabTitle(session, sessionsList.indexOf(session))
             sessionTabs.addTab(this)
         }
+    }
+
+    private fun tabTitle(session: TermuxSession, index: Int): String {
+        val explicit = runCatching { session.terminalSession.mSessionName }.getOrNull()
+        if (!explicit.isNullOrBlank()) return explicit
+        return session.terminalSession.title
+            ?: fragment.getString(
+                com.tom.rv2ide.R.string.terminal_session_named,
+                index + 1)
     }
     
     private fun removeTabForSession(session: TermuxSession) {
@@ -173,7 +177,7 @@ class SessionManager(
             menu.add(0, 1, 0, fragment.getString(com.tom.rv2ide.R.string.terminal_close_session_item))
             setOnMenuItemClickListener { item ->
                 if (item.itemId == 1) {
-                    closeSession(session, null)
+                    closeSession(session, serviceProvider())
                     true
                 } else false
             }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ubuntu_project_shell_backend_title">当前项目默认 shell 后端</string>
+  <string name="ubuntu_project_shell_backend_follow">跟随全局设置</string>
+  <string name="ubuntu_project_shell_backend_no_project">未打开项目</string>
+  <string name="ubuntu_project_shell_backend_summary">项目绑定：%1$s</string>
+  <string name="ubuntu_mirror_title">Ubuntu 下载镜像源</string>
+  <string name="ubuntu_mirror_auto">自动（清华 → 阿里 → 华为）</string>
+  <string name="ubuntu_mirror_tsinghua">清华镜像</string>
+  <string name="ubuntu_mirror_aliyun">阿里云镜像</string>
+  <string name="ubuntu_mirror_huawei">华为云镜像</string>
+  <string name="ubuntu_mirror_github_gitee">仅 GitHub / Gitee 兜底</string>
+  <string name="ubuntu_mirror_summary">当前：%1$s</string>
+  <string name="ubuntu_no_seccomp_title">兼容模式（PROOT_NO_SECCOMP）</string>
+  <string name="ubuntu_no_seccomp_summary">部分内核/ROM 上 proot 无法启动时启用</string>
+  <string name="ubuntu_network_policy_title">Ubuntu 网络策略</string>
+  <string name="ubuntu_network_allow">允许联网</string>
+  <string name="ubuntu_network_block">禁止 AI 的 Ubuntu 工具联网</string>
+  <string name="ubuntu_network_summary">当前：%1$s</string>
+  <string name="ubuntu_quota_title">Ubuntu 存储配额（MB）</string>
+  <string name="ubuntu_quota_summary">当前：%1$s MB</string>
+  <string name="ubuntu_storage_title">存储占用与清理</string>
+  <string name="ubuntu_integrity_title">检查 Ubuntu 完整性</string>
+  <string name="ubuntu_snapshot_title">快照与导入/导出</string>
+  <string name="ubuntu_services_title">Ubuntu 服务管理</string>
+  <string name="ubuntu_components_title">安装常用环境</string>
+  <string name="ubuntu_oct_import_title">导入 Docker/OCI 镜像</string>
+  <string name="ubuntu_offline_install_title">从本地压缩包安装</string>
+  <string name="ubuntu_audit_title">查看操作审计日志</string>
+</resources>

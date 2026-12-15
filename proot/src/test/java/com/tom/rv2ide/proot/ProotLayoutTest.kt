@@ -44,7 +44,11 @@ class ProotLayoutTest {
     linuxDir = tmp.newFolder("linux")
   }
 
-  private fun layout(is64Bit: Boolean = true) = ProotLayout(prootDir, linuxDir, is64Bit)
+  private fun layout(
+      is64Bit: Boolean = true,
+      rootfsName: String = ProotLayout.DEFAULT_ROOTFS_NAME,
+      noSeccomp: Boolean = false,
+  ) = ProotLayout(prootDir, linuxDir, is64Bit, rootfsName, noSeccomp)
 
   private fun touch(dir: File, name: String) = File(dir, name).apply { writeText("") }
 
@@ -227,6 +231,58 @@ class ProotLayoutTest {
     assertFalse(l.isRootfsInstalled)
     File(l.rootfs, ProotLayout.MARKER).writeText(UbuntuBase.VERSION)
     assertTrue(l.isRootfsInstalled)
+  }
+
+  // ---------- 多 rootfs 与 PROOT_NO_SECCOMP ----------
+
+  @Test
+  fun defaultRootfsNameAndPerRootfsPaths() {
+    val l = layout()
+    assertEquals("ubuntu-${UbuntuBase.SERIES}", ProotLayout.DEFAULT_ROOTFS_NAME)
+    assertEquals(ProotLayout.DEFAULT_ROOTFS_NAME, l.rootfsName)
+    assertEquals(File(linuxDir, ProotLayout.DEFAULT_ROOTFS_NAME), l.rootfs)
+    assertEquals(File(linuxDir, "${l.rootfsName}-staging"), l.stagingDir)
+    assertEquals("${l.rootfsName}.tar.gz", l.archiveName)
+    // 旧常量保留，兼容既有调用方。
+    assertEquals("ubuntu-staging", ProotLayout.STAGING_NAME)
+
+    // 旧的三个位置参数调用方式仍然有效，新参数取默认值。
+    val legacy = ProotLayout(prootDir, linuxDir, true)
+    assertEquals(ProotLayout.DEFAULT_ROOTFS_NAME, legacy.rootfsName)
+    assertFalse(legacy.noSeccomp)
+  }
+
+  @Test
+  fun customRootfsNameSelectsItsOwnRootfsStagingAndArchive() {
+    val l = layout(rootfsName = "ubuntu-24.04-custom")
+    assertEquals("ubuntu-24.04-custom", l.rootfsName)
+    assertEquals(File(linuxDir, "ubuntu-24.04-custom"), l.rootfs)
+    assertEquals(File(linuxDir, "ubuntu-24.04-custom-staging"), l.stagingDir)
+    assertEquals("ubuntu-24.04-custom.tar.gz", l.archiveName)
+    assertEquals(File(l.rootfs, "tmp").absolutePath, l.buildEnv()["PROOT_TMP_DIR"])
+
+    // 安装判据按当前 rootfs 检查，不会误认默认 rootfs 的状态。
+    val defaultLayout = layout()
+    File(defaultLayout.rootfs, "usr/bin").mkdirs()
+    File(defaultLayout.rootfs, ProotLayout.MARKER).writeText(UbuntuBase.VERSION)
+    assertTrue(defaultLayout.isRootfsInstalled)
+    assertFalse(l.isRootfsInstalled)
+
+    File(l.rootfs, "usr/bin").mkdirs()
+    File(l.rootfs, ProotLayout.MARKER).writeText(UbuntuBase.VERSION)
+    assertTrue(l.isRootfsInstalled)
+  }
+
+  @Test
+  fun noSeccompSetsEnvVariableAndContainerEnvironmentInheritsIt() {
+    assertNull(layout(noSeccomp = false).buildEnv()["PROOT_NO_SECCOMP"])
+
+    val l = layout(noSeccomp = true)
+    assertEquals("1", l.buildEnv()["PROOT_NO_SECCOMP"])
+    assertEquals(
+        "1",
+        l.containerEnvironment(source = mapOf("ANDROID_ROOT" to "/system"))["PROOT_NO_SECCOMP"],
+    )
   }
 
   // ---------- 时区 ----------

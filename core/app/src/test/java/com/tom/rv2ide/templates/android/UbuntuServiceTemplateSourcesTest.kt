@@ -46,6 +46,9 @@ class UbuntuServiceTemplateSourcesTest {
   fun constantsMatchTemplateAssetLayout() {
     assertEquals("UbuntuServiceTemplate", UbuntuServiceTemplateSources.TEMPLATE_ASSET_ROOT)
     assertEquals("Ubuntu 服务 App（PHP Web）", UbuntuServiceTemplateSources.TEMPLATE_DISPLAY_NAME)
+    assertTrue(UbuntuServiceTemplateSources.TEMPLATE_DESCRIPTION.contains("下载"))
+    assertTrue(UbuntuServiceTemplateSources.TEMPLATE_DESCRIPTION.contains("组件"))
+    assertTrue(UbuntuServiceTemplateSources.TEMPLATE_DESCRIPTION.contains("自定义"))
     assertEquals(
         "UbuntuServiceTemplate/site/index.php",
         UbuntuServiceTemplateSources.SITE_INDEX_ASSET,
@@ -179,6 +182,7 @@ class UbuntuServiceTemplateSourcesTest {
     assertTrue(m.contains("android:theme=\"@style/AppTheme\""))
 
     assertTrue(m.contains("android:name=\".MainActivity\""))
+    assertTrue(m.contains("android:configChanges=\"orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize\""))
     assertTrue(m.contains("android.intent.action.MAIN"))
     assertTrue(m.contains("android.intent.category.LAUNCHER"))
 
@@ -236,6 +240,12 @@ class UbuntuServiceTemplateSourcesTest {
     assertTrue(kt.contains("打开预览"))
     assertTrue(kt.contains("启动"))
     assertTrue(kt.contains("停止"))
+    assertTrue(kt.contains("组件管理"))
+    assertTrue(kt.contains("自定义安装"))
+    assertTrue(kt.contains("ComponentCatalog"))
+    assertTrue(kt.contains("UbuntuComponentManager"))
+    assertTrue(kt.contains("UbuntuComponentManager.isBusy()"))
+    assertTrue(kt.contains("AlertDialog"))
   }
 
   @Test
@@ -259,6 +269,9 @@ class UbuntuServiceTemplateSourcesTest {
     assertTrue(text.contains("proot"))
     assertTrue(text.contains("前台服务"))
     assertTrue(text.contains("离线"))
+    assertTrue(text.contains("组件下载与自定义安装"))
+    assertTrue(text.contains("自定义安装"))
+    assertTrue(text.contains("Nginx"))
     assertTrue(text.contains("许可证"))
   }
 }

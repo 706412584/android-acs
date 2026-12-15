@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ubuntu local service keepalive notification and local Web preview strings.
+  Chinese translation lives in values-zh-rCN/ubuntu_service_strings.xml — keep both
+  files in the same order.
+-->
+<resources>
+  <string name="ubuntu_keepalive_channel_name">Ubuntu services</string>
+  <string name="ubuntu_keepalive_channel_desc">Keeps local Ubuntu services running in the background</string>
+  <string name="ubuntu_keepalive_title">Ubuntu services</string>
+  <string name="ubuntu_keepalive_text_count">%1$d of %2$d service(s) running</string>
+  <string name="ubuntu_keepalive_stop">Stop keepalive</string>
+  <string name="ubuntu_preview_title">Local preview</string>
+  <string name="ubuntu_preview_error">Failed to load preview</string>
+</resources>

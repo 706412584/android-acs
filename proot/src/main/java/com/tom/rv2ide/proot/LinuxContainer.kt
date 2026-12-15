@@ -32,7 +32,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * <p>位置与启动参数的拼装在 [ProotLayout]（不依赖 Android，可以单测）；这里负责把它们
  * 接到 App 的目录上，并提供「在容器里执行一条命令」的能力。
  */
-class LinuxContainer(
+class LinuxContainer
+@JvmOverloads
+constructor(
     context: Context,
     /**
      * 工作区目录。未指定时用 `filesDir/workspace`。
@@ -41,6 +43,13 @@ class LinuxContainer(
      * 必须看到同一份文件。
      */
     private val workspaceOverride: File? = null,
+    /**
+     * rootfs 目录名。未指定时使用默认的 Ubuntu base（[ProotLayout.DEFAULT_ROOTFS_NAME]），
+     * 多个 rootfs 并存时用它区分。
+     */
+    rootfsName: String? = null,
+    /** 是否给 proot 设置 `PROOT_NO_SECCOMP=1`。 */
+    noSeccomp: Boolean = false,
 ) {
 
   companion object {
@@ -67,14 +76,42 @@ class LinuxContainer(
 
     /** 把字符串包成 shell 的单引号字面量。 */
     fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    /**
+     * 进程路径是否等于 [root] 或在它目录之下。
+     *
+     * <p>必须按路径分隔符边界判断：`/linux/ubuntu-26.04` 不能匹配同级的
+     * `/linux/ubuntu-26.04-staging/...` 或 `/linux/ubuntu-26.04-backup/...`。
+     */
+    fun isSameOrUnderRoot(processPath: String, root: String): Boolean {
+      val base = root.trimEnd('/')
+      if (base.isEmpty()) {
+        return false
+      }
+      return processPath == base || processPath.startsWith("$base/")
+    }
   }
 
   private val appContext = context.applicationContext
+  private val resolvedRootfsName: String =
+      rootfsName ?: ProotRuntimeSettings.activeRootfsName ?: ProotLayout.DEFAULT_ROOTFS_NAME
+  private val noSeccompEnabled: Boolean = noSeccomp || ProotRuntimeSettings.noSeccomp
+
+  /** rootfs 目录名（默认 [ProotLayout.DEFAULT_ROOTFS_NAME]）。 */
+  val rootfsName: String
+    get() = resolvedRootfsName
+
+  /** proot 是否禁用 seccomp 加速（`PROOT_NO_SECCOMP=1`）。 */
+  val noSeccomp: Boolean
+    get() = noSeccompEnabled
+
   private val layout =
       ProotLayout(
           prootDir = File(appContext.applicationInfo.nativeLibraryDir),
           linuxDir = File(appContext.filesDir, "linux"),
           is64Bit = Process.is64Bit(),
+          rootfsName = resolvedRootfsName,
+          noSeccomp = noSeccompEnabled,
       )
 
   /** rootfs 的存放位置。放在 App 私有目录：rootfs 含大量符号链接与硬链接，外部存储不支持。 */
@@ -170,6 +207,7 @@ class LinuxContainer(
       isCancelled: (() -> Boolean)? = null,
       onOutput: ((String) -> Unit)? = null,
       env: Map<String, String> = emptyMap(),
+      onErrorOutput: ((String) -> Unit)? = null,
   ): ProotResult {
     if (!isProotAvailable) {
       return ProotResult(
@@ -214,7 +252,7 @@ class LinuxContainer(
           )
       val fullEnv = LinkedHashMap(layout.containerEnvironment())
       fullEnv.putAll(env)
-      return ProotProcess.run(argv, fullEnv, timeoutMs, isCancelled, onOutput)
+      return ProotProcess.run(argv, fullEnv, timeoutMs, isCancelled, onOutput, onErrorOutput)
     } finally {
       fakeProc.close()
       activeRuns.decrementAndGet()
@@ -260,37 +298,72 @@ class LinuxContainer(
    * proot 的客户机进程，没有这道时间门槛会把正在跑的命令一起结束掉。
    */
   fun sweepLeftoverProcesses() {
+    sweepProcesses(olderThanCurrent = true)
+  }
+
+  /**
+   * 结束属于本 App 任意 rootfs（`linuxDir` 下的所有目录）或 proot 可执行文件的进程。
+   *
+   * @param olderThanCurrent true 时只结束比当前 App 进程更早启动的进程
+   */
+  fun sweepProcesses(olderThanCurrent: Boolean = true) {
     runCatching {
       val procDir = File("/proc")
       val prootPath = File(appContext.applicationInfo.nativeLibraryDir, "libproot.so").absolutePath
-      val rootfsPath = rootfs.absolutePath
+      val rootfsPaths = rootfsPathsForSweep()
       val myPid = Process.myPid()
-      val myStart = runCatching { ProcessTree.startTimeTicks(File(procDir, "$myPid/stat").readText()) }.getOrDefault(-1L)
+      val myStart =
+          if (olderThanCurrent) {
+            runCatching { ProcessTree.startTimeTicks(File(procDir, "$myPid/stat").readText()) }
+                .getOrDefault(-1L)
+          } else {
+            -1L
+          }
       val dirs = procDir.listFiles { file -> file.name.all { it.isDigit() } } ?: return@runCatching
       for (dir in dirs) {
         val pid = dir.name.toIntOrNull() ?: continue
         if (pid == myPid) {
           continue
         }
-        val start =
-            runCatching { ProcessTree.startTimeTicks(File(dir, "stat").readText()) }.getOrDefault(-1L)
-        if (start <= 0 || (myStart > 0 && start >= myStart)) {
-          continue
+        if (olderThanCurrent) {
+          val start =
+              runCatching { ProcessTree.startTimeTicks(File(dir, "stat").readText()) }
+                  .getOrDefault(-1L)
+          if (start <= 0 || (myStart > 0 && start >= myStart)) {
+            continue
+          }
         }
         // 读不到命令行说明属于别的应用，自然跳过。
         val argv =
             runCatching {
-                  File(dir, "cmdline").readBytes().toString(Charsets.UTF_8).split('\u0000').filter { it.isNotBlank() }
+                  File(dir, "cmdline")
+                      .readBytes()
+                      .toString(Charsets.UTF_8)
+                      .split('\u0000')
+                      .filter { it.isNotBlank() }
                 }
                 .getOrDefault(emptyList())
         val first = argv.firstOrNull() ?: continue
         // proot 的客户机程序，其命令行的第一项是 rootfs 里的绝对路径。
-        val isContainerProcess = first.startsWith(prootPath) || first.startsWith(rootfsPath)
+        // 按分隔符边界匹配，避免 rootfs 同级的兄弟目录（如 ubuntu-26.04-old）被误伤。
+        val isContainerProcess =
+            isSameOrUnderRoot(first, prootPath) ||
+                rootfsPaths.any { rootfsPath -> isSameOrUnderRoot(first, rootfsPath) }
         if (isContainerProcess) {
           runCatching { Process.sendSignal(pid, ProcessTree.SIGKILL) }
         }
       }
     }
+  }
+
+  /** 所有可能的 rootfs 根目录：当前 rootfs 加上 `linuxDir` 下已有的各个目录。 */
+  private fun rootfsPathsForSweep(): List<String> {
+    val paths = LinkedHashSet<String>()
+    paths += layout.rootfs.absolutePath
+    layout.linuxDir
+        .listFiles { file -> file.isDirectory && file.name != ContainerHeal.COMPAT_LIB_DIR }
+        ?.forEach { paths += it.absolutePath }
+    return paths.map { it.trimEnd('/') }.filter { it.isNotEmpty() }
   }
 
   /**

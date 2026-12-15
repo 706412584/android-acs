@@ -51,6 +51,10 @@ class TerminalActivity : TermuxActivity() {
       findViewById<View>(R.id.new_session_button)?.isEnabled = value
     }
 
+  // TermuxActivity 在 onServiceConnected 里会 setIntent(null)，所以必须先保存。
+  private var pendingUbuntuCwd: String? = null
+  private var pendingUbuntuSessionName: String? = null
+
   companion object {
 
     private val log = LoggerFactory.getLogger(TerminalActivity::class.java)
@@ -58,9 +62,15 @@ class TerminalActivity : TermuxActivity() {
 
     const val EXTRA_ONBOARDING_RUN_IDESETUP = "ide.onboarding.terminal.runIdesetup"
     const val EXTRA_ONBOARDING_RUN_IDESETUP_ARGS = "ide.onboarding.terminal.runIdesetup.args"
+    const val EXTRA_UBUNTU_CWD = "ide.terminal.ubuntu.cwd"
+    const val EXTRA_UBUNTU_SESSION_NAME = "ide.terminal.ubuntu.sessionName"
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    if (savedInstanceState == null) {
+      pendingUbuntuCwd = intent?.getStringExtra(EXTRA_UBUNTU_CWD)
+      pendingUbuntuSessionName = intent?.getStringExtra(EXTRA_UBUNTU_SESSION_NAME)
+    }
     val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.isAppearanceLightNavigationBars = false
     controller.isAppearanceLightStatusBars = false
@@ -111,6 +121,18 @@ class TerminalActivity : TermuxActivity() {
         addIdesetupSession(runIdesetupArgs)
         return
       }
+    }
+
+    val ubuntuCwd = pendingUbuntuCwd
+    val ubuntuName = pendingUbuntuSessionName
+    if (ubuntuCwd != null || ubuntuName != null) {
+      pendingUbuntuCwd = null
+      pendingUbuntuSessionName = null
+      val session = UbuntuSessions.create(this, termuxService, ubuntuCwd, ubuntuName)
+      if (session != null) {
+        termuxTerminalSessionClient.setCurrentSession(session.terminalSession)
+      }
+      return
     }
 
     super.setupTermuxSessionOnServiceConnected(

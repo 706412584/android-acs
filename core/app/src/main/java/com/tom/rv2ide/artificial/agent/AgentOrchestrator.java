@@ -2381,6 +2381,10 @@ public final class AgentOrchestrator {
     // gradle_build 预检报缺 hermesc / Flutter SDK 时，模型可以就地补全再重试构建，
     // 不必让用户自己去设置页。
     registry.register(new com.tom.rv2ide.artificial.agent.tool.InstallBuildToolTool());
+    // Ubuntu（proot）环境：结构化 apt / 常驻服务管理 / 组件栈一键安装。
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.UbuntuAptTool(appContext));
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.UbuntuServiceTool(appContext));
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.UbuntuComponentTool(appContext));
     // 测试覆盖率：改完代码后自查「哪里没被测到」（跑 kover + 解析报告，与 gradle_build 同档）。
     registry.register(new TestCoverageTool(this::lookupBuildService));
     // 单元测试结果：覆盖率回答「测到多少」，这个回答「挂了哪几个、为什么挂」。

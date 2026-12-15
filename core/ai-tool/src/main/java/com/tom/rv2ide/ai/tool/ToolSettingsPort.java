@@ -72,6 +72,18 @@ public interface ToolSettingsPort {
   }
 
   /**
+   * 指定项目默认使用的 shell 后端 id。
+   *
+   * <p>默认回退到全局 {@link #getShellBackendId()}；接入项目级绑定的实现方按
+   * {@code projectPath} 返回覆盖值。
+   *
+   * @param projectPath 项目根目录；可能为 null / 空串
+   */
+  default String getShellBackendId(String projectPath) {
+    return getShellBackendId();
+  }
+
+  /**
    * 危险工具（shell 执行、安装、启动等）是否已被用户**全局**放行。
    *
    * <p>这是粗粒度开关，为 true 时确认类工具全部直接放行。精细授权请用

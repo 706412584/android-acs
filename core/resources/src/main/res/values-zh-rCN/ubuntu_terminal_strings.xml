@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ubuntu_terminal_open">在 Ubuntu 终端中打开</string>
+  <string name="ubuntu_terminal_open_project">在 Ubuntu 终端中打开此项目</string>
+  <string name="ubuntu_terminal_session_rename">重命名会话</string>
+  <string name="task_backend_title">Shell 任务后端</string>
+  <string name="task_backend_hint">Gradle 构建仍使用 Termux/Tooling 工具链；此选项用于 shell 任务与依赖安装命令。</string>
+  <string name="task_backend_global">跟随全局设置</string>
+  <string name="task_backend_project">项目级后端</string>
+</resources>

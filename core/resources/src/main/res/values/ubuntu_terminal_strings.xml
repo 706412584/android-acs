@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ubuntu_terminal_open">Open in Ubuntu Terminal</string>
+  <string name="ubuntu_terminal_open_project">Open project in Ubuntu Terminal</string>
+  <string name="ubuntu_terminal_session_rename">Rename session</string>
+  <string name="task_backend_title">Shell task backend</string>
+  <string name="task_backend_hint">Gradle builds stay on the Termux/Tooling toolchain. This choice applies to shell and dependency-install commands.</string>
+  <string name="task_backend_global">Follow global setting</string>
+  <string name="task_backend_project">Project backend</string>
+</resources>

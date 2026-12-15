@@ -21,7 +21,12 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 
 /**
@@ -79,10 +84,109 @@ class RootfsInstaller(private val container: LinuxContainer) {
       }
       return digest.digest().joinToString("") { "%02x".format(it) }
     }
+
+    /**
+     * 校验解压后的目录是否是可用的 rootfs。
+     *
+     * @param validateUbuntuLayout 为 true 时按 Ubuntu base 的约定要求 `usr/bin` 目录且
+     *   `bin` 是指向它的符号链接；为 false 时（OCI/导入的其他发行版）放宽为只要存在
+     *   `usr/bin` 或 `usr` 目录即可
+     */
+    fun validateStagingLayout(staging: File, validateUbuntuLayout: Boolean = true): Boolean {
+      return if (validateUbuntuLayout) {
+        // 同时检查 /bin 这个符号链接是否建了出来：只看 usr/bin 会漏掉「文件都解出来了但
+        // 符号链接没有保留」的情况，那种 rootfs 起来后所有命令都找不到。
+        val binLinkKept =
+            runCatching { Files.isSymbolicLink(File(staging, "bin").toPath()) }.getOrDefault(false)
+        File(staging, "usr/bin").isDirectory && binLinkKept
+      } else {
+        File(staging, "usr/bin").isDirectory || File(staging, "usr").isDirectory
+      }
+    }
+
+    /**
+     * 递归删除目录树，不跟随符号链接（符号链接只删除链接本身，不碰它指向的文件）。
+     *
+     * <p>`File.deleteRecursively()` 会沿目录符号链接进入目标目录删除真实文件，清理
+     * rootfs 时可能误删宿主其他位置的数据，因此这里用 NIO 的 no-follow 遍历。
+     *
+     * @return 全部条目都删除成功时为 true
+     */
+    @JvmStatic
+    fun deleteTreeNoFollow(file: File): Boolean {
+      val path = file.toPath()
+      if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+        return true
+      }
+      var ok = true
+      try {
+        Files.walkFileTree(
+            path,
+            object : SimpleFileVisitor<Path>() {
+              override fun preVisitDirectory(
+                  dir: Path,
+                  attrs: BasicFileAttributes,
+              ): FileVisitResult {
+                val f = dir.toFile()
+                if (!f.canRead() || !f.canWrite() || !f.canExecute()) {
+                  runCatching {
+                    f.setReadable(true, true)
+                    f.setWritable(true, true)
+                    f.setExecutable(true, true)
+                  }
+                }
+                return FileVisitResult.CONTINUE
+              }
+
+              override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                try {
+                  Files.deleteIfExists(file)
+                } catch (e: IOException) {
+                  runCatching { file.toFile().setWritable(true, true) }
+                  try {
+                    Files.deleteIfExists(file)
+                  } catch (retry: IOException) {
+                    ok = false
+                  }
+                }
+                return FileVisitResult.CONTINUE
+              }
+
+              override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                try {
+                  Files.deleteIfExists(file)
+                } catch (e: IOException) {
+                  ok = false
+                }
+                return FileVisitResult.CONTINUE
+              }
+
+              override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) {
+                  ok = false
+                }
+                try {
+                  Files.deleteIfExists(dir)
+                } catch (e: IOException) {
+                  runCatching { dir.toFile().setWritable(true, true) }
+                  try {
+                    Files.deleteIfExists(dir)
+                  } catch (retry: IOException) {
+                    ok = false
+                  }
+                }
+                return FileVisitResult.CONTINUE
+              }
+            })
+      } catch (e: IOException) {
+        ok = false
+      }
+      return ok
+    }
   }
 
-  private val archiveFile = File(container.rootfsDir, "rootfs.tar.gz")
-  private val staging = File(container.rootfsDir, ProotLayout.STAGING_NAME)
+  private val archiveFile = File(container.rootfsDir, "${container.rootfsName}.tar.gz")
+  private val staging = File(container.rootfsDir, "${container.rootfsName}-staging")
 
   /**
    * 下载并安装 rootfs。
@@ -133,9 +237,25 @@ class RootfsInstaller(private val container: LinuxContainer) {
       archive: File,
       aptMirrorHost: String?,
       onStatus: (String) -> Unit = {},
+  ): String? = installFromArchive(archive, aptMirrorHost, onStatus, validateUbuntuLayout = true)
+
+  /**
+   * 把已经下载好的压缩包安装成当前容器对应的 rootfs。
+   *
+   * <p>只替换目标 rootfs 自身，不动 `linuxDir` 下的其他 rootfs（多 rootfs 并存）。
+   *
+   * @param validateUbuntuLayout true 时要求 Ubuntu 布局（`usr/bin` + `bin` 符号链接）；
+   *   false 时用于 OCI 或导入的其他发行版，只要求存在 `usr/bin` 或 `usr`
+   * @return 成功时为 null；失败时是原因
+   */
+  fun installFromArchive(
+      archive: File,
+      aptMirrorHost: String?,
+      onStatus: (String) -> Unit = {},
+      validateUbuntuLayout: Boolean = true,
   ): String? {
     val target = container.rootfs
-    staging.deleteRecursively()
+    deleteTreeNoFollow(staging)
     if (!staging.mkdirs()) {
       return "无法创建解压目录。"
     }
@@ -143,38 +263,64 @@ class RootfsInstaller(private val container: LinuxContainer) {
       RootfsExtractor.extract(archive, staging, AndroidFileOps()) { entries, _ ->
         onStatus("解压中：已解出 $entries 个文件")
       }
-    } catch (e: IOException) {
-      staging.deleteRecursively()
+    } catch (e: Exception) {
+      deleteTreeNoFollow(staging)
       return "解压失败：${e.message ?: e.javaClass.simpleName}"
     }
-    // 同时检查 /bin 这个符号链接是否建了出来：只看 usr/bin 会漏掉「文件都解出来了但
-    // 符号链接没有保留」的情况，那种 rootfs 起来后所有命令都找不到。
-    val binLinkKept = runCatching { Files.isSymbolicLink(File(staging, "bin").toPath()) }.getOrDefault(false)
-    if (!File(staging, "usr/bin").isDirectory || !binLinkKept) {
-      staging.deleteRecursively()
+    if (!validateStagingLayout(staging, validateUbuntuLayout)) {
+      deleteTreeNoFollow(staging)
       return "解压结果不完整，不是可用的 Ubuntu 系统镜像。"
     }
     onStatus("写入初始配置…")
     initialize(staging, aptMirrorHost)
 
-    target.deleteRecursively()
-    if (!staging.renameTo(target)) {
-      staging.deleteRecursively()
-      return "安装目录改名失败。"
+    val error = replaceTargetRootfs(target, staging)
+    if (error != null) {
+      deleteTreeNoFollow(staging)
+      return error
     }
-    // 清掉旧版本留下的目录（例如从 24.04 升级上来）。
-    container.rootfsDir
-        .listFiles { file -> file.isDirectory && file.name.startsWith("ubuntu-") && file != target }
-        ?.forEach { it.deleteRecursively() }
     onStatus("完成")
     return null
   }
 
-  /** 卸载：删除 rootfs 以及下载和解压的残留。 */
+  /**
+   * 用已初始化的 [staging] 替换 [target]，失败时尽量保留旧目录。
+   *
+   * <p>先把旧目录改名到备份位置，再把 staging 改名为正式目录，最后删除备份；这样
+   * 换目录的窗口期最小，且不会清掉其他 rootfs 目录。
+   */
+  private fun replaceTargetRootfs(target: File, staging: File): String? {
+    val parent = target.parentFile ?: return "安装目录不存在。"
+    val targetPath = target.toPath()
+    val hadTarget = Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)
+    val backup = File(parent, ".${target.name}.old-${System.nanoTime()}")
+    var backedUp = false
+    if (hadTarget) {
+      if (target.renameTo(backup)) {
+        backedUp = true
+      } else {
+        return "无法备份旧安装目录，已中止替换。"
+      }
+    }
+    if (!staging.renameTo(target)) {
+      if (backedUp) {
+        if (!backup.renameTo(target)) {
+          return "安装目录改名失败，旧目录备份在：${backup.absolutePath}"
+        }
+      }
+      return "安装目录改名失败。"
+    }
+    if (backedUp) {
+      deleteTreeNoFollow(backup)
+    }
+    return null
+  }
+
+  /** 卸载：只删除当前 rootfs 以及它的下载和解压残留，其他 rootfs 保持不变。 */
   fun uninstall() {
-    container.rootfs.deleteRecursively()
-    staging.deleteRecursively()
-    archiveFile.delete()
+    deleteTreeNoFollow(container.rootfs)
+    deleteTreeNoFollow(staging)
+    deleteTreeNoFollow(archiveFile)
   }
 
   /**

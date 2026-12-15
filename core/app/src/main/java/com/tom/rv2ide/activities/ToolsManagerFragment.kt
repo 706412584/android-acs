@@ -29,7 +29,18 @@ import com.tom.rv2ide.databinding.LayoutBuildEnvironmentVersionBinding
 import com.tom.rv2ide.utils.FlutterMirror
 import com.tom.rv2ide.utils.PythonMirror
 import com.tom.rv2ide.utils.RgMirror
+import com.tom.rv2ide.utils.CheckResult
+import com.tom.rv2ide.utils.UbuntuAuditLog
 import com.tom.rv2ide.utils.UbuntuEnvironment
+import com.tom.rv2ide.utils.UbuntuIntegrityCheck
+import com.tom.rv2ide.utils.UbuntuRootfsRegistry
+import com.tom.rv2ide.utils.UbuntuSnapshotManager
+import com.tom.rv2ide.utils.UbuntuStorageManager
+import com.tom.rv2ide.ubuntu.LocalPreview
+import com.tom.rv2ide.ubuntu.UbuntuAptHistory
+import com.tom.rv2ide.ubuntu.UbuntuComponentCatalog
+import com.tom.rv2ide.ubuntu.UbuntuServiceManager
+import com.tom.rv2ide.ubuntu.UbuntuServiceProfiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -247,7 +258,7 @@ class ToolsManagerFragment : Fragment() {
     return row
   }
 
-  /** 已安装 Ubuntu 时「更多」按钮的菜单：安装基础工具、卸载。 */
+  /** 已安装 Ubuntu 时「更多」按钮的菜单：基础工具、服务、组件、存储、快照、镜像与审计。 */
   private fun showUbuntuMenu(anchor: View) {
     if (!host.canStartOperation()) return
     val appContext = requireContext().applicationContext
@@ -259,11 +270,553 @@ class ToolsManagerFragment : Fragment() {
         }
         true
       }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_services_title).setOnMenuItemClickListener {
+        showUbuntuServicesDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_components_title).setOnMenuItemClickListener {
+        showUbuntuComponentsDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_storage_title).setOnMenuItemClickListener {
+        showUbuntuStorageDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_integrity_title).setOnMenuItemClickListener {
+        showUbuntuIntegrityDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_snapshot_title).setOnMenuItemClickListener {
+        showUbuntuSnapshotDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_oct_import_title).setOnMenuItemClickListener {
+        showUbuntuOciImportDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_offline_install_title).setOnMenuItemClickListener {
+        showUbuntuOfflineInstallDialog()
+        true
+      }
+      menu.add(com.tom.rv2ide.resources.R.string.ubuntu_audit_title).setOnMenuItemClickListener {
+        showUbuntuAuditDialog()
+        true
+      }
       menu.add(R.string.jdk_uninstall_action).setOnMenuItemClickListener {
         confirmUninstallUbuntu(appContext)
         true
       }
     }.show()
+  }
+
+  private fun showUbuntuServicesDialog() {
+    val appContext = requireContext().applicationContext
+    viewLifecycleOwner.lifecycleScope.launch {
+      val specs = withContext(Dispatchers.IO) { UbuntuServiceProfiles.listSpecs(appContext) }
+      if (!isAdded) return@launch
+      if (specs.isEmpty()) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setMessage("没有可用的服务配置")
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        return@launch
+      }
+      val statuses =
+          withContext(Dispatchers.IO) {
+            UbuntuServiceManager.list(appContext).associateBy { it.id }
+          }
+      if (!isAdded) return@launch
+      val labels =
+          specs
+              .map { spec ->
+                val state = statuses[spec.id]?.state?.name ?: "STOPPED"
+                val port = spec.port?.let { " :$it" } ?: ""
+                "${spec.title}$port [$state]"
+              }
+              .toTypedArray()
+      MaterialAlertDialogBuilder(requireContext())
+          .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_services_title)
+          .setItems(labels) { _, which -> showUbuntuServiceActions(specs[which]) }
+          .setNegativeButton(android.R.string.cancel, null)
+          .show()
+    }
+  }
+
+  private fun showUbuntuServiceActions(spec: com.tom.rv2ide.ubuntu.UbuntuServiceSpec) {
+    val actions = arrayOf("启动", "停止", "查看日志", "预览")
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(spec.title)
+        .setItems(actions) { _, which ->
+          when (which) {
+            0 -> {
+              val appContext = requireContext().applicationContext
+              performOperation(
+                  spec.title,
+                  R.string.tools_installing,
+                  R.string.tools_install_ok,
+                  R.string.tools_install_failed,
+              ) { log ->
+                val status =
+                    withContext(Dispatchers.IO) {
+                      UbuntuServiceManager.start(appContext, spec) { line -> log.append(line) }
+                    }
+                status.lastError?.let(log::append)
+                status.state == UbuntuServiceManager.State.RUNNING
+              }
+            }
+            1 -> {
+              val appContext = requireContext().applicationContext
+              performOperation(
+                  spec.title,
+                  R.string.tools_uninstalling,
+                  R.string.tools_uninstall_ok,
+                  R.string.tools_uninstall_failed,
+              ) { log ->
+                val status =
+                    withContext(Dispatchers.IO) { UbuntuServiceManager.stop(appContext, spec.id) }
+                status.lastError?.let(log::append)
+                status.state == UbuntuServiceManager.State.STOPPED
+              }
+            }
+            2 -> {
+              val appContext = requireContext().applicationContext
+              val text = UbuntuServiceManager.logs(appContext, spec.id, 200).ifBlank { "（无日志）" }
+              MaterialAlertDialogBuilder(requireContext())
+                  .setTitle(spec.title)
+                  .setMessage(text)
+                  .setPositiveButton(android.R.string.ok, null)
+                  .show()
+            }
+            3 -> {
+              val port = spec.port
+              if (port == null) {
+                android.widget.Toast.makeText(requireContext(), "该服务未配置端口", android.widget.Toast.LENGTH_SHORT).show()
+              } else {
+                LocalPreview.open(requireContext(), port)
+              }
+            }
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun showUbuntuComponentsDialog() {
+    val appContext = requireContext().applicationContext
+    val comps = UbuntuComponentCatalog.list(appContext)
+    val labels = comps.map { "${it.title} — ${it.description}" }.toTypedArray()
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_components_title)
+        .setItems(labels) { _, which ->
+          val comp = comps[which]
+          MaterialAlertDialogBuilder(requireContext())
+              .setTitle(comp.title)
+              .setMessage("将在 Ubuntu 中通过 apt 安装：${comp.packages.joinToString(" ")}")
+              .setPositiveButton(android.R.string.ok) { _, _ ->
+                performOperation(
+                    comp.title,
+                    R.string.tools_installing,
+                    R.string.tools_install_ok,
+                    R.string.tools_install_failed,
+                ) { log ->
+                  withContext(Dispatchers.IO) {
+                    UbuntuComponentCatalog.install(appContext, comp.id) { line -> log.append(line) }
+                  }
+                }
+              }
+              .setNegativeButton(android.R.string.cancel, null)
+              .show()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun showUbuntuStorageDialog() {
+    val appContext = requireContext().applicationContext
+    viewLifecycleOwner.lifecycleScope.launch {
+      val report =
+          withContext(Dispatchers.IO) {
+            runCatching { UbuntuStorageManager.report(appContext) }.getOrNull()
+          }
+      if (!isAdded) return@launch
+      if (report == null) {
+        android.widget.Toast.makeText(requireContext(), "无法统计存储占用", android.widget.Toast.LENGTH_SHORT).show()
+        return@launch
+      }
+      val text =
+          buildString {
+            append("rootfs: ").append(UbuntuStorageManager.formatBytes(report.rootfsBytes)).append('\n')
+            append("snapshots: ").append(UbuntuStorageManager.formatBytes(report.snapshotsBytes)).append('\n')
+            append("cache: ").append(UbuntuStorageManager.formatBytes(report.cacheBytes)).append('\n')
+            append("logs: ").append(UbuntuStorageManager.formatBytes(report.logsBytes)).append('\n')
+            append("total: ")
+                .append(UbuntuStorageManager.formatBytes(report.totalBytes))
+                .append(" / quota ")
+                .append(UbuntuStorageManager.formatBytes(report.quotaBytes))
+            if (report.overQuota) append("（已超出配额）")
+            append('\n')
+            for ((name, bytes) in report.rootfsBreakdown) {
+              append("  ").append(name).append(": ").append(UbuntuStorageManager.formatBytes(bytes)).append('\n')
+            }
+          }
+      MaterialAlertDialogBuilder(requireContext())
+          .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_storage_title)
+          .setMessage(text)
+          .setPositiveButton("清理缓存/日志") { _, _ ->
+            performOperation(
+                "清理 Ubuntu 缓存",
+                R.string.tools_uninstalling,
+                R.string.tools_uninstall_ok,
+                R.string.tools_uninstall_failed,
+            ) { log ->
+              val freed =
+                  withContext(Dispatchers.IO) { UbuntuStorageManager.cleanup(appContext) }
+              log.append("释放 ${UbuntuStorageManager.formatBytes(freed)}")
+              true
+            }
+          }
+          .setNeutralButton("清理缓存+快照") { _, _ ->
+            performOperation(
+                "清理 Ubuntu 缓存与快照",
+                R.string.tools_uninstalling,
+                R.string.tools_uninstall_ok,
+                R.string.tools_uninstall_failed,
+            ) { log ->
+              val freed =
+                  withContext(Dispatchers.IO) {
+                    UbuntuStorageManager.cleanup(appContext, clearSnapshots = true)
+                  }
+              log.append("释放 ${UbuntuStorageManager.formatBytes(freed)}")
+              true
+            }
+          }
+          .setNegativeButton(android.R.string.cancel, null)
+          .show()
+    }
+  }
+
+  private fun showUbuntuIntegrityDialog() {
+    val appContext = requireContext().applicationContext
+    viewLifecycleOwner.lifecycleScope.launch {
+      val results =
+          withContext(Dispatchers.IO) {
+            runCatching { UbuntuIntegrityCheck.verify(appContext) }
+                .getOrElse {
+                  listOf(
+                      CheckResult("verify", false, it.message ?: it.javaClass.simpleName))
+                }
+          }
+      if (!isAdded) return@launch
+      val text =
+          results.joinToString("\n") { r ->
+            (if (r.ok) "✓ " else "✗ ") + r.item + ": " + r.detail
+          }
+      MaterialAlertDialogBuilder(requireContext())
+          .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_integrity_title)
+          .setMessage(text)
+          .setPositiveButton(android.R.string.ok, null)
+          .show()
+    }
+  }
+
+  private fun showUbuntuSnapshotDialog() {
+    val appContext = requireContext().applicationContext
+    val actions = arrayOf("创建快照", "恢复最新快照", "克隆当前 rootfs", "切换/管理 rootfs", "重置当前 rootfs", "导出到应用外部目录", "从压缩包导入")
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_snapshot_title)
+        .setItems(actions) { _, which ->
+          when (which) {
+            0 ->
+                performOperation(
+                    "创建 Ubuntu 快照",
+                    R.string.tools_installing,
+                    R.string.tools_install_ok,
+                    R.string.tools_install_failed,
+                ) { log ->
+                  val file = withContext(Dispatchers.IO) { UbuntuSnapshotManager.createSnapshot(appContext) }
+                  log.append("快照：${file.absolutePath}")
+                  true
+                }
+            1 -> {
+              val latest =
+                  runCatching { UbuntuSnapshotManager.listSnapshots(appContext).firstOrNull() }
+                      .getOrNull()
+              if (latest == null) {
+                android.widget.Toast.makeText(requireContext(), "没有可恢复的快照", android.widget.Toast.LENGTH_SHORT).show()
+              } else {
+                performOperation(
+                    "恢复 Ubuntu 快照",
+                    R.string.tools_installing,
+                    R.string.tools_install_ok,
+                    R.string.tools_install_failed,
+                ) { log ->
+                  val err =
+                      withContext(Dispatchers.IO) {
+                        UbuntuSnapshotManager.restoreSnapshot(appContext, latest)
+                      }
+                  err?.let(log::append)
+                  err == null
+                }
+              }
+            }
+            2 -> showUbuntuInputDialog("克隆当前 rootfs", "新 rootfs 目录名（字母数字._-）", "") { name ->
+              val activeId = UbuntuRootfsRegistry.activeId(appContext)
+              performOperation(
+                  "克隆 Ubuntu rootfs",
+                  R.string.tools_installing,
+                  R.string.tools_install_ok,
+                  R.string.tools_install_failed,
+              ) { log ->
+                val err =
+                    withContext(Dispatchers.IO) {
+                      UbuntuSnapshotManager.cloneRootfs(appContext, activeId, name.trim())
+                    }
+                err?.let(log::append)
+                err == null
+              }
+            }
+            3 -> showUbuntuRootfsSwitcher()
+            4 ->
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("重置当前 rootfs")
+                    .setMessage("会删除当前激活的 rootfs 目录及注册信息，确定继续？")
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                      performOperation(
+                          "重置 Ubuntu rootfs",
+                          R.string.tools_uninstalling,
+                          R.string.tools_uninstall_ok,
+                          R.string.tools_uninstall_failed,
+                      ) { log ->
+                        val err =
+                            withContext(Dispatchers.IO) {
+                              UbuntuSnapshotManager.resetRootfs(appContext)
+                            }
+                        err?.let(log::append)
+                        err == null
+                      }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            5 -> showUbuntuInputDialog(
+                "导出当前 rootfs",
+                "目标 tar.gz 路径",
+                (requireContext().getExternalFilesDir(null)?.absolutePath ?: appContext.filesDir.absolutePath) +
+                    "/ubuntu-rootfs-export.tar.gz",
+            ) { path ->
+              val name = UbuntuRootfsRegistry.activeRootfsName(appContext)
+              performOperation(
+                  "导出 Ubuntu rootfs",
+                  R.string.tools_installing,
+                  R.string.tools_install_ok,
+                  R.string.tools_install_failed,
+              ) { log ->
+                val err =
+                    withContext(Dispatchers.IO) {
+                      UbuntuSnapshotManager.exportArchive(appContext, name, java.io.File(path.trim()))
+                    }
+                err?.let(log::append)
+                err == null
+              }
+            }
+            6 -> showUbuntuTwoInputDialog(
+                "从压缩包导入 rootfs",
+                "压缩包路径（设备上可读的 .tar.gz）",
+                "",
+                "新 rootfs 目录名（字母数字._-）",
+                "imported-${System.currentTimeMillis() / 1000}",
+            ) { path, name ->
+              performOperation(
+                  "导入 Ubuntu rootfs",
+                  R.string.tools_installing,
+                  R.string.tools_install_ok,
+                  R.string.tools_install_failed,
+              ) { log ->
+                val err =
+                    withContext(Dispatchers.IO) {
+                      UbuntuSnapshotManager.importArchive(appContext, java.io.File(path.trim()), name.trim())
+                    }
+                err?.let(log::append)
+                err == null
+              }
+            }
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun showUbuntuRootfsSwitcher() {
+    val appContext = requireContext().applicationContext
+    val entries = UbuntuRootfsRegistry.list(appContext)
+    if (entries.isEmpty()) {
+      android.widget.Toast.makeText(requireContext(), "没有已注册的 rootfs", android.widget.Toast.LENGTH_SHORT).show()
+      return
+    }
+    val active = UbuntuRootfsRegistry.activeId(appContext)
+    val labels =
+        entries
+            .map { e ->
+              (if (e.id == active) "● " else "○ ") +
+                  "${e.id} (${e.distro} ${e.version})"
+            }
+            .toTypedArray()
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle("选择激活的 rootfs")
+        .setItems(labels) { _, which ->
+          val entry = entries[which]
+          if (invokeUbuntuRootfsSwitch(entry.id)) {
+            renderRows()
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun invokeUbuntuRootfsSwitch(id: String): Boolean {
+    val appContext = requireContext().applicationContext
+    val ok = UbuntuRootfsRegistry.setActive(appContext, id)
+    if (!ok) {
+      android.widget.Toast.makeText(requireContext(), "无法切换 rootfs：$id", android.widget.Toast.LENGTH_SHORT).show()
+    } else {
+      android.widget.Toast.makeText(requireContext(), "已切换 rootfs：$id", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    return ok
+  }
+
+  private fun showUbuntuOciImportDialog() {
+    showUbuntuTwoInputDialog(
+        "导入 Docker/OCI 镜像",
+        "镜像引用（如 ubuntu:24.04 / ghcr.io/org/app:tag）",
+        "ubuntu:24.04",
+        "新 rootfs 目录名（字母数字._-）",
+        "oci-${System.currentTimeMillis() / 1000}",
+    ) { image, name ->
+      val appContext = requireContext().applicationContext
+      performOperation(
+          "导入 OCI 镜像",
+          R.string.tools_installing,
+          R.string.tools_install_ok,
+          R.string.tools_install_failed,
+      ) { log ->
+        val ok =
+            withContext(Dispatchers.IO) {
+              UbuntuEnvironment.importOciImage(appContext, image.trim(), name.trim()) { line ->
+                log.append(line)
+              }
+            }
+        if (!ok) log.append("OCI 镜像导入失败")
+        ok
+      }
+    }
+  }
+
+  private fun showUbuntuOfflineInstallDialog() {
+    showUbuntuInputDialog(
+        "从本地压缩包安装 Ubuntu",
+        "压缩包路径（.tar.gz）",
+        UbuntuEnvironment.offlineCachePath(requireContext()),
+    ) { path ->
+      val appContext = requireContext().applicationContext
+      performOperation(
+          "离线安装 Ubuntu",
+          R.string.tools_installing,
+          R.string.tools_install_ok,
+          R.string.tools_install_failed,
+      ) { log ->
+        withContext(Dispatchers.IO) {
+          UbuntuEnvironment.installFromLocalArchive(appContext, java.io.File(path.trim()), log::append)
+        }
+      }
+    }
+  }
+
+  private fun showUbuntuAuditDialog() {
+    val appContext = requireContext().applicationContext
+    viewLifecycleOwner.lifecycleScope.launch {
+      val lines =
+          withContext(Dispatchers.IO) {
+            runCatching { UbuntuAuditLog.tail(appContext, 100) }.getOrDefault(emptyList())
+          }
+      if (!isAdded) return@launch
+      val text = if (lines.isEmpty()) "（暂无审计记录）" else lines.joinToString("\n")
+      MaterialAlertDialogBuilder(requireContext())
+          .setTitle(com.tom.rv2ide.resources.R.string.ubuntu_audit_title)
+          .setMessage(text)
+          .setPositiveButton(android.R.string.ok, null)
+          .show()
+    }
+  }
+
+  private fun showUbuntuInputDialog(
+      title: String,
+      hint: String,
+      defaultValue: String,
+      onOk: (String) -> Unit,
+  ) {
+    val edit =
+        android.widget.EditText(requireContext()).apply {
+          this.hint = hint
+          setText(defaultValue)
+          setSelection(length())
+        }
+    val wrapper =
+        android.widget.FrameLayout(requireContext()).apply {
+          addView(
+              edit,
+              android.widget.FrameLayout.LayoutParams(
+                      android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                      android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                  .apply { setMargins(48, 16, 48, 0) },
+          )
+        }
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(title)
+        .setView(wrapper)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          val value = edit.text.toString().trim()
+          if (value.isNotEmpty()) onOk(value)
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  private fun showUbuntuTwoInputDialog(
+      title: String,
+      hint1: String,
+      default1: String,
+      hint2: String,
+      default2: String,
+      onOk: (String, String) -> Unit,
+  ) {
+    val edit1 =
+        android.widget.EditText(requireContext()).apply {
+          hint = hint1
+          setText(default1)
+          setSelection(length())
+        }
+    val edit2 =
+        android.widget.EditText(requireContext()).apply {
+          hint = hint2
+          setText(default2)
+          setSelection(length())
+        }
+    val wrapper =
+        android.widget.LinearLayout(requireContext()).apply {
+          orientation = android.widget.LinearLayout.VERTICAL
+          setPadding(48, 16, 48, 0)
+          addView(edit1)
+          addView(edit2)
+        }
+    MaterialAlertDialogBuilder(requireContext())
+        .setTitle(title)
+        .setView(wrapper)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          val v1 = edit1.text.toString().trim()
+          val v2 = edit2.text.toString().trim()
+          if (v1.isNotEmpty() && v2.isNotEmpty()) onOk(v1, v2)
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
   }
 
   private fun confirmUninstallUbuntu(appContext: android.content.Context) {

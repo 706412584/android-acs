@@ -53,7 +53,22 @@ object UbuntuSessions {
    * @return 新建的会话；环境未安装（已弹出引导）或创建失败（已提示）时为 null
    */
   @JvmStatic
-  fun create(activity: Activity, service: TermuxService?): TermuxSession? {
+  fun create(activity: Activity, service: TermuxService?): TermuxSession? =
+      create(activity, service, null, null)
+
+  /**
+   * 创建并登记一个 Ubuntu 会话，可指定初始工作目录与会话名。
+   *
+   * @param startDir 指定初始目录（文件管理器/项目菜单使用）；空则用当前项目目录，否则 HOME
+   * @param sessionName 指定会话标题；空则自动生成「Ubuntu」「Ubuntu (2)」等唯一名称
+   */
+  @JvmStatic
+  fun create(
+      activity: Activity,
+      service: TermuxService?,
+      startDir: String?,
+      sessionName: String?,
+  ): TermuxSession? {
     if (service == null) {
       Toast.makeText(activity, R.string.msg_cannot_create_terminal_session, Toast.LENGTH_SHORT)
           .show()
@@ -91,14 +106,20 @@ object UbuntuSessions {
       return null
     }
 
+    val explicitDir = startDir?.trim()?.takeIf { it.isNotEmpty() }
     val projectDir = runCatching { IProjectManager.getInstance().projectDirPath }.getOrNull()
-    val startDir =
-        projectDir?.takeIf { it.isNotBlank() && File(it).isDirectory }?.let {
+    val chosenDir =
+        (explicitDir ?: projectDir)?.takeIf { it.isNotBlank() && File(it).isDirectory }?.let {
           runCatching { File(it).canonicalPath }.getOrDefault(it)
         }
-    val bindings = if (startDir != null) listOf(Binding.same(startDir)) else emptyList()
-    val hostCwd = startDir ?: Environment.HOME.absolutePath
+    val bindings = if (chosenDir != null) listOf(Binding.same(chosenDir)) else emptyList()
+    val hostCwd = chosenDir ?: Environment.HOME.absolutePath
     val shellId = TermuxShellManager.getNextShellId()
+
+    val baseName =
+        sessionName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: activity.getString(R.string.terminal_ubuntu_session)
+    val title = uniqueSessionName(service, baseName)
 
     // /proc 替身：用户会在终端里跑 ps/top，App 无权读的那几个文件要让它们读到替身。
     // 生命周期跟随会话：会话结束后刷新线程自行退出（会话对象在创建后才拿得到）。
@@ -111,7 +132,7 @@ object UbuntuSessions {
         container.terminalArgv(
             listOf("/bin/bash", "-l"),
             bindings,
-            startDir ?: "/root",
+            chosenDir ?: "/root",
             fakeProcBinds = fakeProc.binds)
     val command =
         ExecutionCommand(
@@ -122,7 +143,7 @@ object UbuntuSessions {
             hostCwd,
             Runner.TERMINAL_SESSION.getRunnerName(),
             false)
-    command.shellName = activity.getString(R.string.terminal_ubuntu_session)
+    command.shellName = title
     val session =
         service.createTermuxSession(
             command, UbuntuShellEnvironment(hostCwd, container.terminalEnvironment()))
@@ -132,7 +153,25 @@ object UbuntuSessions {
           .show()
     } else {
       sessionHolder.set(session.terminalSession)
+      session.terminalSession.mSessionName = title
     }
     return session
+  }
+
+  /** 同一进程中允许多个 Ubuntu 会话，标题保持唯一。 */
+  @JvmStatic
+  fun uniqueSessionName(service: TermuxService, baseName: String): String {
+    val existing =
+        runCatching {
+              service.termuxSessions
+                  .mapNotNull { it.terminalSession.mSessionName?.trim() }
+                  .filter { it.isNotEmpty() }
+                  .toSet()
+            }
+            .getOrDefault(emptySet())
+    if (existing.isEmpty() || baseName !in existing) return baseName
+    var index = 2
+    while (existing.contains("$baseName ($index)")) index++
+    return "$baseName ($index)"
   }
 }

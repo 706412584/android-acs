@@ -28,6 +28,8 @@ object UbuntuServiceTemplateSources {
 
   const val TEMPLATE_ASSET_ROOT = "UbuntuServiceTemplate"
   const val TEMPLATE_DISPLAY_NAME = "Ubuntu 服务 App（PHP Web）"
+  const val TEMPLATE_DESCRIPTION =
+      "自带 proot 与 Ubuntu 26.04 + PHP 运行时的独立 App：不依赖 ACS，编译出的 APK 离线解压 rootfs 并启动本地 PHP Web 服务；应用内可按需下载 Nginx、Python、Node.js、Redis、数据库等组件，也支持自定义 apt 包下载"
   const val SITE_INDEX_ASSET = "$TEMPLATE_ASSET_ROOT/site/index.php"
   const val SERVICE_PROPERTIES_ASSET = "$TEMPLATE_ASSET_ROOT/service.properties"
 
@@ -221,7 +223,8 @@ object UbuntuServiceTemplateSources {
               android:usesCleartextTraffic="true">
               <activity
                   android:name=".MainActivity"
-                  android:exported="true">
+                  android:exported="true"
+                  android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
                   <intent-filter>
                       <action android:name="android.intent.action.MAIN" />
                       <category android:name="android.intent.category.LAUNCHER" />
@@ -248,12 +251,14 @@ object UbuntuServiceTemplateSources {
       package $packageId
 
       import android.Manifest
+      import android.app.AlertDialog
       import android.content.*
       import android.content.pm.PackageManager
       import android.graphics.Typeface
       import android.os.Build
       import android.os.Bundle
       import android.os.IBinder
+      import android.text.InputType
       import android.view.ViewGroup
       import android.webkit.WebView
       import android.widget.*
@@ -269,6 +274,14 @@ object UbuntuServiceTemplateSources {
           private var service: UbuntuServerService? = null
           private var bound = false
           private var lastLoadedUrl: String? = null
+          private var componentBusy = false
+
+          private data class ComponentEntry(
+              val title: String,
+              val description: String,
+              val packages: List<String>,
+              val custom: Boolean,
+          )
 
           private val pageUrl = "http://127.0.0.1:$port/"
           private val logLines = mutableListOf<String>()
@@ -353,6 +366,11 @@ object UbuntuServiceTemplateSources {
                   )
               }
 
+              val componentsButton = Button(this).apply {
+                  text = "组件管理（下载 / 自定义安装）"
+                  setOnClickListener { showComponentsDialog() }
+              }
+
               webView = WebView(this).apply {
                   settings.javaScriptEnabled = true
                   settings.domStorageEnabled = true
@@ -369,6 +387,13 @@ object UbuntuServiceTemplateSources {
                   )
                   addView(
                       buttonRow,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                      ),
+                  )
+                  addView(
+                      componentsButton,
                       LinearLayout.LayoutParams(
                           ViewGroup.LayoutParams.MATCH_PARENT,
                           ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -460,6 +485,186 @@ object UbuntuServiceTemplateSources {
               webView.loadUrl(pageUrl)
           }
 
+          private fun showComponentsDialog() {
+              val catalog = ComponentCatalog.builtIns()
+              Thread {
+                  val installed = UbuntuComponentManager.installedPackages(this)
+                  val custom = UbuntuComponentManager.customPackages(this)
+                  runOnUiThread {
+                      if (isFinishing || isDestroyed) return@runOnUiThread
+                      showComponentsDialog(catalog, installed, custom)
+                  }
+              }.start()
+          }
+
+          private fun showComponentsDialog(
+              catalog: List<UbuntuComponent>,
+              installed: Set<String>,
+              custom: List<String>,
+          ) {
+              val entries = ArrayList<ComponentEntry>()
+              for (component in catalog) {
+                  entries.add(
+                      ComponentEntry(
+                          component.title,
+                          component.description,
+                          component.packages,
+                          false,
+                      ),
+                  )
+              }
+              for (pkg in custom) {
+                  entries.add(
+                      ComponentEntry(
+                          "自定义：" + pkg,
+                          "通过「自定义安装」下载的 apt 包。",
+                          listOf(pkg),
+                          true,
+                      ),
+                  )
+              }
+              val labels =
+                  entries
+                      .map { entry ->
+                          val done =
+                              entry.packages.isNotEmpty() &&
+                                  entry.packages.all { it in installed }
+                          val partial = !done && entry.packages.any { it in installed }
+                          val state =
+                              if (done) "已安装" else if (partial) "部分安装" else "未安装"
+                          entry.title + " · " + entry.packages.joinToString(" ") + "（" + state + "）"
+                      }
+                      .toTypedArray()
+              AlertDialog.Builder(this)
+                  .setTitle("组件管理")
+                  .setItems(labels) { _, which -> showComponentAction(entries[which], installed) }
+                  .setNeutralButton("自定义安装") { _, _ -> showCustomInstallDialog() }
+                  .setNegativeButton("关闭", null)
+                  .show()
+          }
+
+          private fun showComponentAction(entry: ComponentEntry, installed: Set<String>) {
+              val done = entry.packages.isNotEmpty() && entry.packages.all { it in installed }
+              val state = if (done) "已安装" else "未安装"
+              val message =
+                  entry.description +
+                      "\n\napt 包：" + entry.packages.joinToString(" ") +
+                      "\n状态：" + state +
+                      (if (done) {
+                          "\n\n卸载会从 Ubuntu 环境移除这些包，不会删除站点文件。"
+                      } else {
+                          "\n\n下载安装需要联网，首次会执行 apt-get update 并解压运行环境，可能需要几分钟。"
+                      })
+              AlertDialog.Builder(this)
+                  .setTitle(entry.title)
+                  .setMessage(message)
+                  .setPositiveButton(if (done) "卸载" else "下载安装") { _, _ ->
+                      performComponentOperation(entry, !done)
+                  }
+                  .setNegativeButton("取消", null)
+                  .show()
+          }
+
+          private fun performComponentOperation(entry: ComponentEntry, install: Boolean) {
+              if (componentBusy || UbuntuComponentManager.isBusy()) {
+                  Toast.makeText(this, "已有组件操作进行中", Toast.LENGTH_SHORT).show()
+                  return
+              }
+              componentBusy = true
+              appendLog("[组件] " + (if (install) "开始安装 " else "开始卸载 ") + entry.title)
+              Thread {
+                  val result =
+                      if (install) {
+                          if (entry.custom) {
+                              UbuntuComponentManager.installCustom(
+                                  this@MainActivity,
+                                  entry.packages.joinToString(" "),
+                              ) { line -> runOnUiThread { appendLog("[组件] " + line) } }
+                          } else {
+                              UbuntuComponentManager.installPackages(
+                                  this@MainActivity,
+                                  entry.packages,
+                              ) { line -> runOnUiThread { appendLog("[组件] " + line) } }
+                          }
+                      } else {
+                          if (entry.custom) {
+                              UbuntuComponentManager.uninstallCustom(
+                                  this@MainActivity,
+                                  entry.packages,
+                              ) { line -> runOnUiThread { appendLog("[组件] " + line) } }
+                          } else {
+                              UbuntuComponentManager.uninstallPackages(
+                                  this@MainActivity,
+                                  entry.packages,
+                              ) { line -> runOnUiThread { appendLog("[组件] " + line) } }
+                          }
+                      }
+                  runOnUiThread {
+                      componentBusy = false
+                      val outcome = if (result.success) "完成" else "失败：" + result.message
+                      appendLog(
+                          "[组件] " + entry.title + (if (install) " 安装" else " 卸载") + " " + outcome
+                      )
+                      Toast.makeText(
+                          this@MainActivity,
+                          if (result.success) "组件操作完成" else "组件操作失败",
+                          Toast.LENGTH_SHORT,
+                      ).show()
+                  }
+              }.start()
+          }
+
+          private fun showCustomInstallDialog() {
+              val input = EditText(this).apply {
+                  hint = "apt 包名，如 nginx redis-server"
+                  inputType = InputType.TYPE_CLASS_TEXT
+              }
+              val wrapper = FrameLayout(this).apply {
+                  addView(
+                      input,
+                      FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                      ).apply { setMargins(48, 16, 48, 0) },
+                  )
+              }
+              AlertDialog.Builder(this)
+                  .setTitle("自定义下载安装")
+                  .setMessage("输入 Ubuntu apt 包名（空格或逗号分隔），将从 Ubuntu 软件源下载安装到内置环境；需要联网，首次会先解压运行环境。")
+                  .setView(wrapper)
+                  .setPositiveButton("安装") { _, _ ->
+                      val raw = input.text.toString()
+                      val packages = ComponentCatalog.parsePackageInput(raw)
+                      if (packages == null) {
+                          Toast.makeText(this, "包名不合法或为空", Toast.LENGTH_LONG).show()
+                      } else if (componentBusy || UbuntuComponentManager.isBusy()) {
+                          Toast.makeText(this, "已有组件操作进行中", Toast.LENGTH_SHORT).show()
+                      } else {
+                          componentBusy = true
+                          val names = packages.joinToString(" ")
+                          appendLog("[组件] 自定义安装 " + names)
+                          Thread {
+                              val result =
+                                  UbuntuComponentManager.installCustom(this@MainActivity, raw) { line ->
+                                      runOnUiThread { appendLog("[组件] " + line) }
+                                  }
+                              runOnUiThread {
+                                  componentBusy = false
+                                  val outcome = if (result.success) "完成" else "失败：" + result.message
+                                  appendLog("[组件] 自定义安装 " + names + " " + outcome)
+                                  Toast.makeText(
+                                      this@MainActivity,
+                                      if (result.success) "安装完成" else "安装失败",
+                                      Toast.LENGTH_SHORT,
+                                  ).show()
+                              }
+                          }.start()
+                      }
+                  }
+                  .setNegativeButton("取消", null)
+                  .show()
+          }
+
           private fun appendLog(line: String) {
               logLines.add(line)
               while (logLines.size > MAX_LOG_LINES) {
@@ -501,6 +706,22 @@ object UbuntuServiceTemplateSources {
 
       服务配置在 `app/src/main/assets/service.properties`（端口、启动命令、站点目录等）。
 
+      ## 组件下载与自定义安装
+
+      应用界面提供「组件管理（下载 / 自定义安装）」，可在线从 Ubuntu apt 源安装常用组件到内置 rootfs：
+
+      - Web / 服务：Nginx、PHP-FPM 与 MySQL 扩展
+      - 运行时：Python 3（含 pip/venv）、Node.js / npm、Go、Rust、OpenJDK
+      - 数据库 / 缓存：Redis、MariaDB、PostgreSQL、Memcached、SQLite CLI
+      - 开发工具：Composer、常用命令行工具（git / curl / wget / jq / ripgrep 等）
+
+      也可以点击「自定义安装」输入任意 Ubuntu apt 包名（空格或逗号分隔，如 `nginx redis-server`）下载安装；
+      已安装的组件可在组件列表里查看状态与卸载。组件下载需要联网，首次会执行 `apt-get update`，
+      耗时取决于网络与包大小；组件装在应用私有 rootfs 中，卸载应用或清除应用数据后会丢失需重新下载。
+
+      如果要把默认启动命令换成刚安装的组件（例如 Nginx 或 Python 脚本），修改
+      `app/src/main/assets/service.properties` 的 `command` 并重新构建即可（端口需与 `port` 保持一致）。
+
       ## 构建
 
       生成的工程使用 Kotlin DSL，并按 ABI 分为 `arm64` / `v7a` 两个 flavor：
@@ -520,14 +741,16 @@ object UbuntuServiceTemplateSources {
 
       - 界面上的「启动」会启动前台服务 `UbuntuServerService`；Android 13+ 会申请通知权限。
       - 首次启动会把 APK 内置的 `ubuntu-rootfs.bin`（gzip tar）校验并解压到应用私有目录，**无需联网**。
-      - 服务通过 `proot` 启动 Ubuntu 内的 `php -S 127.0.0.1:$port -t /var/www/html`。
+      - 服务通过 `proot` 启动 Ubuntu 内的 `php -S 127.0.0.1:$port -t /var/www/html`（默认配置；也可修改 `service.properties` 的 `command` 使用已下载组件）。
       - 「打开预览」在 WebView 中打开 `http://127.0.0.1:$port/`，进入 `RUNNING` 状态时也会自动加载。
       - 「停止」会停止服务并清理 proot 进程树；界面底部实时显示服务日志（保留最近 300 行）。
+      - 组件管理支持按需下载安装与自定义 apt 包安装，安装状态从 rootfs 的 dpkg 数据库读取。
 
       ## 限制
 
       - `proot` 是用户态模拟，**不是 root**，不提供内核级隔离；不要把不可信代码当作强沙箱运行。
-      - 常驻依赖前台服务，系统在极端内存/省电策略下仍可能结束它；首次解压 rootfs 需要时间和存储空间。
+      - 常驻依赖前台服务，系统在极端内存/省电策略下仍可能结束它；首次解压 rootfs 与下载组件需要时间和存储空间。
+      - 组件下载依赖网络与 Ubuntu 软件源；离线时仅能用内置 PHP 运行时和已安装的组件。
       - rootfs 与原生库仅支持 `arm64-v8a` 和 `armeabi-v7a` 两种 ABI。
       - 服务只监听本机回环地址 `127.0.0.1`，默认不对外网开放。
 

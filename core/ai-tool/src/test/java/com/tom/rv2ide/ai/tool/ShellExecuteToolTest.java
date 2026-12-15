@@ -877,4 +877,130 @@ final class ShellExecuteToolTest {
     assertTrue(out.contains("Android 系统命令"), out);
     assertFalse(out.contains("换后端可能解决"), out);
   }
+
+  // ---- glibc / Ubuntu 后端提示 ----
+
+  @Test
+  void glibcFailureOnTermuxSuggestsUbuntuWhenUbuntuIsPresent() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(
+        new FailingBackend(
+            "termux",
+            "/usr/bin/php: error while loading shared libraries: libc.so.6:"
+                + " cannot open shared object file",
+            true));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.setActiveId("termux");
+
+    ToolResult result =
+        new ShellExecuteTool(registry)
+            .execute(new JSONObject().put("command", "php -v"), context());
+
+    assertFalse(result.isError(), result.getContent());
+    assertTrue(
+        result.getContent().contains(GlibcHint.suggestion()),
+        "应提示可切换 Ubuntu 后端: " + result.getContent());
+    assertTrue(result.getContent().contains("backend=ubuntu"), result.getContent());
+  }
+
+  @Test
+  void glibcFailureOmitsUbuntuHintWhenUbuntuIsNotRegistered() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(
+        new FailingBackend(
+            "termux", "bash: ./tool: cannot execute binary file: Exec format error", true));
+    registry.setActiveId("termux");
+
+    ToolResult result =
+        new ShellExecuteTool(registry)
+            .execute(new JSONObject().put("command", "./tool"), context());
+
+    assertFalse(result.isError(), result.getContent());
+    assertFalse(
+        result.getContent().contains(GlibcHint.suggestion()),
+        "Ubuntu 后端未注册时不应建议切换: " + result.getContent());
+  }
+
+  @Test
+  void glibcFailureOmitsUbuntuHintWhenUbuntuIsNotPresent() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(
+        new FailingBackend(
+            "termux", "sh: /usr/bin/apt-get: No such file or directory", true));
+    registry.register(new RecordingBackend("ubuntu", false));
+    registry.setActiveId("termux");
+
+    ToolResult result =
+        new ShellExecuteTool(registry)
+            .execute(new JSONObject().put("command", "apt-get update"), context());
+
+    assertFalse(result.isError(), result.getContent());
+    assertFalse(
+        result.getContent().contains(GlibcHint.suggestion()),
+        "Ubuntu 后端不可用时不应建议切换: " + result.getContent());
+  }
+
+  @Test
+  void ordinaryFailureOnTermuxHasNoGlibcHint() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new FailingBackend("termux", "boom", true));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.setActiveId("termux");
+
+    ToolResult result =
+        new ShellExecuteTool(registry)
+            .execute(new JSONObject().put("command", "false"), context());
+
+    assertFalse(result.isError(), result.getContent());
+    assertFalse(
+        result.getContent().contains(GlibcHint.suggestion()),
+        "普通失败不应出现 glibc 提示: " + result.getContent());
+  }
+
+  @Test
+  void glibcHintIsOnlyForTermuxBackend() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(
+        new FailingBackend(
+            "shizuku",
+            "error while loading shared libraries: libc.so.6: cannot open shared object file",
+            false));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.setActiveId("shizuku");
+
+    ToolResult result =
+        new ShellExecuteTool(registry)
+            .execute(new JSONObject().put("command", "php -v"), context());
+
+    assertFalse(result.isError(), result.getContent());
+    assertFalse(
+        result.getContent().contains(GlibcHint.suggestion()),
+        "提示只针对 Termux 后端: " + result.getContent());
+  }
+
+  @Test
+  void promptSupplementMentionsUbuntuForGlibcTasksWhenPresent() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", true));
+    registry.register(new NamedBackend("ubuntu", true));
+    registry.setActiveId("termux");
+
+    String supplement = new ShellExecuteTool(registry).promptSupplement("agent");
+
+    assertTrue(supplement.contains("glibc"), supplement);
+    assertTrue(supplement.contains("apt"), supplement);
+    assertTrue(supplement.contains("backend=ubuntu"), supplement);
+  }
+
+  @Test
+  void promptSupplementOmitsGlibcHintWhenUbuntuNotPresent() {
+    ShellBackendRegistry registry = new ShellBackendRegistry();
+    registry.register(new NamedBackend("termux", true));
+    registry.setActiveId("termux");
+
+    String supplement = new ShellExecuteTool(registry).promptSupplement("agent");
+
+    assertFalse(supplement.contains("glibc"), supplement);
+    assertFalse(supplement.contains("backend=ubuntu"), supplement);
+  }
 }

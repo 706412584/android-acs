@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ubuntu_project_shell_backend_title">Current project shell backend</string>
+  <string name="ubuntu_project_shell_backend_follow">Follow global setting</string>
+  <string name="ubuntu_project_shell_backend_no_project">No project is open</string>
+  <string name="ubuntu_project_shell_backend_summary">Project override: %1$s</string>
+  <string name="ubuntu_mirror_title">Ubuntu download mirrors</string>
+  <string name="ubuntu_mirror_auto">Auto (Tsinghua → Aliyun → Huawei)</string>
+  <string name="ubuntu_mirror_tsinghua">Tsinghua mirror</string>
+  <string name="ubuntu_mirror_aliyun">Aliyun mirror</string>
+  <string name="ubuntu_mirror_huawei">Huawei Cloud mirror</string>
+  <string name="ubuntu_mirror_github_gitee">GitHub / Gitee fallback only</string>
+  <string name="ubuntu_mirror_summary">Current: %1$s</string>
+  <string name="ubuntu_no_seccomp_title">Compatibility mode (PROOT_NO_SECCOMP)</string>
+  <string name="ubuntu_no_seccomp_summary">Enable if proot fails to start on some ROMs or kernels</string>
+  <string name="ubuntu_network_policy_title">Ubuntu network policy</string>
+  <string name="ubuntu_network_allow">Allow network</string>
+  <string name="ubuntu_network_block">Block network for AI Ubuntu tools</string>
+  <string name="ubuntu_network_summary">Current: %1$s</string>
+  <string name="ubuntu_quota_title">Ubuntu storage quota (MB)</string>
+  <string name="ubuntu_quota_summary">Current: %1$s MB</string>
+  <string name="ubuntu_storage_title">Storage usage and cleanup</string>
+  <string name="ubuntu_integrity_title">Check Ubuntu integrity</string>
+  <string name="ubuntu_snapshot_title">Snapshots and import/export</string>
+  <string name="ubuntu_services_title">Ubuntu services</string>
+  <string name="ubuntu_components_title">Install common environments</string>
+  <string name="ubuntu_oct_import_title">Import Docker/OCI image</string>
+  <string name="ubuntu_offline_install_title">Install from local archive</string>
+  <string name="ubuntu_audit_title">View operation audit log</string>
+</resources>

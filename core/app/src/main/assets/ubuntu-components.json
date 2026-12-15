@@ -1,0 +1,40 @@
+{
+  "components": [
+    {
+      "id": "python-data",
+      "title": "Python 数据分析",
+      "description": "Python 3、pip 与 venv，可安装 numpy/pandas 等数据科学包。",
+      "packages": ["python3", "python3-pip", "python3-venv"]
+    },
+    {
+      "id": "node",
+      "title": "Node.js",
+      "description": "Node.js 与 npm 运行时。",
+      "packages": ["nodejs", "npm"]
+    },
+    {
+      "id": "web-lamp",
+      "title": "Web（Nginx + PHP CLI）",
+      "description": "Nginx 与 PHP 命令行/内置服务器，适合本地 Web 预览。",
+      "packages": ["nginx", "php-cli"]
+    },
+    {
+      "id": "rust",
+      "title": "Rust 工具链",
+      "description": "rustc 与 cargo。",
+      "packages": ["rustc", "cargo"]
+    },
+    {
+      "id": "go",
+      "title": "Go 工具链",
+      "description": "Go 编译器与标准工具链。",
+      "packages": ["golang-go"]
+    },
+    {
+      "id": "devtools",
+      "title": "常用命令行工具",
+      "description": "git、curl、wget、jq、ripgrep。",
+      "packages": ["git", "curl", "wget", "jq", "ripgrep"]
+    }
+  ]
+}

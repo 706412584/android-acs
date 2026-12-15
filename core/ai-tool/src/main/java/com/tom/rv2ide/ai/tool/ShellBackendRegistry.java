@@ -77,12 +77,75 @@ public final class ShellBackendRegistry {
           : new ControlledShellBackend(backend, context));
     }
     copy.activeId = activeId;
+    String override = projectBackendOverride(context);
+    if (override != null) {
+      copy.setActiveId(override);
+    }
     return copy;
   }
 
   public ShellBackendRegistry forContext(ToolContext context) {
-    return controlled || (context != null && context.getExecutionScope() != null)
-        ? forCall(context) : this;
+    if (controlled || (context != null && context.getExecutionScope() != null)) {
+      return forCall(context);
+    }
+    String override = projectBackendOverride(context);
+    if (override == null || get(override) == null) {
+      return this;
+    }
+    return withActiveOverride(override);
+  }
+
+  /**
+   * 返回一个活动后端被替换为指定 id 的副本；不改动当前注册表。
+   * id 未登记或空白时副本保留原活动后端。
+   */
+  public ShellBackendRegistry withActiveOverride(String id) {
+    ShellBackendRegistry copy = new ShellBackendRegistry();
+    copy.controlled = controlled;
+    for (ShellBackend backend : all()) {
+      copy.register(backend);
+    }
+    copy.activeId = activeId;
+    if (id != null && !id.trim().isEmpty()) {
+      copy.setActiveId(id.trim());
+    }
+    return copy;
+  }
+
+  /**
+   * 读取项目级默认后端覆盖值。
+   *
+   * <p>仅当项目路径非空、返回 id 非空且与全局默认不同时返回该值；未接入项目级配置
+   * （接口默认实现直接回退全局值）时返回 null，保持既有行为不变。
+   */
+  private static String projectBackendOverride(ToolContext context) {
+    if (context == null) {
+      return null;
+    }
+    ToolSettingsPort settings = context.getSettings();
+    if (settings == null) {
+      return null;
+    }
+    String projectPath = context.getOpenProjectPath();
+    if (projectPath == null || projectPath.trim().isEmpty()) {
+      projectPath = context.getHomePath();
+    }
+    if (projectPath == null || projectPath.trim().isEmpty()) {
+      return null;
+    }
+    String projectId = settings.getShellBackendId(projectPath);
+    if (projectId == null) {
+      return null;
+    }
+    projectId = projectId.trim();
+    if (projectId.isEmpty()) {
+      return null;
+    }
+    String globalId = settings.getShellBackendId();
+    if (globalId != null && projectId.equals(globalId.trim())) {
+      return null;
+    }
+    return projectId;
   }
 
   public boolean isControlled() { return controlled; }

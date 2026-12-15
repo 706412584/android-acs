@@ -39,7 +39,9 @@ data class Binding(val host: String, val guest: String) {
  * execve 的位置。文件名带 `lib` 前缀、`.so` 后缀只是为了通过安装器的规则，它们实际是
  * 可执行程序。
  */
-class ProotLayout(
+class ProotLayout
+@JvmOverloads
+constructor(
     val prootDir: File,
     val linuxDir: File,
     /**
@@ -49,11 +51,18 @@ class ProotLayout(
      * v7a 的包时，进程是 32 位的，`nativeLibraryDir` 里也只有 v7a 的 proot。
      */
     private val is64Bit: Boolean,
+    /** rootfs 目录名，默认是固定版本的 Ubuntu base。多个 rootfs 并存时用它区分。 */
+    val rootfsName: String = DEFAULT_ROOTFS_NAME,
+    /** 是否给 proot 设置 `PROOT_NO_SECCOMP=1`（部分设备上 seccomp 加速与 proot 不兼容）。 */
+    val noSeccomp: Boolean = false,
 ) {
 
   companion object {
     const val UBUNTU_SERIES = UbuntuBase.SERIES
     const val UBUNTU_VERSION = UbuntuBase.VERSION
+
+    /** 默认 rootfs 目录名。 */
+    const val DEFAULT_ROOTFS_NAME = "ubuntu-$UBUNTU_SERIES"
 
     /** rootfs 根目录下的完成标记，内容为 rootfs 版本。有它才算是「已安装」。 */
     const val MARKER = ".acs-ubuntu-version"
@@ -66,7 +75,19 @@ class ProotLayout(
   }
 
   /** rootfs 存放位置。必须放在 App 私有目录：rootfs 含大量符号链接与硬链接，外部存储不支持。 */
-  val rootfs: File = File(linuxDir, "ubuntu-$UBUNTU_SERIES")
+  val rootfs: File = File(linuxDir, rootfsName)
+
+  /** 当前 rootfs 的解压临时目录，每个 rootfs 各用一份，避免并发安装时互相覆盖。 */
+  val stagingDir: File
+    get() = File(linuxDir, "$rootfsName-staging")
+
+  /** 当前 rootfs 的归档文件名。 */
+  val archiveName: String
+    get() = "$rootfsName.tar.gz"
+
+  /** 当前 rootfs 的归档文件位置。 */
+  val archiveFile: File
+    get() = File(linuxDir, archiveName)
 
   private val prootBin = File(prootDir, "libproot.so")
   private val prootLoader = File(prootDir, "libproot-loader.so")
@@ -173,6 +194,10 @@ class ProotLayout(
     // （/data/data/com.termux/...），本 App 写不进去，proot 会无限重试直到卡死。
     // 置空后 proot 改用自带的 memfd 实现。
     env["PROOT_DONT_SHARE_LIBANDROID_SHMEM"] = "1"
+    if (noSeccomp) {
+      // 部分内核/设备上 proot 的 seccomp 加速会出问题，退回 ptrace 模式。
+      env["PROOT_NO_SECCOMP"] = "1"
+    }
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     env["HOME"] = "/root"
     env["TERM"] = "xterm-256color"

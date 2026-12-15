@@ -155,12 +155,16 @@ public final class ShellExecuteTool extends BaseTool {
 
     List<ShellBackend> offered = new java.util.ArrayList<>();
     boolean hasUnselectablePrivileged = false;
+    boolean hasUbuntu = false;
     for (ShellBackend backend : available) {
       if (isPrivileged(backend) && backend != active) {
         hasUnselectablePrivileged = true;
         continue;
       }
       offered.add(backend);
+      if (ToolchainBackend.UBUNTU_ID.equals(backend.id())) {
+        hasUbuntu = true;
+      }
     }
 
     // 「当前默认」标记与选择指引只在有得选时才有意义——单后端下既无信息量，
@@ -182,6 +186,11 @@ public final class ShellExecuteTool extends BaseTool {
               + "仅当命令依赖另一个后端的独有能力时，才在本次调用里填 backend 参数指定它"
               + "——它只作用于这一次调用，不会改动用户设置，用完不必切回。"
               + "若拿不准，先用默认后端试一次：失败时结果里会提示可换的后端。");
+    }
+    if (hasChoice && hasUbuntu) {
+      sb.append(
+          "\n依赖 glibc 的命令（apt-get / apt / php，或报 libc.so.6、GLIBC_ 错误）"
+              + "可改用 ubuntu 后端：在本次调用里填 backend=ubuntu。");
     }
     if (hasUnselectablePrivileged) {
       sb.append("\n以 root 或 adb 身份执行的后端只能由用户在设置里选用，你不能用 backend 参数切换过去。");
@@ -327,7 +336,7 @@ public final class ShellExecuteTool extends BaseTool {
     StringBuilder sb = new StringBuilder();
     // 实际后端不是用户的默认后端时标「非默认」：模型能看出这条命令换了执行环境，
     // 界面的工具卡片也按这一行显示后端标签（格式改动要同步 ToolMessageComponents）。
-    boolean nonDefault = registry != null && !backend.id().equals(registry.activeId());
+    boolean nonDefault = registry != null && !backend.id().equals(scoped.activeId());
     sb.append("[后端: ").append(backend.displayName());
     if (nonDefault) {
       sb.append(NON_DEFAULT_MARK);
@@ -354,6 +363,7 @@ public final class ShellExecuteTool extends BaseTool {
     if (!result.isSuccess()) {
       appendBackendHintIfExecutableMissing(sb, result, backend);
     }
+    appendGlibcHintIfNeeded(sb, command, result, backend, scoped);
 
     // 命令失败也是有效结果（模型需要看到错误去修正），因此只在超时时标记为错误。
     if (result.isTimedOut()) {
@@ -455,6 +465,36 @@ public final class ShellExecuteTool extends BaseTool {
       sb.append("\n换后端可能解决，填 backend 参数即可（仅作用于本次调用）：").append(others);
     }
     sb.append("]");
+  }
+
+  /**
+   * Termux 后端因缺少 glibc 失败（常见于 apt-get / apt / php 等 x86-64 glibc 二进制）时，
+   * 若 Ubuntu 后端已在注册表中且存在，追加切换后端的提示。不自动重试。
+   */
+  private void appendGlibcHintIfNeeded(
+      StringBuilder sb,
+      String command,
+      ShellRequest.ShellResult result,
+      ShellBackend backend,
+      ShellBackendRegistry scoped) {
+    if (!ToolchainBackend.TERMUX_ID.equals(backend.id())) {
+      return;
+    }
+    String combined = result.getStdout() + "\n" + result.getStderr();
+    boolean stderrMatches =
+        !result.getStderr().isEmpty()
+            && GlibcHint.looksLikeGlibcFailure(command, result.getStderr());
+    if (result.isSuccess() && !stderrMatches) {
+      return;
+    }
+    if (!GlibcHint.looksLikeGlibcFailure(command, combined)) {
+      return;
+    }
+    ShellBackend ubuntu = scoped == null ? null : scoped.get(ToolchainBackend.UBUNTU_ID);
+    if (ubuntu == null || !ubuntu.isPresent()) {
+      return;
+    }
+    sb.append("\n[提示: ").append(GlibcHint.suggestion()).append(']');
   }
 
   /**

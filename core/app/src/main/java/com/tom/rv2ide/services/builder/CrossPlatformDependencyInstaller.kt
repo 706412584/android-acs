@@ -263,6 +263,26 @@ object CrossPlatformDependencyInstaller {
       project: CrossPlatformProject,
   ): Triple<Boolean, String, String> =
       withContext(Dispatchers.IO) {
+        val appContext = com.tom.rv2ide.app.BaseApplication.getBaseInstance()
+        if (appContext != null) {
+          val commandLine =
+              (listOf(cmd.executable) + cmd.args).joinToString(" ") { value ->
+                "'" + value.replace("'", "'\\''") + "'"
+              }
+          val ubuntu =
+              TaskShellRunner.runInUbuntuIfSelected(
+                  appContext,
+                  project.root,
+                  commandLine,
+                  INSTALL_TIMEOUT_MS,
+              )
+          if (ubuntu != null) {
+            return@withContext Triple(
+                ubuntu.success,
+                ubuntu.output,
+                if (ubuntu.success) "" else (ubuntu.failure ?: "exit=${ubuntu.exitCode}"))
+          }
+        }
         var proc: Process? = null
         try {
           proc =

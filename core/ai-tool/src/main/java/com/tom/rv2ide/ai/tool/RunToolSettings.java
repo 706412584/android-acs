@@ -46,6 +46,9 @@ public final class RunToolSettings implements ToolSettingsPort {
 
   @Override public Set<String> getEnabledToolNames() { return delegate.getEnabledToolNames(); }
   @Override public String getShellBackendId() { return delegate.getShellBackendId(); }
+  @Override public String getShellBackendId(String projectPath) {
+    return delegate.getShellBackendId(projectPath);
+  }
   @Override public boolean areDangerousToolsConfirmed() {
     return !requireConfirmation && delegate.areDangerousToolsConfirmed();
   }

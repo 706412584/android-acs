@@ -58,6 +58,9 @@ public final class RootShellBackend implements ShellBackend {
   /** 等待循环的分片时长：每片之后检查一次取消信号。 */
   private static final long CANCEL_POLL_MS = 250L;
 
+  /** root 进程树清理脚本的超时预算。 */
+  private static final long CLEANUP_TIMEOUT_MS = 3_000L;
+
   /** 探测 su 的超时：Magisk 授权弹窗由用户操作，给足时间但仍要有上限。 */
   static final long DEFAULT_PROBE_TIMEOUT_MS = 10_000L;
 
@@ -406,6 +409,7 @@ public final class RootShellBackend implements ShellBackend {
         break;
       } finally {
         destroyQuietly(process);
+        closeStreamsQuietly(process);
       }
     }
     resolvedSu = null;
@@ -464,11 +468,21 @@ public final class RootShellBackend implements ShellBackend {
       if (request.isCancellationRequested()) {
         return new ShellRequest.ShellResult(-1, "", "已取消，未创建进程。", true, false);
       }
+      final String token = ProcessTreeReaper.newToken();
       String command = request.getCommand();
       if (request.getExpectedIdentity() != null) {
         // 固定身份探针与命令处于同一个 su 子进程；不接受非 root 输出继续执行。
         command = "[ \"$(/system/bin/id -u)\" = 0 ] || exit 126; " + command;
       }
+      // root 环境不依赖 app 的 ProcessBuilder 环境（su 可能清空/改写），把令牌直接写进
+      // 命令，所有后代进程默认继承，取消/超时时由 root 清理脚本据此扫描。
+      command =
+          "export "
+              + ProcessTreeReaper.TOKEN_ENV
+              + "="
+              + ProcessTreeReaper.shellQuote(token)
+              + "; "
+              + command;
       process =
           starter.start(
               argv(su, command),
@@ -502,24 +516,34 @@ public final class RootShellBackend implements ShellBackend {
         }
       }
 
+      ProcessTreeReaper.CleanupReport cleanupReport = null;
       if (!exited) {
         timedOut = true;
+        // 先结束 su 客户端，再经 root 清理脚本按令牌杀掉 su 派生出的 root 进程树
+        // （包括已被 init 收养的孤儿）；app uid 无权替 root 进程发信号。
         destroyQuietly(process);
+        cleanupReport = reapTree(su, token);
+        outDrain.await(300L);
+        errDrain.await(300L);
       } else {
         // 正常退出：流很快 EOF，等 drain 把剩余输出读完（不读完会丢尾部）。
         outDrain.await(1_000L);
         errDrain.await(1_000L);
+        // 后台子进程若仍持有管道写端，reader 会一直阻塞；由 finally 异步关闭读端，
+        // 避免在 Windows 等平台上 close() 等待 EOF 而把取消/超时卡住。
+        if (outDrain.isAlive() || errDrain.isAlive()) {
+          closeStreamsQuietly(process);
+        }
       }
-
-      // 超时时**不等** drain：su 可能已经退出，但它 fork 的子进程仍持有管道写端
-      // （实测 Windows 上 `cmd /c ping -n 20` 会让 drain 一直阻塞到 ping 结束，
-      // 把 300ms 的超时拖成 19s）。drain 线程是 daemon，取当前已收到的内容即可。
 
       int exitCode = exited ? process.exitValue() : -1;
       String stdout = outDrain.text();
       String stderr = errDrain.text();
       if (timedOut) {
         stderr = stderr.isEmpty() ? "命令超时被终止" : stderr + "\n(命令超时被终止)";
+        if (cleanupReport != null) {
+          stderr = stderr + "\n(" + cleanupReport.diagnostic() + ")";
+        }
       }
       boolean truncated = outDrain.truncated() || errDrain.truncated();
       if (sink != null && !stdout.isEmpty()) {
@@ -533,6 +557,7 @@ public final class RootShellBackend implements ShellBackend {
       return ShellRequest.ShellResult.error("root 命令被中断");
     } finally {
       destroyQuietly(process);
+      closeStreamsQuietly(process);
     }
   }
 
@@ -567,6 +592,77 @@ public final class RootShellBackend implements ShellBackend {
       process.destroyForcibly();
     } catch (Throwable ignored) {
       // 已退出
+    }
+  }
+
+  /**
+   * 异步关闭 stdout/stderr 读端。
+   *
+   * <p>不能在本线程直接 close：部分平台（如 Windows 的 ProcessPipeInputStream）的 close()
+   * 会先排空管道，若后台子进程仍持有写端就会一直阻塞，把超时/取消返回拖到子进程结束。
+   * 放在 daemon 线程里关闭，既能让 reader 尽快退出、回收 FD，又不阻塞调用方。
+   */
+  private static void closeStreamsQuietly(final Process process) {
+    if (process == null) {
+      return;
+    }
+    Thread closer =
+        new Thread(
+            () -> {
+              try {
+                process.getInputStream().close();
+              } catch (Throwable ignored) {
+                // 已关闭
+              }
+              try {
+                process.getErrorStream().close();
+              } catch (Throwable ignored) {
+                // 已关闭
+              }
+            },
+            "shell-close");
+    closer.setDaemon(true);
+    closer.start();
+  }
+
+  /**
+   * 经 {@code su -c} 执行 root 清理脚本。
+   *
+   * <p>app uid 既读不到 root 进程的 {@code /proc/<pid>/environ}，也无权向它们发信号，
+   * 必须再借一次 su 完成清理。脚本调用本身不带清理令牌，不会被自己误杀。
+   */
+  private ProcessTreeReaper.CleanupReport reapTree(String su, String token) {
+    if (!ProcessTreeReaper.isSupported()) {
+      return ProcessTreeReaper.CleanupReport.unsupported("当前平台不支持 /proc 扫描");
+    }
+    String script = ProcessTreeReaper.rootCleanupScript(token);
+    Process cleanup = null;
+    try {
+      cleanup = starter.start(argv(su, script), "", null);
+      StreamDrain out = new StreamDrain(cleanup.getInputStream());
+      StreamDrain err = new StreamDrain(cleanup.getErrorStream());
+      out.start();
+      err.start();
+      boolean done = cleanup.waitFor(CLEANUP_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+      if (!done) {
+        destroyQuietly(cleanup);
+      }
+      out.await(300L);
+      err.await(300L);
+      if (!done) {
+        return new ProcessTreeReaper.CleanupReport(
+            true, 0, 0, -1, "root 清理脚本超时（" + CLEANUP_TIMEOUT_MS + "ms）");
+      }
+      return ProcessTreeReaper.parseRootReport(out.text() + "\n" + err.text());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return new ProcessTreeReaper.CleanupReport(true, 0, 0, -1, "root 清理被中断");
+    } catch (Throwable e) {
+      return new ProcessTreeReaper.CleanupReport(
+          true, 0, 0, -1, "root 清理调用失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+    } finally {
+      destroyQuietly(cleanup);
+      closeStreamsQuietly(cleanup);
     }
   }
 

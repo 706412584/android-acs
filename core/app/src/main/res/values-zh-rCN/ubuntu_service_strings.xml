@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ubuntu 本地服务保活通知与本地 Web 预览文案（中文）。
+  与 values/ubuntu_service_strings.xml 保持同序，便于对照维护。
+-->
+<resources>
+  <string name="ubuntu_keepalive_channel_name">Ubuntu 服务</string>
+  <string name="ubuntu_keepalive_channel_desc">在后台保持本地 Ubuntu 服务运行</string>
+  <string name="ubuntu_keepalive_title">Ubuntu 服务</string>
+  <string name="ubuntu_keepalive_text_count">%1$d / %2$d 个服务运行中</string>
+  <string name="ubuntu_keepalive_stop">停止保活</string>
+  <string name="ubuntu_preview_title">本地预览</string>
+  <string name="ubuntu_preview_error">预览加载失败</string>
+</resources>
