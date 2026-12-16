@@ -39,16 +39,13 @@ object LocalRootPrompt {
     private const val BEGIN = "# >>> ACS local root prompt >>>"
     private const val END = "# <<< ACS local root prompt <<<"
 
-    /** Termux 交互 shell：非 root 显示本地 root 文案；真实 uid 0 保留系统 # 提示符。 */
+    /** Termux 交互 shell：仅非 root 显示本地 root 文案；真实 uid 0 原样交给系统。 */
     private val TERMUX_BLOCK = """
         |$BEGIN
         |# 仅提示符文案：进程仍以应用 UID 运行，不是真实 root。
-        |if [ -n "${'$'}PS1" ]; then
-        |  if [ "${'$'}(id -u 2>/dev/null || echo 1)" = "0" ]; then
-        |    PS1='\[\e[1;31m\]# \[\e[0m\]'
-        |  else
-        |    PS1='\[\e[0;32m\]root@localhost\[\e[0m\]:\[\e[0;34m\]\w\[\e[0m\]# '
-        |  fi
+        |# 真实 uid 0 不触碰 PS1——保留 shell 自己的 root 提示符。
+        |if [ -n "${'$'}PS1" ] && [ "${'$'}(id -u 2>/dev/null || echo 1)" != "0" ]; then
+        |  PS1='\[\e[0;32m\]root@localhost\[\e[0m\]:\[\e[0;34m\]\w\[\e[0m\]# '
         |fi
         |$END
     """.trimMargin()
@@ -66,7 +63,9 @@ object LocalRootPrompt {
     /** 确保 Termux 全局 bashrc 带有本地 root 提示符块（幂等）。 */
     @JvmStatic
     fun ensureTermux() {
-        ensure(File(Environment.PREFIX, "etc/bash.bashrc"), TERMUX_BLOCK)
+        // 环境未初始化时不写：File(null, ...) 会抛异常，而提示符只是视觉优化。
+        val prefix = Environment.PREFIX ?: return
+        ensure(File(prefix, "etc/bash.bashrc"), TERMUX_BLOCK)
     }
 
     /** 确保指定 rootfs 的 /root/.bashrc 带有本地 root 提示符块（幂等）。 */
@@ -85,7 +84,26 @@ object LocalRootPrompt {
                 RegexOption.DOT_MATCHES_ALL,
             )
             val stripped = if (BEGIN in old) old.replace(marker, "") else old
-            file.writeText(stripped.trimEnd() + "\n\n" + block + "\n")
+            val updated = stripped.trimEnd() + "\n\n" + block + "\n"
+            // 内容没变就不写：TerminalActivity 每次打开都会调用，避免无谓重写。
+            if (updated == old) return
+            // 原子替换：进程在写入中途被杀时，不会留下被截断的 bashrc。
+            val tmp = File(parent, file.name + ".acs-tmp")
+            tmp.writeText(updated)
+            try {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: Exception) {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
         } catch (e: Exception) {
             // 提示符只是视觉优化，失败不能影响终端启动。
             log.warn("Failed to apply local root prompt to {}", file, e)
