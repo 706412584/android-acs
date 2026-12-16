@@ -344,6 +344,9 @@ final class RedteamToolsContractTest {
         }) {
             assertTrue(ToolNames.isRedteamToolName(name), name);
         }
+        // 内置红队角色工具（agentb_redteam-recon 等）同样属于红队族：
+        // 未绑定项目的红队会话要能看到它们，否则无法派活。
+        assertTrue(ToolNames.isRedteamToolName("agentb_redteam-recon"));
         assertFalse(ToolNames.isRedteamToolName("file_read"));
         assertFalse(ToolNames.isRedteamToolName(null));
     }

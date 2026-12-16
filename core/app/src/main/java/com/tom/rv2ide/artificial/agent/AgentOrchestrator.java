@@ -3271,6 +3271,8 @@ public final class AgentOrchestrator {
             : AgentModelConfigs.modelIdFor(
                 providerId, new Agents(appContext).getAgent(), subAgentSlot);
 
+    boolean redteamRunner =
+        configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM;
     SubAgentRunnerImpl subAgentRunner =
         new SubAgentRunnerImpl(
             endpoint,
@@ -3289,8 +3291,13 @@ public final class AgentOrchestrator {
             // 普通（非红队）会话传 null——子代理「无 shell」的既有边界不变；
             // 红队角色的白名单本来就限定了能用的工具，shell 的逐条授权
             // 由 ToolPermissionRule 粒度规则兜底。
-            configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
-                ? buildShellBackends()
+            redteamRunner ? buildShellBackends() : null,
+            // 红队执行角色还要 redteam_* 工具与事实库/槽位/授权端口；普通子代理为 null。
+            redteamRunner
+                ? new SubAgentRunnerImpl.RedteamPorts(
+                    redteamStore(),
+                    redteamStore(),
+                    new com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(appContext))
                 : null);
     registry.register(new com.tom.rv2ide.ai.tool.AgentTool(subAgentRunner));
     // 多子 agent 依赖编排（同层并行、上游输出注入下游）。

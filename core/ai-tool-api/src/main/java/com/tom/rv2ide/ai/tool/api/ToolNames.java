@@ -631,7 +631,11 @@ public final class ToolNames {
 
     /** 红队工具名判定（授权门与模式注册按前缀分流）。 */
     public static boolean isRedteamToolName(String name) {
-        return name != null && name.startsWith("redteam_");
+        if (name == null) return false;
+        // 红队执行角色工具名形如 agentb_redteam-recon：它们是未绑定项目会话
+        // 暴露红队能力的入口，必须与 redteam_* 一样获得未绑定白名单豁免，
+        // 否则指挥官在未绑定会话里看不到任何执行角色，无法派活。
+        return name.startsWith("redteam_") || name.startsWith("agentb_redteam-");
     }
 
     private static final String CUSTOM_AGENT_PREFIX = "agentx_";

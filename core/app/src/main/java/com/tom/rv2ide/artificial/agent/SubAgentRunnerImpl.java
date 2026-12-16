@@ -108,6 +108,29 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
    */
   private final com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends;
 
+  /**
+   * 红队端口组：非空表示红队会话的子代理。
+   *
+   * <p>红队执行角色要落库/计分，必须有 {@code redteam_*} 工具和对应端口；
+   * 普通子代理保持既有边界（不注册红队工具、不加这些端口）。
+   */
+  private final RedteamPorts redteamPorts;
+
+  /** 红队三端口的不可变组合（store 同时实现 Store/Slot 两个端口）。 */
+  public static final class RedteamPorts {
+    public final com.tom.rv2ide.ai.tool.RedteamStorePort store;
+    public final com.tom.rv2ide.ai.tool.RedteamSlotPort slot;
+    public final com.tom.rv2ide.ai.tool.RedteamConfigPort config;
+
+    public RedteamPorts(com.tom.rv2ide.ai.tool.RedteamStorePort store,
+        com.tom.rv2ide.ai.tool.RedteamSlotPort slot,
+        com.tom.rv2ide.ai.tool.RedteamConfigPort config) {
+      this.store = store;
+      this.slot = slot;
+      this.config = config;
+    }
+  }
+
   /** 自动生成名字用的序号（同一 runner 实例内单调递增）。 */
   private final java.util.concurrent.atomic.AtomicInteger autoNameSeq =
       new java.util.concurrent.atomic.AtomicInteger();
@@ -257,6 +280,20 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
       com.tom.rv2ide.ai.agent.conversation.ConversationStore conversationStore,
       SubAgentRegistry registry,
       com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends) {
+    this(endpoint, modelId, slot, workspaceProvider, settings, parentCancellation,
+        diffStore, conversationId, conversationStore, registry, shellBackends, null);
+  }
+
+  /** 完整构造（含 shell 后端与红队端口）。 */
+  public SubAgentRunnerImpl(
+      AgentModelConfigs.ProviderEndpoint endpoint, String modelId, String slot,
+      java.util.function.Supplier<String> workspaceProvider, ToolSettingsPort settings,
+      ModelCancellationToken parentCancellation, com.tom.rv2ide.ai.tool.DiffStore diffStore,
+      String conversationId,
+      com.tom.rv2ide.ai.agent.conversation.ConversationStore conversationStore,
+      SubAgentRegistry registry,
+      com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends,
+      RedteamPorts redteamPorts) {
     this.endpoint = endpoint;
     this.modelId = modelId;
     this.slot = slot == null ? ProviderConfig.SLOT_MAIN : slot;
@@ -268,13 +305,23 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
     this.conversationStore = conversationStore;
     this.subAgentRegistry = registry;
     this.shellBackends = shellBackends;
+    this.redteamPorts = redteamPorts;
   }
 
   @Override
   public Result run(Request request) throws Exception {
     // 派遣时取一次快照，子会话、提示词和工具始终使用同一个项目。
     String workspacePath = workspaceProvider.get();
-    if (workspacePath == null || workspacePath.isEmpty()) {
+    // 红队会话可以不绑定项目：靶标是独立于项目工作区的域。给执行角色一个固定
+    // 工作目录，shell/file 工具才有合法的根路径（之前直接以「未绑定项目」失败）。
+    if ((workspacePath == null || workspacePath.trim().isEmpty()) && redteamPorts != null) {
+      java.io.File workspace = new java.io.File(
+          com.tom.rv2ide.utils.Environment.HOME, "redteam-workspace");
+      if (workspace.isDirectory() || workspace.mkdirs()) {
+        workspacePath = workspace.getAbsolutePath();
+      }
+    }
+    if (workspacePath == null || workspacePath.trim().isEmpty()) {
       return new Result(false, "当前会话未绑定项目，不能启动项目子代理。", 0, 0);
     }
     if (endpoint == null) {
@@ -321,8 +368,15 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
         request.getSystemPrompt().isEmpty()
             ? buildSubPrompt(mode, tools, nativeTools, workspacePath)
             : buildRolePrompt(request.getSystemPrompt(), tools, nativeTools, workspacePath);
-    systemPrompt += "\n\n仅使用实际列出的文件工具，不具备 shell、构建、CodeGraph 或真机操作能力；"
-        + "运行验证由主代理负责，报告中明确未验证项。";
+    if (redteamPorts == null) {
+      systemPrompt += "\n\n仅使用实际列出的文件工具，不具备 shell、构建、CodeGraph 或真机操作能力；"
+          + "运行验证由主代理负责，报告中明确未验证项。";
+    } else {
+      // 红队执行角色带 shell 与 redteam_*，旧提示「不具备 shell」会与工具清单直接矛盾。
+      systemPrompt += "\n\n你是红队执行角色：以当前工具清单与角色白名单为准。"
+          + "执行操作走 shell_execute，落库/核对走 redteam_* 工具；"
+          + "未落库的发现视为未发生，回报前先回读数据库。";
+    }
     if (mode == Mode.EXPLORE) systemPrompt += "\n本次为只读子任务，不得修改文件。";
     String rules = com.tom.rv2ide.ai.agent.ProjectRulesLoader.renderForPrompt(
         com.tom.rv2ide.ai.agent.ProjectRulesLoader.load(new java.io.File(workspacePath)));
@@ -346,7 +400,7 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
     com.tom.rv2ide.ai.tool.ToolExecutionScope childScope = parentScope == null
         ? com.tom.rv2ide.ai.tool.ToolExecutionScope.forRun(subConversationId, childAudit, childCancellation::isCancelled)
         : parentScope.subRun(subConversationId, childAudit, childCancellation::isCancelled);
-    ToolContext toolContext =
+    ToolContext.Builder toolContextBuilder =
         ToolContext.builder()
             .executionScope(childScope)
             .homePath(workspacePath)
@@ -367,8 +421,15 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
             .codeActions(subCodeActionsPort())
             .buildVariant(new ReportedBuildVariantPort())
             .signing(new AndroidSigningPort())
-            .workspaceSymbol(new ReportedWorkspaceSymbolPort())
-            .build();
+            .workspaceSymbol(new ReportedWorkspaceSymbolPort());
+    // 红队端口与工具注册是一对：缺了它们，redteam_* 工具会统一报「未接入」。
+    if (redteamPorts != null) {
+      toolContextBuilder
+          .redteamStore(redteamPorts.store)
+          .redteamSlot(redteamPorts.slot)
+          .redteamConfig(redteamPorts.config);
+    }
+    ToolContext toolContext = toolContextBuilder.build();
 
     // 子会话事件折叠成步骤行回传父级（见 SubAgentStepReporter 的隔离原则）。
     // 请求未携带进度回调时不建监听器——没有观察者的事件翻译纯属浪费。
@@ -520,6 +581,11 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
     // 白名单（filter）仍然生效——普通角色的白名单没有 shell_execute，注册了也拿不到。
     if (shellBackends != null) {
       registry.register(new com.tom.rv2ide.ai.tool.ShellExecuteTool(shellBackends));
+    }
+    // 红队执行角色必须能落库/计分：注册全部 redteam_* 工具，再由角色白名单裁剪。
+    // 端口在下面构造 ToolContext 时注入（注册与注入是一对）。
+    if (redteamPorts != null) {
+      com.tom.rv2ide.ai.tool.redteam.RedteamSessionTools.registerAll(registry);
     }
     return registry.filtered(filter);
   }
