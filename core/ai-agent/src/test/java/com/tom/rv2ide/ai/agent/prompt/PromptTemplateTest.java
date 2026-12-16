@@ -235,6 +235,7 @@ final class PromptTemplateTest {
       PromptTemplates.defaultChatModeContext(ChatMode.PLAN),
       PromptTemplates.defaultChatModeContext(ChatMode.AGENT),
       PromptTemplates.defaultChatModeContext(ChatMode.CONTROL),
+      PromptTemplates.defaultChatModeContext(ChatMode.UNRESTRICTED),
     };
     for (String template : defaultTemplates) {
       List<String> unknown = PromptRenderer.unknownPlaceholders(template);
@@ -260,7 +261,8 @@ final class PromptTemplateTest {
     assertEquals("agent", ChatMode.AGENT.getId());
     assertEquals("control", ChatMode.CONTROL.getId());
     assertEquals("redteam", ChatMode.REDTEAM.getId());
-    assertEquals(5, ChatMode.allIds().size());
+    assertEquals("unrestricted", ChatMode.UNRESTRICTED.getId());
+    assertEquals(6, ChatMode.allIds().size());
   }
 
   @Test
@@ -277,15 +279,17 @@ final class PromptTemplateTest {
     assertTrue(ChatMode.PLAN.allowsTools());
     assertTrue(ChatMode.AGENT.allowsTools());
     assertTrue(ChatMode.CONTROL.allowsTools());
+    assertTrue(ChatMode.UNRESTRICTED.allowsTools());
   }
 
   @Test
-  void onlyAgentAndControlAllowModification() {
+  void executionModesAllowModification() {
     // 供 UI 提示「当前模式不会改动你的代码」。
     assertFalse(ChatMode.CHAT.allowsModification());
     assertFalse(ChatMode.PLAN.allowsModification());
     assertTrue(ChatMode.AGENT.allowsModification());
     assertTrue(ChatMode.CONTROL.allowsModification());
+    assertTrue(ChatMode.UNRESTRICTED.allowsModification());
   }
 
   @Test

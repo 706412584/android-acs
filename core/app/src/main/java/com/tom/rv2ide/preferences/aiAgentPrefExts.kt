@@ -2169,6 +2169,8 @@ private class PromptTemplatePreference(
               com.tom.rv2ide.ai.agent.prompt.ChatMode.CONTROL),
           com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
               com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM),
+          com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
+              com.tom.rv2ide.ai.agent.prompt.ChatMode.UNRESTRICTED),
       )
 
   /** 模板的人类可读名；未知 ID 原样返回。 */
@@ -2200,6 +2202,12 @@ private class PromptTemplatePreference(
         com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
             com.tom.rv2ide.ai.agent.prompt.ChatMode.CONTROL) ->
             context.getString(R.string.ai_agent_prompt_label_mode_control)
+        com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
+            com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM) ->
+            context.getString(R.string.ai_agent_prompt_label_mode_redteam)
+        com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
+            com.tom.rv2ide.ai.agent.prompt.ChatMode.UNRESTRICTED) ->
+            context.getString(R.string.ai_agent_prompt_label_mode_unrestricted)
         else -> templateId
       }
 }

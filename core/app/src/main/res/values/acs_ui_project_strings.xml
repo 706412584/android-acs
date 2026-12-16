@@ -67,12 +67,13 @@
   <string name="acs_execution_selector">Action scope: %1$s, work style: %2$s</string>
   <string name="acs_execution_queue_mismatch">Different action scope or work style. This request stays queued until the current run finishes.</string>
   <!-- 顺序对应 ChatMode 和 WorkStyle 的稳定枚举顺序。 -->
-  <string-array name="acs_action_labels"><item>Chat</item><item>Plan</item><item>Execute</item><item>Controlled execution</item><item>Red team drill</item></string-array>
-  <string-array name="acs_action_short_labels"><item>Chat</item><item>Plan</item><item>Execute</item><item>Control</item><item>Drill</item></string-array>
+  <string-array name="acs_action_labels"><item>Chat</item><item>Plan</item><item>Execute</item><item>Controlled execution</item><item>Red team drill</item><item>Unrestricted</item></string-array>
+  <string-array name="acs_action_short_labels"><item>Chat</item><item>Plan</item><item>Execute</item><item>Control</item><item>Drill</item><item>Unrestricted</item></string-array>
   <string-array name="acs_action_descriptions">
     <item>Discuss and answer without tools.</item><item>Read and plan without modifying files or running commands.</item>
     <item>Perform tasks within existing tool permissions.</item><item>Confirm dangerous operations; keep existing read-only restrictions.</item>
     <item>Authorized red-team drill command: self-built or explicitly authorized targets only; requires drill authorization in Settings first.</item>
+    <item>Operator intent first; no repeated boundary statements. Same tools as Execute; permissions remain governed by tool settings.</item>
   </string-array>
   <string-array name="acs_style_labels"><item>General execution</item><item>Evidence-based debugging</item><item>Multi-agent collaboration</item><item>UI and interaction</item><item>Code review</item><item>Learning and explanation</item></string-array>
   <string-array name="acs_style_short_labels"><item>General</item><item>Debug</item><item>Team</item><item>UI</item><item>Review</item><item>Learn</item></string-array>

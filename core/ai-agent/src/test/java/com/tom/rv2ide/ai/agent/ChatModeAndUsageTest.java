@@ -72,6 +72,20 @@ final class ChatModeAndUsageTest {
   }
 
   @Test
+  void unrestrictedModeSemantics() {
+    ChatMode mode = ChatMode.fromId("unrestricted");
+    assertEquals(ChatMode.UNRESTRICTED, mode, "unrestricted id 必须能解析回枚举");
+    assertTrue(mode.allowsTools(), "无限制模式允许工具");
+    assertTrue(mode.allowsModification(), "无限制模式与执行同工具面");
+    String context =
+        com.tom.rv2ide.ai.agent.prompt.PromptTemplates.defaultFor(
+            com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(mode));
+    assertTrue(context.contains("完成 > 声明"), "人设要含操作者意图优先");
+    assertTrue(context.contains("不重复声明边界"), "人设要含边界纪律");
+    assertTrue(context.contains("不绕过权限系统"), "必须声明权限仍由宿主决定");
+  }
+
+  @Test
   void usageListenerReceivesTokensOnlyWhenWindowConfigured() {
     List<String> calls = new ArrayList<>();
     // 窗口配置为 1000：裁剪与记录用量时应回调。

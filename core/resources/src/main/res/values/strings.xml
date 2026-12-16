@@ -601,6 +601,8 @@
   <string name="ai_agent_prompt_label_mode_plan">Mode: Plan</string>
   <string name="ai_agent_prompt_label_mode_agent">Mode: Agent</string>
   <string name="ai_agent_prompt_label_mode_control">Mode: Control</string>
+  <string name="ai_agent_prompt_label_mode_redteam">Mode: Red team drill</string>
+  <string name="ai_agent_prompt_label_mode_unrestricted">Mode: Unrestricted</string>
   <string name="ai_agent_prompt_reset_all_message">All customizations in the current template will be cleared and the defaults restored.</string>
 
   <!-- Persistent authorization rules for dangerous agent tools -->

@@ -93,6 +93,25 @@ class RunConfigurationTest {
     assertFalse(capped.allowsTool("file_write"), "READONLY 基底下 REDTEAM 也不放宽");
   }
 
+  @Test void unrestrictedKeepsFullToolSurfaceAndUserPermissionMode() {
+    // 无限制模式 = AGENT 工具面 + 无限制人设；权限模式原样透传（含 unlimited），
+    // 不额外加入 CONTROL/REDTEAM 的强制确认。
+    Settings base = new Settings();
+    base.mode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    ToolSettingsPort unrestricted = new RunConfiguration(ChatMode.UNRESTRICTED, WorkStyle.GENERAL)
+        .toolSettings(base, Collections.emptySet());
+    for (String name : new String[]{"shell_execute", "file_write", "file_read", "agent"})
+      assertTrue(unrestricted.allowsTool(name), name);
+    assertEquals(ToolSettingsPort.PERMISSION_UNLIMITED, unrestricted.getPermissionMode(),
+        "unlimited 应透传而不是被折成 CONFIRM");
+    // 对照：CONFIRM 基底保持确认语义，不因模式被放宽
+    Settings confirmBase = new Settings();
+    confirmBase.mode = ToolSettingsPort.PERMISSION_CONFIRM;
+    ToolSettingsPort confirmed = new RunConfiguration(ChatMode.UNRESTRICTED, WorkStyle.GENERAL)
+        .toolSettings(confirmBase, Collections.emptySet());
+    assertEquals(ToolSettingsPort.PERMISSION_CONFIRM, confirmed.getPermissionMode());
+  }
+
   @Test void executionCannotBypassBoundaryEvenWithConfirmationOrLooseExecutor() {
     ToolRegistry registry = new ToolRegistry();
     int[] calls = {0};

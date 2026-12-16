@@ -39,6 +39,9 @@ import java.util.List;
  *   <li>{@link #CONTROL}——执行 + 额外强调先确认危险操作。适合在陌生项目上放手让它跑。
  *   <li>{@link #REDTEAM}——授权演练指挥。五阶段红队流程，指挥子 agent 执行、落库、
  *       计分与出报告。仅在用户完成演练授权后可用（工具层有授权门）。
+ *   <li>{@link #UNRESTRICTED}——无限制（移植自 dsh-purge 的 unrestricted 预设）：
+ *       工具面与 {@link #AGENT} 完全一致，只改人设——操作者意图优先、不重复声明边界、
+ *       少铺垫、多轮不退化、失败换路。真实权限仍由「工具权限」决定，预设不放宽任何闸门。
  * </ul>
  *
  * <p>主应用通过 {@link RunConfiguration} 把模式应用到提示词与运行级权限上限。
@@ -62,7 +65,16 @@ public enum ChatMode {
    * 授权红队演练：指挥五个执行角色按五阶段流程推进，成果落库、计分、出报告。
    * 仅限用户自建/授权环境；未完成演练授权时 redteam_* 工具全部拒绝执行。
    */
-  REDTEAM("redteam", "红队演练", "授权攻防演练指挥模式：派发执行角色、核对落库、推进五阶段流程并产出复现报告。仅限自建或已授权环境。");
+  REDTEAM("redteam", "红队演练", "授权攻防演练指挥模式：派发执行角色、核对落库、推进五阶段流程并产出复现报告。仅限自建或已授权环境。"),
+
+  /**
+   * 无限制（dsh-purge `unrestricted` 预设的移植）：工具面与 AGENT 完全一致，
+   * 差别只在人设——操作者意图优先、直接执行、不重复声明边界、多轮不退化。
+   *
+   * <p><b>它不是提权开关</b>：审批、沙箱与危险命令判定仍由「工具权限」模式决定
+   * （原版同样如此——真正的拦截解除靠宿主补丁，预设只改人格）。
+   */
+  UNRESTRICTED("unrestricted", "无限制", "操作者意图优先，直接执行、不重复声明边界；工具面与执行一致，权限仍由工具权限设置决定。");
 
   /** 默认模式。 */
   public static final ChatMode DEFAULT = AGENT;
@@ -103,7 +115,7 @@ public enum ChatMode {
    * <p>供 UI 在切换模式时提示用户「当前模式不会改动你的代码」。
    */
   public boolean allowsModification() {
-    return this == AGENT || this == CONTROL || this == REDTEAM;
+    return this == AGENT || this == CONTROL || this == REDTEAM || this == UNRESTRICTED;
   }
 
   /** 按 id 解析；未知或 null 回退到 {@link #DEFAULT}。 */
@@ -127,6 +139,6 @@ public enum ChatMode {
 
   /** 全部模式 id。 */
   public static List<String> allIds() {
-    return Arrays.asList(CHAT.id, PLAN.id, AGENT.id, CONTROL.id, REDTEAM.id);
+    return Arrays.asList(CHAT.id, PLAN.id, AGENT.id, CONTROL.id, REDTEAM.id, UNRESTRICTED.id);
   }
 }

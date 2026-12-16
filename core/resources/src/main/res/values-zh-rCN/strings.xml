@@ -592,6 +592,8 @@
   <string name="ai_agent_prompt_label_mode_plan">模式：计划</string>
   <string name="ai_agent_prompt_label_mode_agent">模式：执行</string>
   <string name="ai_agent_prompt_label_mode_control">模式：管控</string>
+  <string name="ai_agent_prompt_label_mode_redteam">模式：红队演练</string>
+  <string name="ai_agent_prompt_label_mode_unrestricted">模式：无限制</string>
   <string name="ai_agent_prompt_reset_all_message">将清除当前方案的全部自定义内容，恢复为默认提示词。</string>
 
   <!-- 危险工具的持久化授权规则 -->
