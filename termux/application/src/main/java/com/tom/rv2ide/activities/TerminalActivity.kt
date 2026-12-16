@@ -31,6 +31,7 @@ import com.termux.app.terminal.TermuxTerminalSessionActivityClient
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession
 import com.tom.rv2ide.terminal.IdeTerminalSessionClient
 import com.tom.rv2ide.terminal.IdesetupSession
+import com.tom.rv2ide.terminal.LocalRootPrompt
 import com.tom.rv2ide.terminal.UbuntuSessions
 import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.flashError
@@ -75,6 +76,8 @@ class TerminalActivity : TermuxActivity() {
     controller.isAppearanceLightNavigationBars = false
     controller.isAppearanceLightStatusBars = false
     super.onCreate(savedInstanceState)
+    // 本地“假 root”提示符文案（仅 PS1，不改权限）；幂等写入 Termux bashrc。
+    LocalRootPrompt.ensureTermux()
     canAddNewSessions = savedInstanceState?.getBoolean(KEY_TERMINAL_CAN_ADD_SESSIONS, true) ?: true
     findViewById<View>(R.id.new_ubuntu_session_button)?.setOnClickListener {
       createUbuntuSession()

@@ -106,6 +106,9 @@ object UbuntuSessions {
       return null
     }
 
+    // 本地“假 root”提示符文案（仅 PS1；容器内本来就是 proot -0 的假 root）。
+    LocalRootPrompt.ensureUbuntu(container.rootfs)
+
     val explicitDir = startDir?.trim()?.takeIf { it.isNotEmpty() }
     val projectDir = runCatching { IProjectManager.getInstance().projectDirPath }.getOrNull()
     val chosenDir =
