@@ -317,11 +317,13 @@ print_help() {
 # 这里每次尝试都检查退出码与非空文件；保留 `.part` 以支持断点续传，
 # 续传失败时再尝试一次从零下载，最后用 wget -c 兜底。
 fetch_file() {
-  url=$1
-  dest=$2
-  part="$dest.part"
-  attempts=4
-  i=1
+  # 全部用 local：调用方（如 JDK 分段循环）也有同名变量，
+  # 不加 local 会被这里覆盖，导致 cat 拼出 ".part.00.part" 的无效路径。
+  local url=$1
+  local dest=$2
+  local part="$dest.part"
+  local attempts=4
+  local i=1
   while [ "$i" -le "$attempts" ]; do
     print_info "Downloading (attempt $i/$attempts): $url"
     # 1) 断点续传（跨 VPN 切换保留已下载部分）
@@ -655,31 +657,42 @@ else
   JDK_WORK="$install_dir/acs/jdk-setup"
   mkdir -p "$JDK_WORK"
   JDK_DEST="$JDK_WORK/$jdk_version.deb"
+  # JDK 下载与 SDK 走同一套重试/续传/兜底；失败必须中止，不能假装完成。
+  jdk_ok=1
   if [ -n "${JDK_DEB:-}" ]; then
     print_info "Downloading JDK $jdk_version ($JDK_DEB)..."
-    curl -fL --retry 3 -o "$JDK_DEST" "$JDK_BASE/$JDK_DEB" || print_err "JDK download failed"
+    fetch_file "$JDK_BASE/$JDK_DEB" "$JDK_DEST" || jdk_ok=0
   elif [ -n "${JDK_DEB_PARTS:-}" ]; then
     print_info "Downloading JDK $jdk_version (2 parts)..."
-    : > "$JDK_DEST"
-    ok=1
-    for part in $JDK_DEB_PARTS; do
-      curl -fL --retry 3 -o "$JDK_WORK/$part" "$JDK_BASE/$part" || { ok=0; break; }
-      cat "$JDK_WORK/$part" >> "$JDK_DEST"
+    rm -f "$JDK_DEST"
+    for jdk_part in $JDK_DEB_PARTS; do
+      if ! fetch_file "$JDK_BASE/$jdk_part" "$JDK_WORK/$jdk_part"; then
+        jdk_ok=0
+        break
+      fi
+      cat "$JDK_WORK/$jdk_part" >> "$JDK_DEST"
     done
-    [ "$ok" = 1 ] || print_err "JDK part download failed"
+    rm -f "$JDK_WORK"/openjdk-*.deb.part.*
   fi
-  if [ -s "$JDK_DEST" ]; then
-    actual=$(sha256sum "$JDK_DEST" 2>/dev/null | cut -d' ' -f1)
-    if [ "$actual" = "$JDK_SHA" ]; then
-      print_info "Checksum OK. Installing (apt fixes deps)..."
-      dpkg -i --force-overwrite "$JDK_DEST" >/dev/null 2>&1 || true
-      apt-get install -y -f 2>&1 | tail -2
-      rm -rf "$JDK_WORK"
-    else
-      print_err "JDK checksum mismatch: expected $JDK_SHA got $actual"
-    fi
+  if [ "$jdk_ok" != 1 ] || [ ! -s "$JDK_DEST" ]; then
+    print_err "JDK download failed after retries. Reconnect network/VPN and rerun."
+    exit 1
   fi
-  command -v java >/dev/null 2>&1 && print_success "JDK $jdk_version installed: $(java -version 2>&1 | head -1)" || print_err "JDK $jdk_version installation failed; install via IDE Settings -> SDK manager"
+  actual=$(sha256sum "$JDK_DEST" 2>/dev/null | cut -d' ' -f1)
+  if [ "$actual" != "$JDK_SHA" ]; then
+    print_err "JDK checksum mismatch: expected $JDK_SHA got $actual"
+    rm -f "$JDK_DEST"
+    exit 1
+  fi
+  print_info "Checksum OK. Installing (apt fixes deps)..."
+  dpkg -i --force-overwrite "$JDK_DEST" >/dev/null 2>&1 || true
+  apt-get install -y -f 2>&1 | tail -2
+  rm -rf "$JDK_WORK"
+  if ! command -v java >/dev/null 2>&1; then
+    print_err "JDK $jdk_version installation failed; install via IDE Settings -> SDK manager"
+    exit 1
+  fi
+  print_success "JDK $jdk_version installed: $(java -version 2>&1 | head -1)"
 fi
 
 jdk_dir="${JAVA_HOME:-}"

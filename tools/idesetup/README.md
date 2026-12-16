@@ -53,15 +53,18 @@ NDK_BIN=/path/to/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/bin \
 | arm64 | ELF64 | AArch64 (183) |
 | arm | ELF32 | ARM (40) |
 
-## 当前产物（v8）
+## 当前产物（v10）
 
 构建后把 `sha256sum` 的结果更新到这里：
 
 ```
-222afb57e88005c0fe6b0cebb88226fdd896e2b1d7c147b955e3e76e860b3b0c  arm64/idesetup
-f838e286fc21a56cb273e6db9e49b2621d175232b0a65aeec0d8439b10510e84  arm/idesetup
+e876de4473153ad1fc57c36a400acdb6fc3ebe7d524f922935de0934897f562f  arm64/idesetup
+5a65eea0f12f45cea9b60af0eb352a82cc5b476035a74b7c32eefec4f5bdfb7a  arm/idesetup
 ```
 
 v8：下载重试（curl 失败检查退出码 + `.part` 断点续传 + wget 兜底），
-不再出现「curl 56 后仍打印已下载、再报文件不存在」。构建环境：NDK r28.2
+不再出现「curl 56 后仍打印已下载、再报文件不存在」。
+v9：JDK 下载改用同一套 `fetch_file`（含分段包），下载/校验/安装失败均中止。
+v10：`fetch_file` 变量加 `local`，修复与 JDK 分段循环变量 `part` 冲突
+（否则 JDK 21/25 分段包必然拼出无效路径）。构建环境：NDK r28.2
 （13676358），API 28 工具链；产物 ELF64 AArch64 / ELF32 ARM。
