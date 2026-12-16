@@ -309,6 +309,52 @@ print_help() {
   echo "-h   Prints this message."
 }
 
+# 可靠下载：失败重试 + wget 兜底。
+#
+# 背景（实机首装失败）：原实现直接 `curl -L -o dest url` 且不检查退出码——
+# VPN 切换/网络抖动时 curl 56 (Recv failure: Connection reset by peer) 只会在
+# 终端留下一行红字，随后仍打印「已下载」，最后在文件不存在处 exit 1。
+# 这里每次尝试都检查退出码与非空文件；保留 `.part` 以支持断点续传，
+# 续传失败时再尝试一次从零下载，最后用 wget -c 兜底。
+fetch_file() {
+  url=$1
+  dest=$2
+  part="$dest.part"
+  attempts=4
+  i=1
+  while [ "$i" -le "$attempts" ]; do
+    print_info "Downloading (attempt $i/$attempts): $url"
+    # 1) 断点续传（跨 VPN 切换保留已下载部分）
+    if curl -fL --http1.1 --connect-timeout 20 --retry 2 --retry-delay 2 \
+        --retry-connrefused --retry-all-errors -C - -o "$part" "$url"; then
+      if [ -s "$part" ]; then
+        mv -f "$part" "$dest"
+        return 0
+      fi
+    fi
+    # 2) 续传失败（服务器不支持 Range 等）：清掉半成品后从零重下
+    rm -f "$part"
+    if curl -fL --http1.1 --connect-timeout 20 --retry 2 --retry-delay 2 \
+        --retry-connrefused --retry-all-errors -o "$part" "$url"; then
+      if [ -s "$part" ]; then
+        mv -f "$part" "$dest"
+        return 0
+      fi
+    fi
+    # 3) wget 兜底（bootstrap 已预装 wget）
+    if command -v wget >/dev/null 2>&1 && wget -c -O "$part" "$url"; then
+      if [ -s "$part" ]; then
+        mv -f "$part" "$dest"
+        return 0
+      fi
+    fi
+    rm -f "$part"
+    i=$((i + 1))
+    [ "$i" -le "$attempts" ] && sleep $((i * 3))
+  done
+  return 1
+}
+
 download_and_extract() {
   # Display name to use in print messages
   name=$1
@@ -335,6 +381,11 @@ download_and_extract() {
   cd "$dir"
 
   do_download=true
+  # 旧版脚本 curl 失败也会留下 0 字节文件；空文件不能当作「已下载」跳过。
+  if [ -f "$dest" ] && [ ! -s "$dest" ]; then
+    print_warn "Removing empty file ${dest} from a previous failed attempt."
+    rm -f "$dest"
+  fi
   if [ -f "$dest" ]; then
     name=$(basename "$dest")
     print_info "File ${name} already exists."
@@ -346,7 +397,10 @@ download_and_extract() {
 
   if [ "$do_download" = "true" ]; then
     print_info "Downloading $name..."
-    curl -L -o "$dest" "$url" --http1.1
+    if ! fetch_file "$url" "$dest"; then
+      print_err "Failed to download $name after retries. Reconnect the network/VPN and run the installer again."
+      exit 1
+    fi
     print_success "$name has been downloaded."
     echo ""
   fi
@@ -359,10 +413,20 @@ download_and_extract() {
   # Extract the downloaded archive
   if [[ "$extract_with" == "xz" ]]; then
     print_info "Extracting downloaded archive with xz..."
-    tar xvJf "$dest" && print_info "Extracted successfully"
+    if ! tar xvJf "$dest"; then
+      print_err "Failed to extract $name (archive may be incomplete). Removed the archive; rerun to download again."
+      rm -f "$dest"
+      exit 1
+    fi
+    print_info "Extracted successfully"
   else
     print_info "Extracting downloaded archive with unzip..."
-    unzip "$dest" && print_info "Extracted successfully"
+    if ! unzip "$dest"; then
+      print_err "Failed to extract $name (archive may be incomplete). Removed the archive; rerun to download again."
+      rm -f "$dest"
+      exit 1
+    fi
+    print_info "Extracted successfully"
   fi
   echo ""
 
@@ -382,6 +446,10 @@ download_comp() {
   # Extract the Android SDK URL
   print_info "Extracting URL for $nm from manifest..."
   url=$(jq -r "${jq_query}" "$downloaded_manifest")
+  if [ -z "$url" ] || [ "$url" = "null" ]; then
+    print_err "Manifest has no download URL for $nm ($jq_query). Check the manifest or network."
+    exit 1
+  fi
   print_success "Found URL: $url"
   echo ""
 
@@ -542,7 +610,13 @@ echo ""
 # Download the manifest.json file
 print_info "Downloading manifest file..."
 downloaded_manifest="$install_dir/manifest.json"
-curl -L -o "$downloaded_manifest" "$manifest" && print_success "Manifest file downloaded"
+rm -f "$downloaded_manifest"
+if fetch_file "$manifest" "$downloaded_manifest"; then
+  print_success "Manifest file downloaded"
+else
+  print_err "Failed to download the manifest after retries. Check network/VPN and rerun."
+  exit 1
+fi
 echo ""
 
 # Install the Android SDK

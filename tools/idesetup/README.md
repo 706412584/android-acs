@@ -53,13 +53,15 @@ NDK_BIN=/path/to/android-ndk/toolchains/llvm/prebuilt/linux-x86_64/bin \
 | arm64 | ELF64 | AArch64 (183) |
 | arm | ELF32 | ARM (40) |
 
-## 当前产物（v7）
+## 当前产物（v8）
 
 构建后把 `sha256sum` 的结果更新到这里：
 
 ```
-eca17411478d1bc516530b960f16d19fe78e4c1dd1004f11578181cc3fbe1d94  arm64/idesetup
-acdae3f57e8d23992265e1c6978adaf5c9088bab562c88c266ae23f7d75cf201  arm/idesetup
+222afb57e88005c0fe6b0cebb88226fdd896e2b1d7c147b955e3e76e860b3b0c  arm64/idesetup
+f838e286fc21a56cb273e6db9e49b2621d175232b0a65aeec0d8439b10510e84  arm/idesetup
 ```
 
-构建环境：NDK r30（16248370），API 28 工具链；产物 ELF64 AArch64 / ELF32 ARM。
+v8：下载重试（curl 失败检查退出码 + `.part` 断点续传 + wget 兜底），
+不再出现「curl 56 后仍打印已下载、再报文件不存在」。构建环境：NDK r28.2
+（13676358），API 28 工具链；产物 ELF64 AArch64 / ELF32 ARM。
