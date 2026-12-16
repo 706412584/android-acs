@@ -3226,7 +3226,8 @@ public final class AgentOrchestrator {
     for (com.tom.rv2ide.ai.agent.builtin.BuiltinAgent builtin : builtinAgentStore.enabled()) {
       if (builtin.isReadOnly()) readOnlyAgents.add(builtin.toolName());
     }
-    ToolSettingsPort runSettings = configuration.toolSettings(settings, readOnlyAgents);
+    ToolSettingsPort runSettings =
+        configuration.toolSettings(settings, readOnlyAgents, settings.isHardcoreModeEnabled());
     ToolRegistry registry = buildRegistry(
         configuration.getChatMode().allowsModification(), mcpClients, browserTools,
         configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM);
@@ -3348,9 +3349,38 @@ public final class AgentOrchestrator {
           path, visibleTools, nativeTools, todoStoreFor(conversationId).renderForPrompt(),
           chatMode, new AgentPromptBuilder.ModelInfo(
               providerId, modelId, config.getProtocolType().getLabel()), configuration.getWorkStyle());
+      // 破甲开关（仅红队/无限制）：身份剥离 + 强注入运行时层。
+      // 关闭时这两段完全不出现，渲染结果与之前逐字节相同（用户模板未被改写）。
+      boolean hardcore = settings.isHardcoreModeEnabled();
+      boolean hardcoreApplied =
+          com.tom.rv2ide.ai.agent.prompt.PromptTemplates.hardcoreApplies(chatMode, hardcore);
+      String beforeIdentityStrip = prompt;
+      prompt = com.tom.rv2ide.ai.agent.prompt.PromptTemplates.stripAssistantIdentity(
+          prompt, chatMode, hardcore);
+      boolean identityStripped = !prompt.equals(beforeIdentityStrip);
       // 红队专属附加层（对应 dsh-purge 的注入分层 main/boost/protocol）：
       // 仅 REDTEAM 会话、按 rt_* 开关逐层拼接；其他模式 prompt 与从前逐字节相同。
       prompt += redteamPromptLayers(chatMode);
+      String hardcoreLayer = com.tom.rv2ide.ai.agent.prompt.PromptTemplates.hardcoreLayer(
+          chatMode, hardcore);
+      String hardcorePosition = settings.getHardcorePosition();
+      prompt = com.tom.rv2ide.ai.agent.prompt.PromptTemplates.placeHardcoreLayer(
+          prompt, hardcoreLayer, hardcorePosition);
+      // 验收日志：注入是否触发、位置、层大小、身份是否剥离。
+      if (hardcoreApplied) {
+        String detail = "mode=" + chatMode.getId()
+            + " position=" + hardcorePosition
+            + " layerChars=" + hardcoreLayer.length()
+            + " identityStripped=" + identityStripped;
+        android.util.Log.i("ACSHardcore", "强注入已应用: " + detail);
+        com.tom.rv2ide.ai.tool.api.ErrorLog.record(
+            "hardcore", "强注入已应用（红队/无限制）", null, detail);
+      } else if (hardcore) {
+        android.util.Log.i("ACSHardcore",
+            "开关开启但当前模式不适用: mode=" + chatMode.getId());
+      } else {
+        android.util.Log.d("ACSHardcore", "强注入关闭: mode=" + chatMode.getId());
+      }
       if (!chatMode.allowsTools()) return prompt;
       if (path.isEmpty()) {
         return prompt + "\n\n当前会话未绑定项目。普通聊天、知识问答无需项目。"

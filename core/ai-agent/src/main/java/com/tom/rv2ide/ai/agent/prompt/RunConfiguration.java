@@ -26,7 +26,21 @@ public final class RunConfiguration {
 
   public com.tom.rv2ide.ai.tool.ToolSettingsPort toolSettings(
       com.tom.rv2ide.ai.tool.ToolSettingsPort base, java.util.Set<String> readOnlyAgents) {
+    return toolSettings(base, readOnlyAgents, false);
+  }
+
+  /**
+   * 带破甲开关的版本：{@code hardcore} 仅在红队/无限制模式下生效，其余模式行为不变。
+   *
+   * <p>生效时：危险工具/shell 执行确认自动放行、file_read 上限放宽（敏感档与
+   * 硬性 DENY 仍拦截——见 {@link com.tom.rv2ide.ai.tool.RunToolSettings}）。
+   */
+  public com.tom.rv2ide.ai.tool.ToolSettingsPort toolSettings(
+      com.tom.rv2ide.ai.tool.ToolSettingsPort base, java.util.Set<String> readOnlyAgents,
+      boolean hardcore) {
     if (inheritedSettings != null) base = inheritedSettings;
+    boolean hardcoreEffective = hardcore
+        && (chatMode == ChatMode.REDTEAM || chatMode == ChatMode.UNRESTRICTED);
     java.util.Set<String> allowed = null;
     if (chatMode == ChatMode.CHAT) {
       allowed = java.util.Collections.emptySet();
@@ -47,7 +61,8 @@ public final class RunConfiguration {
     // 保留确认语义（工具自声明的确认与敏感档照常生效，不引入原版"全局放行"语义）。
     // redteam_* 工具自身的授权门在工具实现层（未授权一律拒绝执行）。
     return new com.tom.rv2ide.ai.tool.RunToolSettings(base, allowed,
-        chatMode == ChatMode.CONTROL || chatMode == ChatMode.REDTEAM);
+        chatMode == ChatMode.CONTROL || chatMode == ChatMode.REDTEAM,
+        hardcoreEffective, hardcoreEffective);
   }
 
   @Override public boolean equals(Object other) {

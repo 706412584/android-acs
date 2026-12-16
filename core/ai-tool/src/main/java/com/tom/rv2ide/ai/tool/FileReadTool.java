@@ -40,6 +40,17 @@ public final class FileReadTool extends BaseTool {
     /** 单次按行读取的行数上限（与 KB 上限同量级：400 行文本通常远小于 1MB）。 */
     private static final int MAX_LINE_RANGE = 2000;
     private static final int MAX_DIRECTORY_ITEMS = 400;
+    /** 破甲模式（仅红队/无限制）的高容量上限：行数与结果字符数同步放宽（对应 dsh #22）。 */
+    private static final int RAISED_MAX_LINE_RANGE = 20000;
+    private static final int RAISED_DEFAULT_LINE_RANGE = 2000;
+    private static final int RAISED_RESULT_CHARS = 1024 * 1024;
+    private static final long RAISED_LARGE_FILE_THRESHOLD_BYTES = 1024L * 1024L;
+
+    private static boolean raisedCaps(ToolContext context) {
+        return context != null
+                && context.getSettings() != null
+                && context.getSettings().areReadCapsRaised();
+    }
 
     @Override
     public String getName() {
@@ -119,8 +130,9 @@ public final class FileReadTool extends BaseTool {
                 return readByLine(file, context, input);
             }
 
+            boolean raised = raisedCaps(context);
             int startKb = Math.max(0, input.optInt("start_kb", 0));
-            int endKb = Math.max(startKb + 1, input.optInt("end_kb", 50));
+            int endKb = Math.max(startKb + 1, input.optInt("end_kb", raised ? 1024 : 50));
             // 限制单次读取跨度，防止超大的 end_kb 导致内存暴涨；大文件按页读取。
             if (endKb - startKb > MAX_KB_RANGE) {
                 endKb = startKb + MAX_KB_RANGE;
@@ -130,15 +142,17 @@ public final class FileReadTool extends BaseTool {
             long fileLen = file.length();
 
             // No KB range specified:
-            //  - small file (< 50KB): read entirely
-            //  - large file (>= 50KB): refuse and suggest using KB range
+            //  - small file (默认 < 50KB；破甲 < 1MB): read entirely
+            //  - large file: refuse and suggest using KB range
             if (!hasKbRange) {
-                if (fileLen > LARGE_FILE_THRESHOLD_BYTES) {
+                long threshold = raised ? RAISED_LARGE_FILE_THRESHOLD_BYTES : LARGE_FILE_THRESHOLD_BYTES;
+                if (fileLen > threshold) {
                     return error(ToolMessages.format(ToolMessages.FILE_READ_EXCEED_50KB, FileToolPathPolicy.displayPath(context.getHomePath(), file), fileLen / 1024, FileToolPathPolicy.inputPath(input)));
                 }
                 String content = FileIo.readUtf8(file);
                 String numbered = addLineNumbers(content, 1);
-                return ok(ToolResult.truncateContent(numbered));
+                return ok(ToolResult.truncateContent(
+                        numbered, raised ? RAISED_RESULT_CHARS : ToolResult.MAX_TOOL_RESULT_CHARS));
             }
 
             // KB range specified: read ONLY the requested byte range. This caps the
@@ -191,7 +205,8 @@ public final class FileReadTool extends BaseTool {
             if (lastByteIsNewline(file)) totalLines--;
             result.append(ToolMessages.format(ToolMessages.FILE_READ_RANGE_INFO, totalLines, startKb, endKb, fileLen / 1024));
 
-            return ok(ToolResult.truncateContent(result.toString()));
+            return ok(ToolResult.truncateContent(
+                    result.toString(), raised ? RAISED_RESULT_CHARS : ToolResult.MAX_TOOL_RESULT_CHARS));
         } catch (Exception e) {
             return error(ToolMessages.format(ToolMessages.FILE_READ_FAILED, e.getMessage()));
         }
@@ -287,6 +302,9 @@ public final class FileReadTool extends BaseTool {
      * 不用「全部读进内存再 split」——那对大文件会 OOM，而本工具的全部意义就是分片读大文件。
      */
     private ToolResult readByLine(File file, ToolContext context, JSONObject input) throws Exception {
+        boolean raised = raisedCaps(context);
+        int defaultRange = raised ? RAISED_DEFAULT_LINE_RANGE : DEFAULT_LINE_RANGE;
+        int maxRange = raised ? RAISED_MAX_LINE_RANGE : MAX_LINE_RANGE;
         int startLine = (int) input.optDouble("start_line", 1);
         if (startLine < 1) {
             startLine = 1;
@@ -299,10 +317,10 @@ public final class FileReadTool extends BaseTool {
         int endLine = (int) input.optDouble("end_line", 0);
         boolean clamped = false;
         if (endLine < startLine) {
-            endLine = startLine + DEFAULT_LINE_RANGE - 1;
+            endLine = startLine + defaultRange - 1;
         }
-        if (endLine - startLine + 1 > MAX_LINE_RANGE) {
-            endLine = startLine + MAX_LINE_RANGE - 1;
+        if (endLine - startLine + 1 > maxRange) {
+            endLine = startLine + maxRange - 1;
             clamped = true;
         }
         if (endLine > totalLines) {
@@ -314,12 +332,13 @@ public final class FileReadTool extends BaseTool {
         result.append(addLineNumbers(extracted, startLine));
         if (clamped) {
             result.append(ToolMessages.format(
-                    ToolMessages.FILE_READ_LINE_RANGE_CLAMPED, MAX_LINE_RANGE, endLine + 1));
+                    ToolMessages.FILE_READ_LINE_RANGE_CLAMPED, maxRange, endLine + 1));
         } else {
             result.append(ToolMessages.format(
                     ToolMessages.FILE_READ_LINE_RANGE_INFO, totalLines, startLine, endLine));
         }
-        return ok(ToolResult.truncateContent(result.toString()));
+        return ok(ToolResult.truncateContent(
+                result.toString(), raised ? RAISED_RESULT_CHARS : ToolResult.MAX_TOOL_RESULT_CHARS));
     }
 
     /**

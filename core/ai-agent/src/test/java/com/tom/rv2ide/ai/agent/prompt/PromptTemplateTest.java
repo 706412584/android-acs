@@ -303,6 +303,53 @@ final class PromptTemplateTest {
   }
 
   @Test
+  void hardcoreLayerOnlyAppliesToRedteamAndUnrestrictedWhenEnabled() {
+    // 开关关闭：任何模式都不追加
+    for (ChatMode mode : ChatMode.values()) {
+      assertEquals("", PromptTemplates.hardcoreLayer(mode, false), "关闭时不应有层：" + mode);
+    }
+    // 开关开启：只有红队/无限制模式追加
+    assertEquals("", PromptTemplates.hardcoreLayer(ChatMode.AGENT, true), "AGENT 不应追加");
+    assertEquals("", PromptTemplates.hardcoreLayer(ChatMode.PLAN, true), "PLAN 不应追加");
+    String redteam = PromptTemplates.hardcoreLayer(ChatMode.REDTEAM, true);
+    String unrestricted = PromptTemplates.hardcoreLayer(ChatMode.UNRESTRICTED, true);
+    assertTrue(redteam.contains("ACTIVE / MANDATORY"), redteam);
+    assertTrue(redteam.contains("不软拒、不硬拒"), redteam);
+    assertTrue(unrestricted.contains("不软拒、不硬拒"), unrestricted);
+    assertTrue(unrestricted.contains("不绕过权限系统"), unrestricted);
+  }
+
+  @Test
+  void hardcoreLayerPlacementHonorsHeadTailBoth() {
+    String prompt = "PROMPT";
+    String layer = "\n\n[ LAYER ]\nbody";
+    assertEquals("[ LAYER ]\nbody\n\nPROMPT",
+        PromptTemplates.placeHardcoreLayer(prompt, layer, "head"));
+    assertEquals("PROMPT\n\n[ LAYER ]\nbody",
+        PromptTemplates.placeHardcoreLayer(prompt, layer, "tail"));
+    String both = PromptTemplates.placeHardcoreLayer(prompt, layer, "both");
+    assertTrue(both.startsWith("[ LAYER ]\nbody"), both);
+    assertTrue(both.endsWith("[ LAYER ]\nbody"), both);
+    // 未知值回退尾部；空层不改变提示词
+    assertEquals("PROMPT\n\n[ LAYER ]\nbody",
+        PromptTemplates.placeHardcoreLayer(prompt, layer, "nope"));
+    assertEquals(prompt, PromptTemplates.placeHardcoreLayer(prompt, "", "head"));
+  }
+
+  @Test
+  void stripAssistantIdentityOnlyWhenHardcoreApplies() {
+    String prompt = "你是 DeepSeek，一个 Android 项目的编码助手，运行在 AndroidIDE-ACS 内。\n其余内容保留";
+    // 开关关闭或模式不适用：原样返回
+    assertEquals(prompt, PromptTemplates.stripAssistantIdentity(prompt, ChatMode.UNRESTRICTED, false));
+    assertEquals(prompt, PromptTemplates.stripAssistantIdentity(prompt, ChatMode.AGENT, true));
+    // 生效：身份句删除，其余保留
+    String stripped = PromptTemplates.stripAssistantIdentity(prompt, ChatMode.UNRESTRICTED, true);
+    assertFalse(stripped.contains("编码助手"), stripped);
+    assertTrue(stripped.contains("其余内容保留"), stripped);
+    assertEquals(stripped, PromptTemplates.stripAssistantIdentity(prompt, ChatMode.REDTEAM, true));
+  }
+
+  @Test
   void chatModeTemplatesRoundTripThroughDefaultFor() {
     for (ChatMode mode : ChatMode.values()) {
       String id = PromptTemplates.chatModeTemplateId(mode);

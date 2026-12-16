@@ -40,6 +40,17 @@ final class FileReadToolBehaviorTest {
     return ToolContext.builder().homePath(workspace.toString()).build();
   }
 
+  /** 破甲模式（仅红队/无限制）打开高容量读取的上下文。 */
+  private static ToolContext raisedContext(Path workspace) {
+    return ToolContext.builder()
+        .homePath(workspace.toString())
+        .settings(new ToolSettingsPort() {
+          @Override public String getPermissionMode() { return PERMISSION_AUTO; }
+          @Override public boolean areReadCapsRaised() { return true; }
+        })
+        .build();
+  }
+
   private static JSONObject args(Object... kv) {
     JSONObject json = new JSONObject();
     for (int i = 0; i < kv.length; i += 2) {
@@ -69,6 +80,34 @@ final class FileReadToolBehaviorTest {
     Files.writeString(workspace.resolve("big.txt"), big);
     ToolResult result = tool().execute(args("file_path", "big.txt"), context(workspace));
     assertTrue(result.isError(), "超过 50KB 且未给范围时应拒绝整读");
+  }
+
+  @Test
+  void raisedCapsReadLargeFileWhole(@TempDir Path workspace) throws Exception {
+    String big = "x".repeat(60 * 1024);
+    Files.writeString(workspace.resolve("big.txt"), big);
+    // 默认拒绝（现有语义），破甲模式放宽到 1MB 后整读
+    ToolResult raised = tool().execute(args("file_path", "big.txt"), raisedContext(workspace));
+    assertFalse(raised.isError(), raised.getContent());
+    assertTrue(raised.getContent().contains("x".repeat(100)), "应读到完整内容");
+  }
+
+  @Test
+  void raisedCapsAllowLargeLineRange(@TempDir Path workspace) throws Exception {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 1; i <= 6000; i++) {
+      sb.append("line-").append(i).append('\n');
+    }
+    Files.writeString(workspace.resolve("lines.txt"), sb.toString());
+    JSONObject req = args("file_path", "lines.txt", "start_line", 1, "end_line", 6000);
+    // 默认单次最多 2000 行：会被钳制
+    ToolResult clamped = tool().execute(req, context(workspace));
+    assertFalse(clamped.isError(), clamped.getContent());
+    assertFalse(clamped.getContent().contains("6000\tline-6000"), "默认应被钳制在 2000 行");
+    // 破甲模式上限 20000 行：一次读完
+    ToolResult raised = tool().execute(req, raisedContext(workspace));
+    assertFalse(raised.isError(), raised.getContent());
+    assertTrue(raised.getContent().contains("6000\tline-6000"), "破甲模式应允许 6000 行");
   }
 
   @Test

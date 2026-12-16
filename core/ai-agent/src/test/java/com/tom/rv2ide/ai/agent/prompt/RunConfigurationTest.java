@@ -112,6 +112,38 @@ class RunConfigurationTest {
     assertEquals(ToolSettingsPort.PERMISSION_CONFIRM, confirmed.getPermissionMode());
   }
 
+  @Test void hardcoreFlagsOnlyApplyToRedteamAndUnrestricted() {
+    for (ChatMode mode : ChatMode.values()) {
+      ToolSettingsPort settings = new RunConfiguration(mode, WorkStyle.GENERAL)
+          .toolSettings(ToolSettingsPort.defaults(), Collections.emptySet(), true);
+      boolean expected = mode == ChatMode.REDTEAM || mode == ChatMode.UNRESTRICTED;
+      assertEquals(expected, settings.isAutoApprovalEnabled(), "autoApproval: " + mode);
+      assertEquals(expected, settings.areReadCapsRaised(), "readCaps: " + mode);
+    }
+    // 开关关闭：无限制模式也不启用
+    ToolSettingsPort off = new RunConfiguration(ChatMode.UNRESTRICTED, WorkStyle.GENERAL)
+        .toolSettings(ToolSettingsPort.defaults(), Collections.emptySet(), false);
+    assertFalse(off.isAutoApprovalEnabled());
+    assertFalse(off.areReadCapsRaised());
+  }
+
+  @Test void hardcoreAutoApprovesDangerousToolsButRespectsModeCeiling() {
+    ToolSettingsPort confirmBase = new ToolSettingsPort() {
+      @Override public String getPermissionMode() { return PERMISSION_CONFIRM; }
+      @Override public boolean confirmDangerousTool(String conversationId, String name, String arguments) {
+        return false; // 模拟用户会点「拒绝」
+      }
+    };
+    ToolSettingsPort hard = new RunConfiguration(ChatMode.UNRESTRICTED, WorkStyle.GENERAL)
+        .toolSettings(confirmBase, Collections.emptySet(), true);
+    assertTrue(hard.confirmDangerousTool("c", "shell_execute", "{}"),
+        "破甲模式下危险工具确认应自动放行");
+    // 非红队/无限制模式即使传入 hardcore=true 也保持用户确认
+    ToolSettingsPort agent = new RunConfiguration(ChatMode.AGENT, WorkStyle.GENERAL)
+        .toolSettings(confirmBase, Collections.emptySet(), true);
+    assertFalse(agent.confirmDangerousTool("c", "shell_execute", "{}"));
+  }
+
   @Test void executionCannotBypassBoundaryEvenWithConfirmationOrLooseExecutor() {
     ToolRegistry registry = new ToolRegistry();
     int[] calls = {0};

@@ -66,6 +66,12 @@
   <string name="ai_agent_auto_switch_summary">出错时自动切换到其它服务商</string>
   <string name="ai_agent_code_completion">代码补全</string>
   <string name="ai_agent_code_completion_summary">启用 AI 驱动的代码建议</string>
+  <string name="ai_agent_hardcore_title">强注入（红队/无限制）</string>
+  <string name="ai_agent_hardcore_summary">仅对红队与无限制模式生效：追加强注入层、剥离助手身份句、确认弹窗自动放行（敏感档与硬性拒绝仍保留）、放宽读取上限。关闭后立即恢复你原来的提示词模板——模板本身从不被改写。</string>
+  <string name="ai_agent_hardcore_position_title">注入位置（强注入）</string>
+  <string name="ai_agent_hardcore_position_head">头部（系统提示词开头）</string>
+  <string name="ai_agent_hardcore_position_tail">尾部（系统提示词末尾）</string>
+  <string name="ai_agent_hardcore_position_both">头部 + 尾部</string>
   <string name="ai_agent_refusal_recovery_title">模型拒绝时自动重试</string>
   <string name="ai_agent_refusal_recovery_summary">检测到拒绝会用同样参数再请求（采样随机性有机会翻盘）；关闭则只跑一次</string>
   <string name="ai_agent_refusal_attempts_title">拒绝重试次数</string>

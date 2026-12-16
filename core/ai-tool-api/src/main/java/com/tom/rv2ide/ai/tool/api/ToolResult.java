@@ -183,12 +183,23 @@ public final class ToolResult {
      * @return 截断后的内容，或原始内容（如未超限）
      */
     public static String truncateContent(String content) {
-        if (content == null || content.length() <= MAX_TOOL_RESULT_CHARS) {
+        return truncateContent(content, MAX_TOOL_RESULT_CHARS);
+    }
+
+    /**
+     * 指定上限的中间截断（破甲模式的高容量读取用）。
+     *
+     * @param maxChars 本次允许的最大字符数；非法值回退到全局默认
+     */
+    public static String truncateContent(String content, int maxChars) {
+        int limit = maxChars > 0 ? maxChars : MAX_TOOL_RESULT_CHARS;
+        if (content == null || content.length() <= limit) {
             return content;
         }
-        int truncated = content.length() - MAX_TOOL_RESULT_CHARS;
-        return content.substring(0, TRUNCATION_HALF)
+        int half = limit / 2;
+        int truncated = content.length() - limit;
+        return content.substring(0, half)
                 + "\n... (" + truncated + " chars truncated) ...\n"
-                + content.substring(content.length() - TRUNCATION_HALF);
+                + content.substring(content.length() - half);
     }
 }

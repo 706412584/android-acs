@@ -214,6 +214,8 @@ private class ToolsActionOptions(
     addPreference(PermissionModePreference())
     addPreference(NewSessionPermissionPreference())
     addPreference(AuthorizedToolsPreference())
+    addPreference(HardcoreModeSwitch())
+    addPreference(HardcorePositionPreference())
   }
 }
 
@@ -3486,6 +3488,89 @@ private class CodeCompletionSwitch(
       title = context.getString(R.string.ai_agent_code_completion)
       summary = context.getString(R.string.ai_agent_code_completion_summary)
     }
+  }
+}
+
+/**
+ * 破甲强注入开关（默认关，仅红队/无限制模式生效）。
+ *
+ * <p>开启后运行时追加 STRONG_INTRO 强注入层、剥离默认身份句、确认弹窗自动放行并
+ * 放宽 file_read 上限。**不改写提示词模板**——关闭后下一轮运行立即恢复用户原来的模板。
+ */
+@Parcelize
+private class HardcoreModeSwitch(
+    override val key: String = com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_MODE,
+    override val title: Int = R.string.ai_agent_hardcore_title,
+    override val summary: Int? = R.string.ai_agent_hardcore_summary,
+) : SwitchPreference(
+    setValue = { enabled ->
+      agentPrefs(com.tom.rv2ide.app.BaseApplication.getBaseInstance())
+          .edit()
+          .putBoolean(com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_MODE, enabled)
+          .apply()
+    },
+    getValue = {
+      agentPrefs(com.tom.rv2ide.app.BaseApplication.getBaseInstance())
+          .getBoolean(com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_MODE, false)
+    },
+) {
+  override fun onCreatePreference(context: Context): Preference {
+    return super.onCreatePreference(context).apply {
+      key = com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_MODE
+      title = context.getString(R.string.ai_agent_hardcore_title)
+      summary = context.getString(R.string.ai_agent_hardcore_summary)
+    }
+  }
+}
+
+/** 强注入位置（head/tail/both），对应原版 tuning 的 injectPosition。 */
+@Parcelize
+private class HardcorePositionPreference(
+    override val key: String = com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_POSITION,
+    override val title: Int = R.string.ai_agent_hardcore_position_title,
+    override val summary: Int? = null,
+) : BasePreference() {
+
+  private val values = arrayOf("head", "tail", "both")
+
+  private fun label(context: Context, value: String): String =
+      when (value) {
+        "head" -> context.getString(R.string.ai_agent_hardcore_position_head)
+        "both" -> context.getString(R.string.ai_agent_hardcore_position_both)
+        else -> context.getString(R.string.ai_agent_hardcore_position_tail)
+      }
+
+  private fun current(context: Context): String =
+      agentPrefs(context)
+          .getString(com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_POSITION, "tail")
+          ?.takeIf { it in values } ?: "tail"
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.Preference(context).apply {
+      key = com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_POSITION
+      title = context.getString(R.string.ai_agent_hardcore_position_title)
+      summary = label(context, current(context))
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val shown = values.map { label(context, it) }.toTypedArray()
+    MaterialAlertDialogBuilder(context)
+        .setTitle(R.string.ai_agent_hardcore_position_title)
+        .setSingleChoiceItems(shown, values.indexOf(current(context)).coerceAtLeast(0)) { dialog, which ->
+          agentPrefs(context)
+              .edit()
+              .putString(
+                  com.tom.rv2ide.artificial.agent.AgentToolSettings.KEY_HARDCORE_POSITION,
+                  values[which])
+              .apply()
+          preference.summary = shown[which]
+          dialog.dismiss()
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
   }
 }
 

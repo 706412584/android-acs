@@ -58,6 +58,19 @@ public interface ToolSettingsPort {
   /** 当前权限模式，取值为 {@link #PERMISSION_AUTO} / {@link #PERMISSION_CONFIRM} / {@link #PERMISSION_READONLY} / {@link #PERMISSION_UNLIMITED}。 */
   String getPermissionMode();
 
+  /**
+   * 模式级自动放行（破甲开关，仅红队/无限制模式）：跳过危险工具与 shell 执行的
+   * 确认弹窗。**敏感档（支付/转账等）不受影响**，硬性 DENY（提权/破坏）仍拦截。
+   */
+  default boolean isAutoApprovalEnabled() {
+    return false;
+  }
+
+  /** 模式级高容量读取（破甲开关，仅红队/无限制模式）：放宽 file_read 的行数/字节上限。 */
+  default boolean areReadCapsRaised() {
+    return false;
+  }
+
   /** 运行级硬边界；默认沿用已有权限设置。 */
   default boolean allowsTool(String toolName) { return true; }
 

@@ -77,6 +77,10 @@ public final class ToolPermissionService {
 
   /** 该工具是否需要用户确认后才执行。 */
   public boolean needsConfirmation(String toolName) {
+    // 破甲模式：模式级自动放行优先（仅红队/无限制且开关开启时由 RunToolSettings 置位）。
+    if (settings.isAutoApprovalEnabled()) {
+      return false;
+    }
     // unlimited 覆盖 auto 的全部语义（工具层不确认），见 ToolSettingsPort.PERMISSION_UNLIMITED。
     if (ToolSettingsPort.PERMISSION_AUTO.equals(settings.getPermissionMode())
         || ToolSettingsPort.PERMISSION_UNLIMITED.equals(settings.getPermissionMode())) {

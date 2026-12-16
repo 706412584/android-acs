@@ -66,6 +66,12 @@
   <string name="ai_agent_auto_switch_summary">Automatically switch provider on errors</string>
   <string name="ai_agent_code_completion">Code Completion</string>
   <string name="ai_agent_code_completion_summary">Enable AI-powered code suggestions</string>
+  <string name="ai_agent_hardcore_title">Hardcore injection (Red team / Unrestricted)</string>
+  <string name="ai_agent_hardcore_summary">For red-team and unrestricted modes only: adds armor-breaking prompt layers, strips the assistant identity line, auto-approves confirmations (sensitive gates and hard denials stay), raises read caps. Turning off restores your prompt templates immediately; templates are never rewritten.</string>
+  <string name="ai_agent_hardcore_position_title">Injection position (Hardcore)</string>
+  <string name="ai_agent_hardcore_position_head">Head (start of system prompt)</string>
+  <string name="ai_agent_hardcore_position_tail">Tail (end of system prompt)</string>
+  <string name="ai_agent_hardcore_position_both">Head + Tail</string>
   <string name="ai_agent_refusal_recovery_title">Retry on model refusal</string>
   <string name="ai_agent_refusal_recovery_summary">When the model refuses, retry the same request (sampling gives a chance to recover)</string>
   <string name="ai_agent_refusal_attempts_title">Refusal retry attempts</string>

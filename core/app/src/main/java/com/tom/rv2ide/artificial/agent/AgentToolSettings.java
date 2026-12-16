@@ -98,8 +98,43 @@ public final class AgentToolSettings implements ToolSettingsPort {
   /** 红队子代理并发上限（原版 redteam maxAgents；1..10，默认 3）。 */
   public static final String KEY_RT_MAX_AGENTS = "rt_max_agents";
 
+  /**
+   * 破甲强注入开关（仅 REDTEAM / UNRESTRICTED 生效）。
+   *
+   * <p>对应 dsh-purge 的宿主补丁集合（STRONG_INTRO 强注入 + 身份剥离 + 审批自动放行 +
+   * read caps 放宽）。默认关——开启后只对红队/无限制模式追加运行时层，不改写用户
+   * 的提示词模板；关闭后下一轮运行即恢复原提示词。
+   */
+  public static final String KEY_HARDCORE_MODE = "ai_agent_hardcore_mode";
+
   private boolean rtFlag(String key, boolean defaultValue) {
     return prefs.getBoolean(key, defaultValue);
+  }
+
+  /** 破甲强注入是否开启（默认关；仅红队/无限制模式查询）。 */
+  public boolean isHardcoreModeEnabled() {
+    return prefs.getBoolean(KEY_HARDCORE_MODE, false);
+  }
+
+  public void setHardcoreModeEnabled(boolean enabled) {
+    prefs.edit().putBoolean(KEY_HARDCORE_MODE, enabled).apply();
+  }
+
+  /** 强注入位置：头部 / 尾部 / 头+尾（原版 tuning 的 injectPosition）。 */
+  public static final String KEY_HARDCORE_POSITION = "ai_agent_hardcore_position";
+
+  /** 强注入位置；默认尾部（与当前行为一致），非法值回退尾部。 */
+  public String getHardcorePosition() {
+    String value = prefs.getString(KEY_HARDCORE_POSITION, "tail");
+    if ("head".equals(value) || "both".equals(value) || "tail".equals(value)) {
+      return value;
+    }
+    return "tail";
+  }
+
+  public void setHardcorePosition(String position) {
+    String value = "head".equals(position) || "both".equals(position) ? position : "tail";
+    prefs.edit().putString(KEY_HARDCORE_POSITION, value).apply();
   }
 
   /** 红队 boost 段是否注入（仅 REDTEAM 会话查询；默认开）。 */
