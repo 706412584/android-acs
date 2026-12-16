@@ -42,7 +42,7 @@ final class BuiltinAgentsTest {
   @Test
   void hasExpectedPresetsWithUniqueStableIds() {
     List<BuiltinAgent> all = BuiltinAgents.all();
-    assertEquals(5, all.size());
+    assertEquals(11, all.size());
 
     Set<String> ids = new HashSet<>();
     for (BuiltinAgent agent : all) {
@@ -56,6 +56,64 @@ final class BuiltinAgentsTest {
     assertEquals("debugger", BuiltinAgents.DEBUGGER);
     assertEquals("test-author", BuiltinAgents.TEST_AUTHOR);
     assertEquals("docs-writer", BuiltinAgents.DOCS_WRITER);
+  }
+
+  @Test
+  void redteamRolesAreRegisteredWithStableIds() {
+    // 红队六角色：id 同样是稳定契约（agentb_redteam_* 是工具名的一部分）。
+    String[] expected = {
+      BuiltinAgents.REDTEAM_COMMANDER,
+      BuiltinAgents.REDTEAM_RECON,
+      BuiltinAgents.REDTEAM_ASSESS,
+      BuiltinAgents.REDTEAM_VULN_SCAN,
+      BuiltinAgents.REDTEAM_EXPLOIT,
+      BuiltinAgents.REDTEAM_INTERNAL,
+    };
+    for (String id : expected) {
+      BuiltinAgent agent = BuiltinAgents.find(id);
+      assertNotNull(agent, "缺少红队角色: " + id);
+      assertTrue(agent.isUsable(), id + " 应当可用");
+      assertTrue(agent.restrictsTools(), id + " 必须有工具白名单");
+      // 军规段六份角色稿共用（指挥稿单独写）：授权边界与落库纪律必须进提示词
+      if (!id.equals(BuiltinAgents.REDTEAM_COMMANDER)) {
+        assertTrue(agent.getPrompt().contains("授权边界"), id + " 提示词缺授权边界军规");
+        assertTrue(agent.getPrompt().contains("没落库"), id + " 提示词缺落库纪律");
+      }
+    }
+  }
+
+  @Test
+  void redteamRolesToolWhitelistBoundaries() {
+    // 执行角色要 shell + 落库工具；指挥角色只读库、不下场。
+    for (String id : new String[] {
+      BuiltinAgents.REDTEAM_RECON, BuiltinAgents.REDTEAM_ASSESS,
+      BuiltinAgents.REDTEAM_VULN_SCAN, BuiltinAgents.REDTEAM_EXPLOIT,
+      BuiltinAgents.REDTEAM_INTERNAL,
+    }) {
+      BuiltinAgent agent = BuiltinAgents.find(id);
+      assertTrue(agent.getTools().contains(ToolNames.SHELL_EXECUTE), id + " 应有 shell");
+      assertTrue(agent.getTools().contains("redteam_asset_add"), id + " 应能落库");
+      assertFalse(agent.getTools().contains(ToolNames.FILE_WRITE), id + " 不应写项目文件");
+      assertFalse(agent.getTools().contains(ToolNames.FILE_DELETE), id + " 不应删项目文件");
+    }
+    BuiltinAgent commander = BuiltinAgents.find(BuiltinAgents.REDTEAM_COMMANDER);
+    assertFalse(commander.getTools().contains(ToolNames.SHELL_EXECUTE),
+        "指挥说明稿不下场，不应有 shell");
+    assertTrue(commander.getTools().contains("redteam_score_list"), "指挥要能读得分");
+    // recon 不得含利用后登记（vuln/score），vuln-scan 不得含 webshell 登记
+    assertFalse(BuiltinAgents.find(BuiltinAgents.REDTEAM_RECON).getTools().contains("redteam_webshell_add"));
+    assertFalse(BuiltinAgents.find(BuiltinAgents.REDTEAM_VULN_SCAN).getTools().contains("redteam_webshell_add"));
+    assertTrue(BuiltinAgents.find(BuiltinAgents.REDTEAM_EXPLOIT).getTools().contains("redteam_webshell_add"));
+  }
+
+  @Test
+  void redteamRolesAreReadOnlyForWorkspace() {
+    // 红队角色不写用户项目文件：isReadOnly 由白名单推导（无 file_write/edit/delete）
+    for (BuiltinAgent agent : BuiltinAgents.all()) {
+      if (agent.getId().startsWith("redteam-")) {
+        assertTrue(agent.isReadOnly(), agent.getId() + " 对工作区应为只读");
+      }
+    }
   }
 
   @Test

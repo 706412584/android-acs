@@ -64,7 +64,7 @@ public final class ErrorLogRedactor {
 
   private static final Pattern JSON_SECRET =
       Pattern.compile(
-          "(?i)(\\\"(?:api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|password|secret|private[_-]?key)\\\"\\s*:\\s*\\\")[^\\\"]*(\\\")");
+          "(?i)(\\\"(?:api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|password|pass[_-]?key|secret(?:[_-]?value)?|private[_-]?key)\\\"\\s*:\\s*\\\")[^\\\"]*(\\\")");
 
   private static final Pattern LONG_BASE64 =
       Pattern.compile("(?i)(data:image/[^;]+;base64,)[A-Za-z0-9+/=]{80,}");

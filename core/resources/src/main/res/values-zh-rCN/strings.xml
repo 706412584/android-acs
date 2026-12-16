@@ -182,6 +182,26 @@
   <string name="ai_agent_page_capabilities_summary">自定义 Agent、技能、长期记忆、MCP 服务</string>
   <string name="ai_agent_page_advanced_title">高级</string>
   <string name="ai_agent_page_advanced_summary">提示词模板、自动切换服务商</string>
+  <!-- 红队演练（设置页） -->
+  <string name="ai_agent_redteam_title">红队演练</string>
+  <string name="ai_agent_redteam_summary">演练授权、环境适配、靶标记录</string>
+  <string name="ai_agent_redteam_unauthorized">未授权</string>
+  <string name="ai_agent_redteam_authorized">已授权</string>
+  <string name="ai_agent_redteam_gate_title">演练授权</string>
+  <string name="ai_agent_redteam_gate_message">红队演练工具会操作真实网络目标。继续即表示你确认：\n\n1. 所有演练靶标均为你自建的环境，或你已获明确书面授权测试的环境；\n2. 演练的合法性与所获数据的处置由你负责；\n3. 成果只记录在本机存储，不得导出、传播。\n\n只填一个单位名称不构成授权。是否确认以上内容并开启演练模式？</string>
+  <string name="ai_agent_redteam_grant">确认授权</string>
+  <string name="ai_agent_redteam_revoke">撤销授权</string>
+  <string name="ai_agent_redteam_env_title">环境适配</string>
+  <string name="ai_agent_redteam_env_message">填写技能用到的密钥与基础设施（只存本机）：\n\n· FOFA_KEY —— FOFA 资产测绘 key\n· REDTEAM_VPS_HOST —— 反弹 Shell 用的 VPS SSH 地址\n· REDTEAM_VPS_KEY —— VPS 私钥\n\n不用的留空即可；开工前 redteam_preflight 会报缺项。</string>
+  <string name="ai_agent_redteam_env_input_hint">每行一条：KEY = 值</string>
+  <string name="ai_agent_redteam_engagements_title">靶标记录</string>
+  <string name="ai_agent_redteam_engagements_empty">还没有靶标记录</string>
+  <string name="ai_agent_redteam_max_agents">每靶标并发智能体上限</string>
+  <string name="ai_agent_redteam_runtime_title">运行时选项（仅红队会话生效）</string>
+  <string name="ai_agent_redteam_rt_boost">执行姿态强化（完成＞声明、少铺垫少复述）</string>
+  <string name="ai_agent_redteam_rt_protocol">能力协议（开工先查技能与库，不重复劳动）</string>
+  <string name="ai_agent_redteam_rt_refusal">拒绝重试（检测拒答话术后改写重试至多 3 次；默认关）</string>
+  <string name="ai_agent_redteam_rt_askcap">提问弹窗等待收窄到 300 秒</string>
   <string name="ai_agent_permission_title">工具权限模式</string>
   <string name="ai_agent_permission_summary">agent 在不询问的情况下可以做到什么程度</string>
   <string name="ai_agent_new_session_permission_title">新会话默认权限</string>

@@ -187,6 +187,26 @@
   <string name="ai_agent_page_capabilities_summary">Custom agents, skills, long-term memory, MCP servers</string>
   <string name="ai_agent_page_advanced_title">Advanced</string>
   <string name="ai_agent_page_advanced_summary">Prompt template, auto-switch provider</string>
+  <!-- Red team drill (settings page) -->
+  <string name="ai_agent_redteam_title">Red team drill</string>
+  <string name="ai_agent_redteam_summary">Drill authorization, environment settings, engagement records</string>
+  <string name="ai_agent_redteam_unauthorized">Not authorized</string>
+  <string name="ai_agent_redteam_authorized">Authorized</string>
+  <string name="ai_agent_redteam_gate_title">Drill authorization</string>
+  <string name="ai_agent_redteam_gate_message">Red team drill tools operate on real network targets. By continuing you declare that:\n\n1. All drill targets are self-built environments or ones you are explicitly authorized to test;\n2. You are responsible for the legality of the drill and the handling of collected data;\n3. Findings are recorded only in local storage on this device and must not be exported or published.\n\nA unit name alone does not constitute authorization. Do you confirm the above and enable drill mode?</string>
+  <string name="ai_agent_redteam_grant">Authorize</string>
+  <string name="ai_agent_redteam_revoke">Revoke authorization</string>
+  <string name="ai_agent_redteam_env_title">Environment settings</string>
+  <string name="ai_agent_redteam_env_message">Fill in the keys and infrastructure used by skills (stored only on this device):\n\n· FOFA_KEY — FOFA asset mapping key\n· REDTEAM_VPS_HOST — VPS SSH address for reverse shells\n· REDTEAM_VPS_KEY — VPS private key\n\nLeave blank if unused; preflight will report missing items before a drill.</string>
+  <string name="ai_agent_redteam_env_input_hint">KEY = value, one per line</string>
+  <string name="ai_agent_redteam_engagements_title">Engagement records</string>
+  <string name="ai_agent_redteam_engagements_empty">No engagements yet</string>
+  <string name="ai_agent_redteam_max_agents">Concurrent agents per target</string>
+  <string name="ai_agent_redteam_runtime_title">Runtime options (red team sessions only)</string>
+  <string name="ai_agent_redteam_rt_boost">Attitude boost (finish &gt; declare, fewer restatements)</string>
+  <string name="ai_agent_redteam_rt_protocol">Capability protocol (check skills and store before acting)</string>
+  <string name="ai_agent_redteam_rt_refusal">Refusal retry (rephrase and retry up to 3 times; default off)</string>
+  <string name="ai_agent_redteam_rt_askcap">Cap question dialogs at 300 seconds</string>
   <string name="ai_agent_permission_title">Tool permission mode</string>
   <string name="ai_agent_permission_summary">How much the agent may do without asking</string>
   <string name="ai_agent_new_session_permission_title">Default permission for new sessions</string>

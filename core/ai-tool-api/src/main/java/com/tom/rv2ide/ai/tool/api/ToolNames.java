@@ -540,6 +540,100 @@ public final class ToolNames {
     /** 一键安装 Ubuntu 常用组件栈（Python/Node/Web/Rust/Go 等）。 */
     public static final String UBUNTU_COMPONENT = "ubuntu_component";
 
+    // ---- 红队演练工具（工具名与参数对齐 dsh-purge redteam_* 契约） ----
+    // 仅在 REDTEAM 模式注册；全部实现共享前置授权门（未授权一律拒绝）。
+
+    /** 打开/创建靶标并绑定当前会话（幂等复用同一资产库）。 */
+    public static final String REDTEAM_ENGAGEMENT_OPEN = "redteam_engagement_open";
+    /** 把已有靶标绑定到当前会话；省略参数时列出可绑定靶标。 */
+    public static final String REDTEAM_SESSION_BIND = "redteam_session_bind";
+    /** 当前会话绑定链（会话 id、父会话、靶标）。 */
+    public static final String REDTEAM_SESSION_INFO = "redteam_session_info";
+    /** 开工前自检：技能所需 env、本机工具、外部配置。 */
+    public static final String REDTEAM_PREFLIGHT = "redteam_preflight";
+    /** 并发槽门：同一靶标最多 N 个执行智能体（status/acquire/release）。 */
+    public static final String REDTEAM_AGENT_SLOT = "redteam_agent_slot";
+
+    public static final String REDTEAM_ASSET_ADD = "redteam_asset_add";
+    public static final String REDTEAM_ASSET_LINK = "redteam_asset_link";
+    public static final String REDTEAM_ASSET_QUERY = "redteam_asset_query";
+    public static final String REDTEAM_ASSET_GET = "redteam_asset_get";
+    public static final String REDTEAM_ASSET_STATS = "redteam_asset_stats";
+    public static final String REDTEAM_ASSET_GRAPH = "redteam_asset_graph";
+    public static final String REDTEAM_ASSET_TEST = "redteam_asset_test";
+    public static final String REDTEAM_ASSET_ASSESS = "redteam_asset_assess";
+    public static final String REDTEAM_ASSET_TIMELINE = "redteam_asset_timeline";
+
+    public static final String REDTEAM_VULN_ADD = "redteam_vuln_add";
+    public static final String REDTEAM_VULN_QUERY = "redteam_vuln_query";
+    public static final String REDTEAM_VULN_UPDATE = "redteam_vuln_update";
+
+    /** 记凭据（明文落本机库）；敏感档：逐次确认、不可记忆。 */
+    public static final String REDTEAM_CREDENTIAL_ADD = "redteam_credential_add";
+    public static final String REDTEAM_CREDENTIAL_LIST = "redteam_credential_list";
+
+    public static final String REDTEAM_EVIDENCE_RECORD = "redteam_evidence_record";
+    public static final String REDTEAM_EVIDENCE_VERIFY = "redteam_evidence_verify";
+    public static final String REDTEAM_EVIDENCE_UPGRADE = "redteam_evidence_upgrade";
+    public static final String REDTEAM_EVIDENCE_LIST = "redteam_evidence_list";
+    public static final String REDTEAM_UNVERIFIED_COUNT = "redteam_unverified_count";
+    public static final String REDTEAM_UNKNOWN_RECORD = "redteam_unknown_record";
+    public static final String REDTEAM_UNKNOWN_RESOLVE = "redteam_unknown_resolve";
+    public static final String REDTEAM_UNKNOWN_LIST = "redteam_unknown_list";
+
+    public static final String REDTEAM_WEBSHELL_ADD = "redteam_webshell_add";
+    public static final String REDTEAM_WEBSHELL_LIST = "redteam_webshell_list";
+    public static final String REDTEAM_WEBSHELL_UPDATE = "redteam_webshell_update";
+    public static final String REDTEAM_TUNNEL_ADD = "redteam_tunnel_add";
+    public static final String REDTEAM_TUNNEL_LIST = "redteam_tunnel_list";
+    public static final String REDTEAM_TUNNEL_UPDATE = "redteam_tunnel_update";
+    public static final String REDTEAM_ACCESS_ADD = "redteam_access_add";
+    public static final String REDTEAM_ACCESS_LIST = "redteam_access_list";
+    /** 一屏总览 WebShell/隧道/凭据/访问会话及在线统计。 */
+    public static final String REDTEAM_SESSIONS = "redteam_sessions";
+    /** host 侧真实 TCP/HTTP 实测 WebShell 与隧道连通性并回写状态。 */
+    public static final String REDTEAM_SESSION_CHECK = "redteam_session_check";
+
+    public static final String REDTEAM_SCORE_LIST = "redteam_score_list";
+    public static final String REDTEAM_SCORE_HIT = "redteam_score_hit";
+    public static final String REDTEAM_SCORE_POINT_SAVE = "redteam_score_point_save";
+    public static final String REDTEAM_SCORE_CHAIN = "redteam_score_chain";
+    public static final String REDTEAM_SCORE_REPORT = "redteam_score_report";
+
+    public static final String REDTEAM_CHAIN_ADD = "redteam_chain_add";
+    public static final String REDTEAM_CHAIN = "redteam_chain";
+    public static final String REDTEAM_HTTP_EVIDENCE_ADD = "redteam_http_evidence_add";
+    public static final String REDTEAM_ATTACK_FILE_ADD = "redteam_attack_file_add";
+    public static final String REDTEAM_ATTACK_FILE_LIST = "redteam_attack_file_list";
+
+    public static final String REDTEAM_WEB_LIST = "redteam_web_list";
+    public static final String REDTEAM_DOMAIN_INDEX = "redteam_domain_index";
+    public static final String REDTEAM_ATTACK_PATH = "redteam_attack_path";
+
+    public static final String REDTEAM_POC_SEARCH = "redteam_poc_search";
+    public static final String REDTEAM_POC_GET = "redteam_poc_get";
+    public static final String REDTEAM_POC_ADD = "redteam_poc_add";
+    public static final String REDTEAM_POC_LIST = "redteam_poc_list";
+    public static final String REDTEAM_POC_UPDATE = "redteam_poc_update";
+    public static final String REDTEAM_POC_USE = "redteam_poc_use";
+
+    /** 查看某角色当前生效系统提示（只读）。 */
+    public static final String REDTEAM_ROLE_PROMPT = "redteam_role_prompt";
+    /** 列出角色与职责标题。 */
+    public static final String REDTEAM_ROLES = "redteam_roles";
+    /** 角色稿恢复内置默认（可单个/全部）。 */
+    public static final String REDTEAM_ROLE_PROMPT_RESET = "redteam_role_prompt_reset";
+
+    /** 记录一次得分证据截图（库里只存元数据，图片落盘）。 */
+    public static final String REDTEAM_SHOT_ADD = "redteam_shot_add";
+    public static final String REDTEAM_SHOT_LIST = "redteam_shot_list";
+    public static final String REDTEAM_SHOT_DELETE = "redteam_shot_delete";
+
+    /** 红队工具名判定（授权门与模式注册按前缀分流）。 */
+    public static boolean isRedteamToolName(String name) {
+        return name != null && name.startsWith("redteam_");
+    }
+
     private static final String CUSTOM_AGENT_PREFIX = "agentx_";
     private static final String CUSTOM_MCP_PREFIX = "mcpx_";
 

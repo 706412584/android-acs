@@ -259,7 +259,8 @@ final class PromptTemplateTest {
     assertEquals("plan", ChatMode.PLAN.getId());
     assertEquals("agent", ChatMode.AGENT.getId());
     assertEquals("control", ChatMode.CONTROL.getId());
-    assertEquals(4, ChatMode.allIds().size());
+    assertEquals("redteam", ChatMode.REDTEAM.getId());
+    assertEquals(5, ChatMode.allIds().size());
   }
 
   @Test

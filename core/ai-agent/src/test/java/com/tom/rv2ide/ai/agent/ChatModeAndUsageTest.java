@@ -56,6 +56,22 @@ final class ChatModeAndUsageTest {
   }
 
   @Test
+  void redteamModeSemantics() {
+    ChatMode redteam = ChatMode.fromId("redteam");
+    assertEquals(ChatMode.REDTEAM, redteam, "redteam id 必须能解析回枚举");
+    assertTrue(redteam.allowsTools(), "红队模式必须允许工具");
+    assertTrue(redteam.allowsModification(), "红队模式允许写盘/执行（演练产物落盘）");
+    // 模板 ID 契约：chatModeRedteam 必须能取到非空默认模板（含授权边界约束）
+    String templateId = com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(redteam);
+    assertEquals("chatModeRedteam", templateId);
+    String context =
+        com.tom.rv2ide.ai.agent.prompt.PromptTemplates.defaultFor(templateId);
+    assertTrue(context.contains("授权"), "红队模板必须含授权边界约束");
+    assertTrue(context.contains("redteam_preflight"), "红队模板必须引用预检工具");
+    assertTrue(context.contains("3"), "红队模板必须写明并发上限");
+  }
+
+  @Test
   void usageListenerReceivesTokensOnlyWhenWindowConfigured() {
     List<String> calls = new ArrayList<>();
     // 窗口配置为 1000：裁剪与记录用量时应回调。

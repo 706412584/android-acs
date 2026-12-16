@@ -90,6 +90,15 @@ public final class AgentSession {
   private final ToolExecutor executor;
   private final long timeBudgetMs;
 
+  /**
+   * 拒绝重试开关（默认关）。
+   *
+   * <p>打开后模型正文命中拒答话术时按三段策略换问法重试（见
+   * {@link RefusalRetryDetector}）。激活条件由 app 层控制——只有 REDTEAM 会话
+   * 且 rt_refusal_retry 开启才置 true；普通会话保持 false，行为与从前完全一致。
+   */
+  private volatile boolean refusalRetryEnabled;
+
   // ── 运行中消息注入（cc-haha queued_command 同款语义）──
   //
   // 用户在运行期间点「立即插入」时，消息**不打断当前轮**，而是进入本槽；循环在
@@ -229,6 +238,11 @@ public final class AgentSession {
     this.registry = registry;
     this.executor = executor;
     this.timeBudgetMs = timeBudgetMs;
+  }
+
+  /** 打开/关闭拒绝重试（app 层按「REDTEAM 模式 + rt_refusal_retry 开关」调用）。 */
+  public void setRefusalRetryEnabled(boolean enabled) {
+    this.refusalRetryEnabled = enabled;
   }
 
   /**
@@ -432,6 +446,9 @@ public final class AgentSession {
     // 本次请求的对象引用：fit/压缩只复用引用（不复制消息对象），据此在每次 fit 后
     // 重新定位它的下标——裁剪会前移，若沿用旧下标，fit 会把「本次请求」误当历史裁掉。
     ModelMessage currentRequest = messages.get(historyEnd);
+    // 拒绝重试用：本次请求的正文文本（ModelMessage.content 即正文）与尝试计数。
+    String currentRequestText = currentRequest.getContent();
+    int refusalAttempt = 0;
 
     // 工具列表按注册表的展开版本缓存复用（见循环内）：未展开新工具时逐轮相同，
     // 每轮重建 + 重序列化全部 schema 是空转；tool_search 展开会推进版本号，
@@ -657,6 +674,36 @@ public final class AgentSession {
       ToolCallTextParser.Result parsed = ToolCallTextParser.parse(response.getText());
       List<ToolCall> calls = mergeToolCalls(response.getToolCalls(), parsed.getToolCalls());
       String output = parsed.hasToolMarkup() ? parsed.getText() : response.getText();
+
+      // ── 拒绝重试（dsh-purge refusal-retry 语义；仅激活时生效）──
+      // 模型开头命中拒答话术且本轮没有工具调用（拒答不会带工具请求）：
+      // 按三段策略改写消息后重发本轮，而不是把拒答原样交给用户。
+      // 三段都拒 → 放行最后一次输出（模型可能在做合理拒绝，不与用户配置对抗）。
+      if (refusalRetryEnabled && calls.isEmpty()
+          && refusalAttempt < RefusalRetryDetector.MAX_ATTEMPTS
+          && RefusalRetryDetector.isRefusal(output)) {
+        refusalAttempt++;
+        if (RefusalRetryDetector.hasNextStrategy(refusalAttempt)) {
+          String userText = refusalAttempt == 2
+              ? RefusalRetryDetector.seedDraft(currentRequestText)
+              : null;
+          // attempt 2：追加 assistant 预填草稿（跳过开头表态）；
+          // attempt 3：把用户请求改写为 decompose 指令。
+          if (userText != null) {
+            messages.add(new AssistantModelMessage(userText));
+          } else {
+            UserModelMessage rewritten = new UserModelMessage(
+                RefusalRetryDetector.decomposeRequest(currentRequestText));
+            messages.set(indexOfIdentity(messages, currentRequest), rewritten);
+            currentRequest = rewritten;
+            historyEnd = indexOfIdentity(messages, currentRequest);
+          }
+          emit(listener, AgentEvent.progress(
+              "检测到拒答话术，按策略 " + refusalAttempt + "/" + RefusalRetryDetector.MAX_ATTEMPTS
+                  + " 改写重试"));
+          continue;
+        }
+      }
 
       emit(listener, AgentEvent.turnFinished(output, calls));
 

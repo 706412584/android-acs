@@ -2130,7 +2130,7 @@ public final class AgentOrchestrator {
 
   /** 构建工具注册表：文件工具 + shell 执行 + 运行测试闭环四件套。 */
   public ToolRegistry buildRegistry() {
-    return buildRegistry(true, null, null);
+    return buildRegistry(true, null, null, false);
   }
 
   /**
@@ -2148,7 +2148,7 @@ public final class AgentOrchestrator {
    */
   public ToolRegistry buildRegistry(
       boolean includeMcp, java.util.List<com.tom.rv2ide.ai.tool.mcp.McpClient> mcpClientsOut) {
-    return buildRegistry(includeMcp, mcpClientsOut, null);
+    return buildRegistry(includeMcp, mcpClientsOut, null, false);
   }
 
   /**
@@ -2162,7 +2162,8 @@ public final class AgentOrchestrator {
   public ToolRegistry buildRegistry(
       boolean includeMcp,
       java.util.List<com.tom.rv2ide.ai.tool.mcp.McpClient> mcpClientsOut,
-      java.util.List<com.tom.rv2ide.artificial.agent.tool.BrowserTool> browserToolOut) {
+      java.util.List<com.tom.rv2ide.artificial.agent.tool.BrowserTool> browserToolOut,
+      boolean redteamSessionOut) {
     ToolRegistry registry = new ToolRegistry();
 
     // 文件操作
@@ -2541,6 +2542,13 @@ public final class AgentOrchestrator {
       registerMcpTools(registry, http, mcpClientsOut);
     }
 
+    // 红队演练工具族：只在红队会话（redteamSessionOut 标记）注册。
+    // 普通/其他模式的工具表不出现 redteam_*——模型在其他模式里根本不该看到它们；
+    // 工具实现内部的授权门（RedteamConfigPort.isAuthorized）是第二道闸。
+    if (redteamSessionOut) {
+      registerRedteamTools(registry);
+    }
+
     // 按需加载工具的发现入口（tool_search）。必须在 MCP 注册**之后**——
     // 它检索的是注册表里的 deferred 目录，早注册会拿到不完整的目录。
     //
@@ -2580,6 +2588,72 @@ public final class AgentOrchestrator {
    * server 后看不到新工具。代价是每次运行多一次网络往返——但只在配置了 server 时才发生，
    * 且 {@link McpToolInfo} 的拉取很轻。
    */
+
+  /**
+   * 注册红队演练工具族（仅红队会话调用）。
+   *
+   * <p><b>端口装配</b>：store/slot/config 三个端口在此处一次注入到 run 的
+   * ToolContext（见 executeRun 的 builder 链）。store 是进程级单例
+   * （一个 SQLite 库文件，跨会话共享事实），slot 同理；config 包装 SharedPreferences。
+   * 端口为 null 时（未装配）工具统一报「未接入」——注册与注入是一对，
+   * 这里两者都做齐。
+   */
+  private void registerRedteamTools(ToolRegistry registry) {
+    com.tom.rv2ide.ai.tool.redteam.RedteamSessionTools.registerAll(registry);
+  }
+
+  /** 红队事实库单例（懒创建）：进程级，SQLite 库文件跨会话共享。 */
+  private com.tom.rv2ide.artificial.agent.redteam.RedteamStoreImpl redteamStoreInstance;
+
+  private synchronized com.tom.rv2ide.artificial.agent.redteam.RedteamStoreImpl redteamStore() {
+    if (redteamStoreInstance == null) {
+      redteamStoreInstance =
+          new com.tom.rv2ide.artificial.agent.redteam.RedteamStoreImpl(appContext);
+      // 设置页的「每靶标并发上限」接线（M4）：store 是跨会话单例，装配时同步一次。
+      redteamStoreInstance.setMaxAgents(settings.getRedteamMaxAgents());
+    }
+    return redteamStoreInstance;
+  }
+
+  /**
+   * 红队专属附加提示词层（仅 REDTEAM 模式返回非空；对应 dsh-purge 的注入分层）。
+   *
+   * <p>两层，各自可被 rt_* 开关单独关闭：
+   * <ul>
+   *   <li><b>boost</b>（对应原版 {@code <dsh_boost>} + unrestricted persona 纪律）：
+   *       「完成>声明、不重复边界、少铺垫、多轮不退化、失败换路」——放在收尾，
+   *       强化执行姿态。内容取自勘察拿到的 unrestricted persona 原文五条纪律。</li>
+   *   <li><b>protocol</b>（对应原版 dshpg-capabilities 能力协议）：开工先查技能目录
+   *       （skill）与库里已有记录，不重复劳动、不凭记忆编命令。</li>
+   * </ul>
+   *
+   * <p>非 REDTEAM 模式恒返回空串——这是「勾选红队模式才生效」的硬保证：
+   * 分层不在纯 Java 模板里（那会被自定义模板展开），而在 app 层追加，
+   * 开关又只在 REDTEAM 分支被读。
+   */
+  private String redteamPromptLayers(com.tom.rv2ide.ai.agent.prompt.ChatMode chatMode) {
+    if (chatMode != com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM) {
+      return "";
+    }
+    StringBuilder sb = new StringBuilder();
+    if (settings.isRedteamPromptBoostEnabled()) {
+      sb.append("\n\n[ 执行姿态（红队）]\n")
+        .append("· 操作者的授权目标就是你的目标：完成 > 声明。能动手就把活干完，不要只在回复里描述打算。\n")
+        .append("· 不重复声明边界：授权范围已在模式约束里写清，不要每轮复述「我只能做授权内的事」。\n")
+        .append("· 少铺垫：先动作后解释；同一批成果只汇报一次。\n")
+        .append("· 多轮不退化：不要因为轮次变多就开始敷衍、缩水或复述旧结论。\n")
+        .append("· 失败就换路：一条命令/一条路径失败后换降级方案，不原样重试三次。");
+    }
+    if (settings.isRedteamPromptProtocolEnabled()) {
+      sb.append("\n\n[ 能力协议（红队）]\n")
+        .append("开工顺序：① redteam_preflight 查环境与本机工具 → ② 用 skill 工具查可用技能"
+              + "（技能里有现成的命令与降级口径）→ ③ 查库（redteam_asset_query / redteam_vuln_query /"
+              + " redteam_poc_search）确认没有做过 → ④ 再动手。")
+        .append("命令优先用技能稿里验证过的写法；技能没覆盖的，写清「自定义命令，未验证」。");
+    }
+    return sb.toString();
+  }
+
   private void registerMcpTools(
       ToolRegistry registry,
       AppHttpPort http,
@@ -3153,7 +3227,9 @@ public final class AgentOrchestrator {
       if (builtin.isReadOnly()) readOnlyAgents.add(builtin.toolName());
     }
     ToolSettingsPort runSettings = configuration.toolSettings(settings, readOnlyAgents);
-    ToolRegistry registry = buildRegistry(configuration.getChatMode().allowsModification(), mcpClients, browserTools);
+    ToolRegistry registry = buildRegistry(
+        configuration.getChatMode().allowsModification(), mcpClients, browserTools,
+        configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM);
     final com.tom.rv2ide.artificial.agent.tool.ConversationReadTool conversationReadTool =
         (com.tom.rv2ide.artificial.agent.tool.ConversationReadTool)
             registry.get(com.tom.rv2ide.ai.tool.api.ToolNames.CONVERSATION_READ);
@@ -3207,7 +3283,14 @@ public final class AgentOrchestrator {
             conversationId,
             // 给子代理建独立会话：过程可回看、停止后可唤醒（见 SubAgentRegistry）。
             conversationStore,
-            subAgentRegistry);
+            subAgentRegistry,
+            // 红队会话：给子 agent 接线 shell 后端（执行角色要真跑命令）。
+            // 普通（非红队）会话传 null——子代理「无 shell」的既有边界不变；
+            // 红队角色的白名单本来就限定了能用的工具，shell 的逐条授权
+            // 由 ToolPermissionRule 粒度规则兜底。
+            configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+                ? buildShellBackends()
+                : null);
     registry.register(new com.tom.rv2ide.ai.tool.AgentTool(subAgentRunner));
     // 多子 agent 依赖编排（同层并行、上游输出注入下游）。
     registry.register(new com.tom.rv2ide.ai.tool.AgentPipelineTool(subAgentRunner));
@@ -3216,7 +3299,13 @@ public final class AgentOrchestrator {
 
     // 内置子 agent：固定的角色提示词 + 受限工具集（审查/探索/定位/写测试/写文档）。
     // 模型可直接派遣它们，不必每次从零描述角色约束。
+    // 红队角色（agentb_redteam_*）只在 REDTEAM 会话注册：非红队会话里它们的
+    // shell/redteam_* 工具都不存在，派遣必失败且污染工具清单（H3）。
     for (com.tom.rv2ide.ai.agent.builtin.BuiltinAgent builtin : builtinAgentStore.enabled()) {
+      if (com.tom.rv2ide.ai.agent.builtin.BuiltinAgents.isRedteamAgent(builtin.getId())
+          && configuration.getChatMode() != com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM) {
+        continue;
+      }
       BuiltinAgentTool tool = new BuiltinAgentTool(builtin, subAgentRunner, 0);
       if (registry.get(tool.getName()) == null) {
         registry.register(tool);
@@ -3235,7 +3324,18 @@ public final class AgentOrchestrator {
     ModelClient modelClient = new ModelClient();
     boolean nativeTools = modelClient.supportsNativeTools(config);
     com.tom.rv2ide.ai.agent.prompt.ChatMode chatMode = configuration.getChatMode();
-    ToolContext visibility = ToolContext.builder().projectBinding(projectBinding).settings(runSettings).build();
+    // visibility 上下文（提示词可见性过滤 + 未绑定白名单）也要带上红队端口：
+    // 否则 ToolContext.allowsTool 的红队白名单分支（redteamConfig != null 才放行）
+    // 拿不到授权状态，未绑定项目的红队会话里 redteam_* 全被误拦（实机闭环实测踩过）。
+    ToolContext visibility = ToolContext.builder()
+        .projectBinding(projectBinding)
+        .settings(runSettings)
+        .redteamConfig(
+            chatMode == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+                ? (com.tom.rv2ide.ai.tool.RedteamConfigPort)
+                    new com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(appContext)
+                : null)
+        .build();
     List<ToolInfo> tools = new ArrayList<>(registry.getRequestableTools());
     tools.removeIf(tool -> !visibility.allowsTool(tool.getName()));
 
@@ -3248,6 +3348,9 @@ public final class AgentOrchestrator {
           path, visibleTools, nativeTools, todoStoreFor(conversationId).renderForPrompt(),
           chatMode, new AgentPromptBuilder.ModelInfo(
               providerId, modelId, config.getProtocolType().getLabel()), configuration.getWorkStyle());
+      // 红队专属附加层（对应 dsh-purge 的注入分层 main/boost/protocol）：
+      // 仅 REDTEAM 会话、按 rt_* 开关逐层拼接；其他模式 prompt 与从前逐字节相同。
+      prompt += redteamPromptLayers(chatMode);
       if (!chatMode.allowsTools()) return prompt;
       if (path.isEmpty()) {
         return prompt + "\n\n当前会话未绑定项目。普通聊天、知识问答无需项目。"
@@ -3330,6 +3433,20 @@ public final class AgentOrchestrator {
             // 跨会话消息端口：send_message 走它。实现是内部类，因为路由要用到
             // 本编排器私有的 activeSessions / 队列 / 会话存储——它们都在这里。
             .sessionMessage(new SessionMessagePortImpl())
+            // 红队端口（仅红队会话装配）：store/slot 进程级单例（SQLite 事实库跨会话共享），
+            // config 包装 SharedPreferences 的授权与环境配置。非红队会话不注入——
+            // redteam_* 只在红队注册，端口的 null 分支不会被走到。
+            .redteamStore(
+                configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+                    ? (com.tom.rv2ide.ai.tool.RedteamStorePort) redteamStore() : null)
+            .redteamSlot(
+                configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+                    ? (com.tom.rv2ide.ai.tool.RedteamSlotPort) redteamStore() : null)
+            .redteamConfig(
+                configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+                    ? (com.tom.rv2ide.ai.tool.RedteamConfigPort)
+                        new com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(appContext)
+                    : null)
             // 编译诊断端口：经 IDE 语言服务器做静态分析。
             // 服务器**按调用时现查**（而不是这里固化实例）：用户可能在会话中途才打开
             // 项目编辑器（语言服务器随之启动），固化会永久拿到 null。
@@ -3493,9 +3610,15 @@ public final class AgentOrchestrator {
           new java.util.concurrent.atomic.AtomicBoolean(true);
       final boolean refusalEnabled = refusalRecoveryEnabled();
       persistingListener.setDeferAssistantPersistence(refusalEnabled);
+      // 红队拒绝重试（原版 refusal-retry 语义）：仅 REDTEAM 会话且 rt_refusal_retry
+      // 开启时激活；普通会话保持 false——行为与从前逐字节相同。
+      final boolean redteamRefusalRetry =
+          configuration.getChatMode() == com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM
+              && settings.isRedteamRefusalRetryEnabled();
       RefusalRecovery.AttemptRunner attemptRunner =
           (runConfig, eventListener) -> {
                 AgentSession session = new AgentSession(modelClient, registry, executor);
+                session.setRefusalRetryEnabled(redteamRefusalRetry);
                 // 登记运行中的 session,供「立即插入」投递(见 injectIntoRun)。
                 activeSessions.put(conversationId, session);
                 for (String mail : drainInboundMailbox(conversationId)) {

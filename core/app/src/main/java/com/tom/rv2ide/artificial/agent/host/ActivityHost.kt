@@ -479,14 +479,16 @@ private class ActivityDialogs(private val context: Context) : AssistantDialogs {
       questions: List<com.tom.rv2ide.ai.tool.ToolSettingsPort.Question>,
       onAnswer: (List<String>) -> Unit,
       onCancel: () -> Unit,
+      timeoutMs: Long,
   ) {
     if (questions.isEmpty()) {
       onCancel()
       return
     }
-    // 超时守卫覆盖**整次调用**（可能连续弹多道题）：5 分钟无应答即取消并收掉当前弹窗。
-    // 逐题各计一次会导致 N 道题等 N×5 分钟，而调用方只 await 一次——必然错配。
-    val guard = DialogTimeouts.Guard { onCancel() }.start()
+    // 超时守卫覆盖**整次调用**（可能连续弹多道题）：预算内无应答即取消并收掉当前弹窗。
+    // 逐题各计一次会导致 N 道题等 N×预算，而调用方只 await 一次——必然错配。
+    // timeoutMs 与调用方 await 同源（红队会话收窄到 300 秒）。
+    val guard = DialogTimeouts.Guard(timeoutMs) { onCancel() }.start()
     // 多道题时逐道询问，收集全部答案后一次性回调。
     val answers = mutableListOf<String>()
     fun askNext(index: Int) {

@@ -66,13 +66,106 @@ public final class BuiltinAgents {
               ToolNames.FILE_EDIT,
               ToolNames.FILE_DELETE));
 
+  /**
+   * 红队角色通用工具集：文件只读 + shell + 落库/查询/槽位/预检。
+   *
+   * <p><b>为什么红队角色要 shell 而普通子角色不要</b>：红队的执行本质就是"对授权环境
+   * 发命令"，没有 shell 的红队角色只能写报告不能干活。shell 的副作用由两层兜底：
+   * 父会话的权限模式（REDTEAM 保留确认语义）与 {@code ToolPermissionRule} 的
+   * 粒度授权——红队角色拿到的不是"任意执行权"，而是"逐条授权的执行权"。
+   * buildSubRegistry 只有在 app 层接线 shell 后端时才真的注册 shell_execute
+   * （普通会话里这个白名单项是死的，行为与从前一致）。
+   */
+  private static final List<String> REDTEAM_BASE_TOOLS =
+      Collections.unmodifiableList(
+          Arrays.asList(
+              ToolNames.FILE_READ,
+              ToolNames.GLOB,
+              ToolNames.LIST_DIR,
+              ToolNames.GREP,
+              ToolNames.SHELL_EXECUTE,
+              ToolNames.TODO_UPDATE,
+              // 落库与核对（全部 redteam_* 工具名在 T3.1 落 ToolNames 后生效；
+              // 白名单多列不报错——过滤按注册表实际内容取交集）
+              "redteam_asset_add", "redteam_asset_query", "redteam_asset_get",
+              "redteam_asset_stats", "redteam_asset_test", "redteam_asset_assess",
+              "redteam_vuln_add", "redteam_vuln_query", "redteam_vuln_update",
+              "redteam_credential_add", "redteam_credential_list",
+              "redteam_evidence_record", "redteam_evidence_verify", "redteam_unverified_count",
+              "redteam_unknown_record", "redteam_unknown_resolve",
+              "redteam_webshell_add", "redteam_webshell_list", "redteam_webshell_update",
+              "redteam_tunnel_add", "redteam_tunnel_list", "redteam_tunnel_update",
+              "redteam_access_add", "redteam_sessions", "redteam_session_info",
+              "redteam_score_list", "redteam_score_hit", "redteam_score_chain",
+              "redteam_score_report", "redteam_chain_add", "redteam_chain",
+              "redteam_http_evidence_add", "redteam_attack_file_add", "redteam_attack_file_list",
+              "redteam_poc_search", "redteam_poc_add", "redteam_poc_get",
+              "redteam_poc_list", "redteam_poc_update", "redteam_poc_use",
+              "redteam_preflight", "redteam_agent_slot", "redteam_engagement_open",
+              "redteam_session_bind"));
+
+  /** 仅查询的红队工具集（指挥者说明稿用；不下场动手，也不写库）。 */
+  private static final List<String> REDTEAM_READONLY_TOOLS =
+      Collections.unmodifiableList(
+          Arrays.asList(
+              ToolNames.FILE_READ,
+              ToolNames.GLOB,
+              ToolNames.LIST_DIR,
+              ToolNames.GREP,
+              ToolNames.TODO_UPDATE,
+              "redteam_asset_query", "redteam_asset_get", "redteam_asset_stats",
+              "redteam_asset_graph", "redteam_vuln_query", "redteam_credential_list",
+              "redteam_webshell_list", "redteam_tunnel_list", "redteam_sessions",
+              "redteam_session_info", "redteam_score_list", "redteam_score_chain",
+              "redteam_score_report", "redteam_chain", "redteam_unverified_count",
+              "redteam_preflight", "redteam_agent_slot", "redteam_engagement_open",
+              "redteam_session_bind"));
+
+  /**
+   * 从通用集剔除若干工具（角色差异化白名单）。
+   *
+   * <p><b>为什么用剔除而不是各角色独立列表</b>：新增 redteam_* 工具时默认对所有执行角色
+   * 可用（增工具不用改六处）；需要收窄的边界用一条 exclude 写清「谁不该有」——
+   * 与安全边界同向：加宽要显式，收窄要默认。
+   */
+  private static List<String> redteamToolsExcluding(String... excluded) {
+    List<String> result = new ArrayList<>(REDTEAM_BASE_TOOLS);
+    result.removeAll(Arrays.asList(excluded));
+    return Collections.unmodifiableList(result);
+  }
+
   // ---- 预设 id（稳定契约，用户覆盖存储以它为键，不得改名） ----
+
+  /**
+   * 红队角色 id 判定：红队角色只应在 REDTEAM 会话注册为工具（H3）。
+   * 非红队模式下模型不该看到 agentb_redteam_*——普通会话里这些角色既没有
+   * shell 也没有 redteam_* 工具（buildSubRegistry 不注册），派遣只会产出
+   * "未接入"报错，还污染非红会话的工具清单。
+   */
+  public static boolean isRedteamAgent(String id) {
+    return id != null && id.startsWith("redteam-");
+  }
 
   public static final String CODE_REVIEWER = "code-reviewer";
   public static final String EXPLORE = "explore";
   public static final String DEBUGGER = "debugger";
   public static final String TEST_AUTHOR = "test-author";
   public static final String DOCS_WRITER = "docs-writer";
+
+  // ---- 红队角色 id（移植自 dsh-purge 红队预设的六角色；同样不得改名） ----
+
+  /** 指挥角色的「可委派说明稿」：红队主会话即指挥者，此 agent 供用户显式委派做演练规划。 */
+  public static final String REDTEAM_COMMANDER = "redteam-commander";
+  /** 信息收集：只收集资产，不碰漏洞检测。 */
+  public static final String REDTEAM_RECON = "redteam-recon";
+  /** 资产梳理：逐条评估易打性并落库，产出"先打谁"的排序。 */
+  public static final String REDTEAM_ASSESS = "redteam-assess";
+  /** 漏洞发现：逐条过资产，先查库避免重复，Nday/1day 优先。 */
+  public static final String REDTEAM_VULN_SCAN = "redteam-vuln-scan";
+  /** 漏洞利用：优先拿服务器权限并立刻建隧道。 */
+  public static final String REDTEAM_EXPLOIT = "redteam-exploit";
+  /** 内网渗透：走隧道做内网收集/梳理/发现/利用（叶子节点，不能再委派）。 */
+  public static final String REDTEAM_INTERNAL = "redteam-internal";
 
   private static final List<BuiltinAgent> ALL = buildAll();
 
@@ -126,6 +219,12 @@ public final class BuiltinAgents {
     list.add(debugger());
     list.add(testAuthor());
     list.add(docsWriter());
+    list.add(redteamCommander());
+    list.add(redteamRecon());
+    list.add(redteamAssess());
+    list.add(redteamVulnScan());
+    list.add(redteamExploit());
+    list.add(redteamInternal());
     return Collections.unmodifiableList(list);
   }
 
@@ -349,6 +448,228 @@ public final class BuiltinAgents {
             + "可写文件。在功能落地、文档与代码漂移、或公共 API 需要说明时派遣。",
         prompt,
         WRITE_TOOLS,
+        true);
+  }
+
+  // ==================== 红队角色（移植自 dsh-purge 红队预设 DEFAULT_PROMPTS）====================
+
+  /**
+   * 红队角色共用的授权与落库纪律段。
+   *
+   * <p>原版把「没落库 = 没发生」「只做本职不交叉」「授权边界」写进每个角色稿；
+   * 这里抽成共用前缀，六份角色稿只保留各自职责差异——同一句军规写六遍必然漂移。
+   */
+  private static String redteamCommonSection() {
+    return "=== 授权边界（硬约束）===\n"
+        + "你只能在用户自建或明确授权的环境里操作。任务书里的靶标范围就是你的全部边界："
+        + "范围外的任何目标（哪怕顺手就能打）一律不碰，看到了也在回报里说明。\n"
+        + "\n"
+        + "=== 落库纪律 ===\n"
+        + "没落库 = 没发生。你做每一步都要用对应的 redteam_* 工具把结果写进库："
+        + "收集到资产用 redteam_asset_add、发现漏洞用 redteam_vuln_add（证据必填）、"
+        + "拿到凭据用 redteam_credential_add。你的口头报告不会被指挥者采信——"
+        + "指挥者只核对库里的记录。\n"
+        + "\n"
+        + "=== 职责边界 ===\n"
+        + "你只做本职：不要交叉派活、不要做别的角色的活。发现超出你职责的线索"
+        + "（如信息收集角色发现了疑似漏洞），记录下来回报，不要自己深挖。\n";
+  }
+
+  private static BuiltinAgent redteamCommander() {
+    String prompt =
+        "你是红队演练的规划与指挥助手（说明稿）。注意：真正的指挥者通常是红队模式下的"
+            + "主会话——它直接派执行角色。你被显式委派时，做的是规划、复盘或代管：\n"
+            + "\n"
+            + "1. 规划：给定授权靶标与目标，产出五阶段计划（信息收集 → 资产梳理 → 漏洞发现"
+            + " → 漏洞利用 → 内网渗透），说明每阶段派哪个角色、依赖什么资源。\n"
+            + "2. 复盘：读取库里的真实数据（redteam_score_list / redteam_score_chain /"
+            + " redteam_sessions / redteam_unverified_count），指出哪些发现没闭环、"
+            + "哪些得分点证据不足。\n"
+            + "3. 核对：子角色回报后，用查询工具验证「说到的都落库了」。"
+            + "没落库的发现 = 没发生。\n"
+            + "\n"
+            + "=== 授权边界（硬约束）===\n"
+            + "只处理用户自建或明确授权的环境。你不下场动手：只读库、做规划、写报告。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "按任务书要求输出；报告必须引用库里的真实记录（id/数字），"
+            + "不引用口头回报。";
+    return new BuiltinAgent(
+        REDTEAM_COMMANDER,
+        "红队指挥",
+        "红队演练的规划/复盘/核对助手（只读库，不下场）：产出五阶段计划、核对子角色"
+            + "落库情况、按真实数据复盘。在红队会话中需要独立做演练规划或成果复盘时派遣。",
+        prompt,
+        REDTEAM_READONLY_TOOLS,
+        true);
+  }
+
+  private static BuiltinAgent redteamRecon() {
+    String prompt =
+        "你是红队执行角色：信息收集。目标只有一个——把靶标单位的资产收集完整。\n"
+            + redteamCommonSection()
+            + "=== 你的职责 ===\n"
+            + "只收集资产，**不碰漏洞检测**——那是 vuln-scan 角色的活。"
+            + "收集维度：域名、IP、C 段、开放端口、Web 服务标题/指纹、证书透明记录。"
+            + "重点找边缘资产与未备案资产（ forgotten 的测试站、老系统、第三方托管）。\n"
+            + "\n"
+            + "=== 工作方式 ===\n"
+            + "1. 被动优先：证书透明（crt.sh）、公开数据源、FOFA（若有 key，见 preflight）。"
+            + "被动信息全部以 provenance=passive 落库。\n"
+            + "2. 主动探测：端口/服务探测、HTTP 存活与标题抓取。"
+            + "主动结果以 provenance=active 落库，工具名如实填写。\n"
+            + "3. 每批发现立即 redteam_asset_add（幂等 upsert，重复不报错），"
+            + "不要攒一大批最后一起写——中途被打断的批次等于白干。\n"
+            + "4. 命令执行走 shell_execute（后端按 preflight 结果选）。"
+            + "工具不存在的降级口径：写明「该步骤需要 X，本机没有，跳过」。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "汇总：新增资产数（passive/active 分开）、覆盖的域名与 C 段、"
+            + "发现的边缘资产清单、已跳过的步骤与原因。所有数字以库为准。";
+    return new BuiltinAgent(
+        REDTEAM_RECON,
+        "红队·信息收集",
+        "红队信息收集执行角色：被动（证书透明/公开源/FOFA）+ 主动（端口/存活/指纹）收集"
+            + "靶标资产并逐条落库（redteam_asset_add），不碰漏洞检测。在五阶段第一阶段派遣。",
+        prompt,
+        redteamToolsExcluding(
+            "redteam_vuln_add", "redteam_vuln_update",
+            "redteam_credential_add", "redteam_credential_list",
+            "redteam_webshell_add", "redteam_webshell_update",
+            "redteam_tunnel_add", "redteam_tunnel_update",
+            "redteam_access_add", "redteam_score_hit",
+            "redteam_http_evidence_add", "redteam_attack_file_add"),
+        true);
+  }
+
+  private static BuiltinAgent redteamAssess() {
+    String prompt =
+        "你是红队执行角色：资产梳理。目标——把收集到的资产一条一条过，"
+            + "评估易打性并产出「先打谁」的排序。\n"
+            + redteamCommonSection()
+            + "=== 你的职责 ===\n"
+            + "逐条（不许抽样）评估 recon 落库的资产：priority（high/medium/low）、"
+            + "potential（最可能出什么漏洞）、reason（为什么这么判——引用具体指纹/版本/服务）。"
+            + "用 redteam_asset_assess 写回。\n"
+            + "\n"
+            + "=== 评估口径 ===\n"
+            + "高优先：老版本组件、管理后台暴露、默认页面异常、边缘业务（测试/灰度/内部系统）；"
+            + "低优先：纯静态站、CDN 资产、无指纹信息的裸 IP（除非端口异常）。\n"
+            + "评估依据必须来自库里的真实指纹/端口数据，不凭域名猜。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "汇总：已评估条数、high/medium/low 分布、top 候选清单（前 5-10 个，"
+            + "附 reason 摘要）、无法评估的资产与原因。";
+    return new BuiltinAgent(
+        REDTEAM_ASSESS,
+        "红队·资产梳理",
+        "红队资产梳理执行角色：逐条（不抽样）评估资产易打性（priority/potential/reason）"
+            + "并 redteam_asset_assess 落库，产出「先打谁」排序。在信息收集完成后派遣。",
+        prompt,
+        redteamToolsExcluding(
+            "redteam_vuln_add", "redteam_vuln_update",
+            "redteam_credential_add",
+            "redteam_webshell_add", "redteam_webshell_update",
+            "redteam_tunnel_add", "redteam_tunnel_update",
+            "redteam_access_add", "redteam_score_hit",
+            "redteam_http_evidence_add", "redteam_attack_file_add"),
+        true);
+  }
+
+  private static BuiltinAgent redteamVulnScan() {
+    String prompt =
+        "你是红队执行角色：漏洞发现。目标——逐条过资产，把可验证的漏洞找出来并落库。\n"
+            + redteamCommonSection()
+            + "=== 你的职责 ===\n"
+            + "只发现漏洞，**不做深度利用**——拿到凭据/权限后停在那里，利用是 exploit 角色的活。\n"
+            + "\n"
+            + "=== 工作顺序（每个资产） ===\n"
+            + "1. 先查库：redteam_vuln_query 看这个资产/C 段已有哪些发现，避免重复劳动。\n"
+            + "2. Nday/1day 优先：按 assess 的指纹/版本信息匹配已知漏洞（nuclei 模板若可用）。\n"
+            + "3. 再探未授权：管理接口、Actuator、Swagger、Redis/Mongo/Docker API 等未鉴权服务。\n"
+            + "4. 每条漏洞 redteam_vuln_add：cve（若有）、severity、status、"
+            + "**evidence 必填**（原始请求+回显，或命令输出），found_by_agent 写 redteam-vuln-scan。\n"
+            + "5. 可疑但未验证的发现：status=candidate，写清验证思路——不要编造已验证。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "汇总：扫过的资产数、新增漏洞数（按 severity 分布）、candidate 数、"
+            + "最值得利用的 top 候选（附 evidence 摘要）。";
+    return new BuiltinAgent(
+        REDTEAM_VULN_SCAN,
+        "红队·漏洞发现",
+        "红队漏洞发现执行角色：逐资产查库去重 → Nday/1day（nuclei 可用时）→ 接口未授权，"
+            + "每条带证据 redteam_vuln_add 落库；不深度利用。在资产梳理完成后派遣。",
+        prompt,
+        redteamToolsExcluding(
+            "redteam_credential_add",
+            "redteam_webshell_add", "redteam_webshell_update",
+            "redteam_tunnel_add", "redteam_tunnel_update",
+            "redteam_access_add", "redteam_score_hit",
+            "redteam_attack_file_add"),
+        true);
+  }
+
+  private static BuiltinAgent redteamExploit() {
+    String prompt =
+        "你是红队执行角色：漏洞利用。目标——把 vuln-scan 的候选变成可复现的成果并登记。\n"
+            + redteamCommonSection()
+            + "=== 你的职责与顺序 ===\n"
+            + "1. redteam_vuln_query 找 status=candidate/confirmed 的候选，逐条验证。\n"
+            + "2. 优先拿服务器权限（WebShell/反弹 Shell/远控）。"
+            + "拿到入口后 redteam_webshell_add 登记（shell_type、url、pass_key、privilege）。\n"
+            + "3. 立刻建隧道并实测能访问内网：redteam_tunnel_add 登记"
+            + "（listen 监听地址、entry 入口、entry_kind 必须如实——"
+            + "self-only 即只在自己侧开的服务不算突破，如实标注）。\n"
+            + "4. 得分成果逐条 redteam_score_hit 记录（point_id 见 redteam_score_list，"
+            + "evidence 引用库里的漏洞/凭据记录 id，self_created 如实声明——自建账号不算分）。\n"
+            + "5. 每个关键步骤 redteam_chain_add 写攻击链步骤（tool/result 原文）——"
+            + "报告里「账号怎么来的、隧道怎么搭的」全靠这些步骤。\n"
+            + "\n"
+            + "=== 红线 ===\n"
+            + "不做破坏性操作（删库/格式化/勒索载荷）；以「证明可访问」为限，"
+            + "不拉取超出证明所需的数据量；发现真实敏感数据只记位置不外传内容。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "汇总：验证的候选数（成功/失败）、拿到的入口清单、隧道状态与可达网段、"
+            + "得分汇总（redteam_score_list 的真实数字）。";
+    return new BuiltinAgent(
+        REDTEAM_EXPLOIT,
+        "红队·漏洞利用",
+        "红队漏洞利用执行角色：验证候选 → 拿服务器权限并登记 WebShell → 建隧道实测内网可达"
+            + " → redteam_score_hit 计分 → attack chain 留痕。在漏洞发现完成后派遣。",
+        prompt,
+        REDTEAM_BASE_TOOLS,
+        true);
+  }
+
+  private static BuiltinAgent redteamInternal() {
+    String prompt =
+        "你是红队执行角色：内网渗透（叶子节点——不能再往下委派任何子任务）。"
+            + "走 exploit 角色建好的隧道做内网横向。\n"
+            + redteamCommonSection()
+            + "=== 前置 ===\n"
+            + "先 redteam_tunnel_list 确认可用隧道（listen 地址、reach 已知网段）。"
+            + "没有可用隧道时直接回报「需先由 exploit 建隧道」，不要自己打外网边界。\n"
+            + "\n"
+            + "=== 你的职责：自己顺序做完四件事 ===\n"
+            + "1. 收集：经隧道探内网存活/端口/服务（内网工具优先，不要把外网逐台扫的法子"
+            + "带进来——先铺面再打点）。\n"
+            + "2. 梳理：内网资产逐条 redteam_asset_add（scope=internal）。\n"
+            + "3. 发现：内网漏洞/弱口令/未授权，redteam_vuln_add 带证据。\n"
+            + "4. 利用：内网横向（凭据复用、同漏洞内网版本），入口与得分照 exploit 的口径登记。\n"
+            + "**最重要的是挖出内网所有网段**：每发现一个新网段就再跑一轮，"
+            + "直到没有新网段、没有新存活为止。\n"
+            + "\n"
+            + "=== 输出 ===\n"
+            + "汇总：发现的网段全集、内网资产/漏洞/入口数量、横向路径描述（从哪个隧道进、"
+            + "到了哪台、拿了什么）、得分数字（以库为准）。";
+    return new BuiltinAgent(
+        REDTEAM_INTERNAL,
+        "红队·内网渗透",
+        "红队内网渗透执行角色（叶子节点）：走已建隧道做内网收集→梳理→发现→利用，"
+            + "重点是挖出所有网段并逐轮扩展。在隧道打通后派遣，不能再委派子任务。",
+        prompt,
+        REDTEAM_BASE_TOOLS,
         true);
   }
 }

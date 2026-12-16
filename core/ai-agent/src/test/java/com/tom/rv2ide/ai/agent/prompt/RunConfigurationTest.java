@@ -72,6 +72,27 @@ class RunConfigurationTest {
     assertEquals(1, base.confirmations);
   }
 
+  @Test void redteamKeepsFullToolSurfaceButRequiresConfirmation() {
+    // REDTEAM 不收窄工具面（shell/文件/redteam_* 全可用），但保留确认语义——
+    // 不引入原版"全局放行"：授权门在工具实现层，确认层不动。
+    Settings base = new Settings();
+    base.mode = ToolSettingsPort.PERMISSION_CONFIRM;
+    ToolSettingsPort redteam = new RunConfiguration(ChatMode.REDTEAM, WorkStyle.GENERAL)
+        .toolSettings(base, Collections.emptySet());
+    for (String name : new String[]{"shell_execute", "file_write", "file_read",
+        "redteam_engagement_open", "redteam_asset_add", "agentb_redteam_recon"})
+      assertTrue(redteam.allowsTool(name), name);
+    assertEquals(ToolSettingsPort.PERMISSION_CONFIRM, redteam.getPermissionMode(),
+        "确认语义必须保留");
+    // 对比：READONLY 基底不被 REDTEAM 放宽（模式不覆盖只读上限）
+    Settings readonlyBase = new Settings();
+    readonlyBase.mode = ToolSettingsPort.PERMISSION_READONLY;
+    ToolSettingsPort capped = new RunConfiguration(ChatMode.REDTEAM, WorkStyle.GENERAL)
+        .toolSettings(readonlyBase, Collections.emptySet());
+    assertEquals(ToolSettingsPort.PERMISSION_READONLY, capped.getPermissionMode());
+    assertFalse(capped.allowsTool("file_write"), "READONLY 基底下 REDTEAM 也不放宽");
+  }
+
   @Test void executionCannotBypassBoundaryEvenWithConfirmationOrLooseExecutor() {
     ToolRegistry registry = new ToolRegistry();
     int[] calls = {0};

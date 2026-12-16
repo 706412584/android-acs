@@ -297,11 +297,13 @@ interface AssistantDialogs {
    * @param questions 待回答的问题列表
    * @param onAnswer 用户完成作答的回调，参数为与 questions 等长的答案列表
    * @param onCancel 用户取消作答的回调
+   * @param timeoutMs 等待预算；默认全局 5 分钟，红队会话由调用方收窄到 300 秒
    */
   fun showUserQuestions(
       questions: List<com.tom.rv2ide.ai.tool.ToolSettingsPort.Question>,
       onAnswer: (List<String>) -> Unit,
       onCancel: () -> Unit,
+      timeoutMs: Long = DialogTimeouts.TIMEOUT_MS,
   )
 
   /** 服务商 / 模型选择面板。Activity 宿主下仍是 BottomSheetDialog。 */

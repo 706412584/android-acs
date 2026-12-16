@@ -101,7 +101,10 @@ final class ErrorLogRedactorTest {
   void redactsAllCommonSecretFieldNames() {
     String[] fields = {
       "api_key", "apiKey", "authorization", "access_token", "refresh_token", "password", "secret",
-      "private_key"
+      "private_key",
+      // 红队工具的凭据参数名（credential_add / webshell_add）：审计日志会记录入参快照，
+      // 不脱敏就会把口令明文留在会话 JSONL 里。
+      "pass_key", "secret_value"
     };
     for (String field : fields) {
       String input = "{\"" + field + "\":\"TOP-SECRET-VALUE\"}";

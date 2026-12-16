@@ -50,8 +50,22 @@ object DialogTimeouts {
    * <p>调用方的 `latch.await` 用 [AWAIT_MS]（比它略长）兜底：正常路径下弹窗会先
    * 超时关闭并回调，调用方随即被唤醒；`await` 的超时只是「连主线程都卡住」时的
    * 最后一道保险，因此必须**大于**本值。
+   *
+   * <p>红队会话可用 [effectiveTimeoutMs] 把本值收窄（原版补丁 #89 语义：模型请求
+   * 无限等待时收成 300 秒）——当前实现全局 5 分钟已有限，红队的收窄落在
+   * [effectiveTimeoutMs] 的可配置化上。
    */
   const val TIMEOUT_MS = 5 * 60 * 1000L
+
+  /** 红队模式的收窄预算（300 秒，对应原版 `ASK_USER_WAIT_CAPPED` 的 300s）。 */
+  const val REDTEAM_TIMEOUT_MS = 300_000L
+
+  /**
+   * 实际生效的等待预算：默认全局值；{@code redteamCapped=true} 时收窄到
+   * [REDTEAM_TIMEOUT_MS]（300s）。非红队调用方传 false，行为不变。
+   */
+  fun effectiveTimeoutMs(redteamCapped: Boolean): Long =
+      if (redteamCapped) REDTEAM_TIMEOUT_MS else TIMEOUT_MS
 
   /** 调用方 `await` 的超时（毫秒）。比 [TIMEOUT_MS] 多 10 秒余量。 */
   const val AWAIT_MS = TIMEOUT_MS + 10_000L
@@ -64,7 +78,10 @@ object DialogTimeouts {
    * <p>用法：调用开头 [Guard.start]（传入超时后的处理），每次摆出新弹窗时
    * [Guard.attach]，用户作答后 [Guard.cancel]。
    */
-  class Guard(private val onTimeout: () -> Unit) {
+  class Guard(
+      private val timeoutMs: Long = TIMEOUT_MS,
+      private val onTimeout: () -> Unit,
+  ) {
 
     /** 当前正显示的弹窗；超时时关它。 */
     private var current: Dialog? = null
@@ -94,7 +111,7 @@ object DialogTimeouts {
 
     /** 开始计时（每次调用一次）。 */
     fun start(): Guard {
-      mainHandler.postDelayed(runnable, TIMEOUT_MS)
+      mainHandler.postDelayed(runnable, timeoutMs)
       return this
     }
 

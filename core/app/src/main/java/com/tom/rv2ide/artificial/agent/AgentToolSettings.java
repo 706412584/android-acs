@@ -81,6 +81,73 @@ public final class AgentToolSettings implements ToolSettingsPort {
   /** u2 server 用完即停键（默认 false=常驻）。 */
   public static final String KEY_U2_STOP_AFTER_USE = "u2_stop_after_use";
 
+  // ---- 红队运行时开关（rt_* 前缀；只影响 REDTEAM 会话，其他模式读不到分支） ----
+
+  /** 红队 boost 强化段（「完成>声明」五条纪律）注入开关；默认开。 */
+  public static final String KEY_RT_PROMPT_BOOST = "rt_prompt_boost";
+
+  /** 红队能力协议段（先查技能/工具目录再动手）注入开关；默认开。 */
+  public static final String KEY_RT_PROMPT_PROTOCOL = "rt_prompt_protocol";
+
+  /** 红队拒绝重试引擎；默认关（与原版 refusalRetry 默认关一致）。 */
+  public static final String KEY_RT_REFUSAL_RETRY = "rt_refusal_retry";
+
+  /** 红队 ask_user 无限等待收 300 秒（原版补丁 #89 语义）；默认开。 */
+  public static final String KEY_RT_ASK_WAIT_CAP = "rt_ask_wait_cap";
+
+  /** 红队子代理并发上限（原版 redteam maxAgents；1..10，默认 3）。 */
+  public static final String KEY_RT_MAX_AGENTS = "rt_max_agents";
+
+  private boolean rtFlag(String key, boolean defaultValue) {
+    return prefs.getBoolean(key, defaultValue);
+  }
+
+  /** 红队 boost 段是否注入（仅 REDTEAM 会话查询；默认开）。 */
+  public boolean isRedteamPromptBoostEnabled() {
+    return rtFlag(KEY_RT_PROMPT_BOOST, true);
+  }
+
+  /** 红队能力协议段是否注入（默认开）。 */
+  public boolean isRedteamPromptProtocolEnabled() {
+    return rtFlag(KEY_RT_PROMPT_PROTOCOL, true);
+  }
+
+  /** 红队拒绝重试是否启用（默认关）。 */
+  public boolean isRedteamRefusalRetryEnabled() {
+    return rtFlag(KEY_RT_REFUSAL_RETRY, false);
+  }
+
+  /** 红队 ask_user 等待封顶是否启用（默认开）。 */
+  public boolean isRedteamAskWaitCapEnabled() {
+    return rtFlag(KEY_RT_ASK_WAIT_CAP, true);
+  }
+
+  /** 红队每靶标子代理并发上限（1..10；非法回落 3）。 */
+  public int getRedteamMaxAgents() {
+    int v = prefs.getInt(KEY_RT_MAX_AGENTS, 3);
+    return Math.max(1, Math.min(v, 10));
+  }
+
+  public void setRedteamPromptBoostEnabled(boolean enabled) {
+    prefs.edit().putBoolean(KEY_RT_PROMPT_BOOST, enabled).apply();
+  }
+
+  public void setRedteamPromptProtocolEnabled(boolean enabled) {
+    prefs.edit().putBoolean(KEY_RT_PROMPT_PROTOCOL, enabled).apply();
+  }
+
+  public void setRedteamRefusalRetryEnabled(boolean enabled) {
+    prefs.edit().putBoolean(KEY_RT_REFUSAL_RETRY, enabled).apply();
+  }
+
+  public void setRedteamAskWaitCapEnabled(boolean enabled) {
+    prefs.edit().putBoolean(KEY_RT_ASK_WAIT_CAP, enabled).apply();
+  }
+
+  public void setRedteamMaxAgents(int maxAgents) {
+    prefs.edit().putInt(KEY_RT_MAX_AGENTS, Math.max(1, Math.min(maxAgents, 10))).apply();
+  }
+
   /** 危险工具的一次性确认闸门，由 UI 层注入（如 ChatFragment 弹窗）。 */
   public interface DangerousToolConfirmer {
     /**

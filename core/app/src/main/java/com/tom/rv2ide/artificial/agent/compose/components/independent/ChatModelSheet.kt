@@ -147,6 +147,8 @@ internal fun ModeSelector(mode: ChatMode, workStyle: WorkStyle, label: String,
         ChatMode.PLAN -> colors.warningContainer to colors.onWarningContainer
         ChatMode.CONTROL -> colors.successContainer to colors.onSuccessContainer
         ChatMode.CHAT -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+        // 红队演练：与 CONTROL 同走成功色（都是授权放行类），不另占新语义色
+        ChatMode.REDTEAM -> colors.successContainer to colors.onSuccessContainer
     }
     val modeLabels = androidx.compose.ui.res.stringArrayResource(com.tom.rv2ide.R.array.acs_action_labels)
     val modeDescriptions = androidx.compose.ui.res.stringArrayResource(com.tom.rv2ide.R.array.acs_action_descriptions)
@@ -172,7 +174,7 @@ internal fun ModeSelector(mode: ChatMode, workStyle: WorkStyle, label: String,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(com.tom.rv2ide.R.string.acs_action_scope),
                 modifier = Modifier.padding(top = Spacing.md), style = MaterialTheme.typography.titleSmall)
-            listOf(ChatMode.AGENT, ChatMode.PLAN, ChatMode.CHAT, ChatMode.CONTROL).forEach { candidate ->
+            listOf(ChatMode.AGENT, ChatMode.PLAN, ChatMode.CHAT, ChatMode.CONTROL, ChatMode.REDTEAM).forEach { candidate ->
                 ComposerChoiceRow(modeLabels[candidate.ordinal], candidate == mode,
                     description = modeDescriptions[candidate.ordinal], onClick = { onChange(candidate) })
             }

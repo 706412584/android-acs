@@ -36,6 +36,14 @@ dependencies {
     testImplementation(libs.org.json)
     testImplementation(libs.tests.junit.jupiter)
     testRuntimeOnly(libs.tests.junit.platformLauncher)
+
+    // 红队 schema 测试用真实 SQLite 引擎（JVM）。sqlite-jdbc 只进测试类路径、不进 APK——
+    // Android 端的实现走 framework SQLite（RedteamStoreImpl），两边方言同源（SQLite），
+    // DDL 在 JVM 上通过即代表 Android 端建表逻辑成立。
+    // 用 files() 而不是版本目录：该包不在本机 gradle 缓存里，--offline 下解析会失败；
+    // jar 固定放在 D:/android/libs（不入 git）。sqlite-jdbc 运行时要 slf4j-api（缓存里有 2.0.12）。
+    testRuntimeOnly(files("D:/android/libs/sqlite-jdbc-3.45.0.0.jar"))
+    testRuntimeOnly("org.slf4j:slf4j-api:2.0.12")
 }
 
 // Source files contain non-ASCII (Chinese) literals asserted on in unit tests. The build

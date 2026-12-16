@@ -43,7 +43,11 @@ public final class RunConfiguration {
           "sdk_list", "ide_log_read", "ssh_info"));
       allowed.addAll(readOnlyAgents);
     }
-    return new com.tom.rv2ide.ai.tool.RunToolSettings(base, allowed, chatMode == ChatMode.CONTROL);
+    // REDTEAM 模式：allowed=null（不收窄工具面——红队需要 shell/文件/全套 redteam_*），
+    // 保留确认语义（工具自声明的确认与敏感档照常生效，不引入原版"全局放行"语义）。
+    // redteam_* 工具自身的授权门在工具实现层（未授权一律拒绝执行）。
+    return new com.tom.rv2ide.ai.tool.RunToolSettings(base, allowed,
+        chatMode == ChatMode.CONTROL || chatMode == ChatMode.REDTEAM);
   }
 
   @Override public boolean equals(Object other) {

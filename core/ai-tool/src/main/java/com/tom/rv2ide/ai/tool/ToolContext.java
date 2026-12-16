@@ -184,6 +184,17 @@ public final class ToolContext {
   private final ProjectBindingPort projectBinding;
   private final ToolExecutionScope executionScope;
 
+  /** 红队事实库端口；未注入时为 null（redteam_* 明确报「未接入」）。 */
+  private final RedteamStorePort redteamStore;
+  /** 红队槽门端口；未注入时为 null（redteam_agent_slot 明确报「未接入」）。 */
+  private final RedteamSlotPort redteamSlot;
+  /** 红队会话配置端口（授权状态/环境配置）；未注入时为 null（授权门按未授权处理）。 */
+  private final RedteamConfigPort redteamConfig;
+
+  public RedteamStorePort getRedteamStore() { return redteamStore; }
+  public RedteamSlotPort getRedteamSlot() { return redteamSlot; }
+  public RedteamConfigPort getRedteamConfig() { return redteamConfig; }
+
   public ToolExecutionScope getExecutionScope() { return executionScope; }
 
   public ToolContext withExecutionScope(ToolExecutionScope scope) {
@@ -227,6 +238,9 @@ public final class ToolContext {
     this.sessionMessage = builder.sessionMessage;
     this.projectBinding = builder.projectBinding;
     this.executionScope = builder.executionScope;
+    this.redteamStore = builder.redteamStore;
+    this.redteamSlot = builder.redteamSlot;
+    this.redteamConfig = builder.redteamConfig;
   }
 
   public String getHomePath() {
@@ -261,6 +275,12 @@ public final class ToolContext {
     String canonical = ToolRegistry.canonicalName(name);
     if (!settings.allowsTool(canonical)) return false;
     if (!getHomePath().trim().isEmpty()) return true;
+    // 红队工具：靶标是独立于项目工作区的域（engagement 按会话绑定），
+    // 未绑定项目的红队会话本就是合法开工状态——全部放行（授权门在工具实现内）。
+    if (com.tom.rv2ide.ai.tool.api.ToolNames.isRedteamToolName(canonical)
+        && redteamConfig != null && redteamConfig.isAuthorized()) {
+      return true;
+    }
     return com.tom.rv2ide.ai.tool.api.ToolNames.REQUEST_PROJECT_BINDING.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.ASK_USER_QUESTION.equals(canonical)
         || com.tom.rv2ide.ai.tool.api.ToolNames.WEB_SEARCH.equals(canonical)
@@ -526,7 +546,13 @@ public final class ToolContext {
         .u2Proxy(this.u2Proxy)
         .sessionMessage(this.sessionMessage)
         .projectBinding(this.projectBinding)
-        .executionScope(this.executionScope);
+        .executionScope(this.executionScope)
+        // 红队端口必须随拷贝走：编排层在端口注入后调 withProgressListener 重建上下文，
+        // 漏拷会让工具拿到的副本 redteamConfig=null —— 授权门与未绑定白名单全失效
+        //（实机闭环实测踩过：红队工具全部报"先绑定项目"）。
+        .redteamStore(this.redteamStore)
+        .redteamSlot(this.redteamSlot)
+        .redteamConfig(this.redteamConfig);
   }
 
   /**
@@ -603,6 +629,9 @@ public final class ToolContext {
     private SessionMessagePort sessionMessage;
     private ProjectBindingPort projectBinding;
     private ToolExecutionScope executionScope;
+    private RedteamStorePort redteamStore;
+    private RedteamSlotPort redteamSlot;
+    private RedteamConfigPort redteamConfig;
 
     public Builder executionScope(ToolExecutionScope value) {
       this.executionScope = value;
@@ -775,6 +804,24 @@ public final class ToolContext {
     /** 注入跨会话/跨子代理发消息端口（send_message 走它）。 */
     public Builder sessionMessage(SessionMessagePort value) {
       this.sessionMessage = value;
+      return this;
+    }
+
+    /** 红队事实库端口（app 层 SQLite 实现）。 */
+    public Builder redteamStore(RedteamStorePort value) {
+      this.redteamStore = value;
+      return this;
+    }
+
+    /** 红队槽门端口。 */
+    public Builder redteamSlot(RedteamSlotPort value) {
+      this.redteamSlot = value;
+      return this;
+    }
+
+    /** 红队会话配置端口（授权状态/环境配置）。 */
+    public Builder redteamConfig(RedteamConfigPort value) {
+      this.redteamConfig = value;
       return this;
     }
 

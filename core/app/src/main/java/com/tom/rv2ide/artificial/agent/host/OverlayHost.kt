@@ -351,13 +351,14 @@ private class OverlayDialogs(
       questions: List<com.tom.rv2ide.ai.tool.ToolSettingsPort.Question>,
       onAnswer: (List<String>) -> Unit,
       onCancel: () -> Unit,
+      timeoutMs: Long,
   ) {
     if (questions.isEmpty()) {
       onCancel()
       return
     }
-    // 超时守卫覆盖整次调用（与 ActivityHost 同一预算：5 分钟，逐题各计会导致错配）。
-    val guard = DialogTimeouts.Guard { onCancel() }.start()
+    // 超时守卫覆盖整次调用（与 ActivityHost 同一预算，逐题各计会导致错配）。
+    val guard = DialogTimeouts.Guard(timeoutMs) { onCancel() }.start()
     val answers = mutableListOf<String>()
     fun askNext(index: Int) {
       if (guard.isFinished()) {

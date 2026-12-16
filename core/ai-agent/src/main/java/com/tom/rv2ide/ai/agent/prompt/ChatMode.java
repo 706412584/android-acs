@@ -37,6 +37,8 @@ import java.util.List;
  *       适合「我该怎么重构这块」——用户想先看方案再决定。
  *   <li>{@link #AGENT}——完整执行。默认值，可读写文件、执行命令。
  *   <li>{@link #CONTROL}——执行 + 额外强调先确认危险操作。适合在陌生项目上放手让它跑。
+ *   <li>{@link #REDTEAM}——授权演练指挥。五阶段红队流程，指挥子 agent 执行、落库、
+ *       计分与出报告。仅在用户完成演练授权后可用（工具层有授权门）。
  * </ul>
  *
  * <p>主应用通过 {@link RunConfiguration} 把模式应用到提示词与运行级权限上限。
@@ -54,7 +56,13 @@ public enum ChatMode {
   AGENT("agent", "执行", "可以读写文件、执行命令，直到任务完成。"),
 
   /** 完整执行，但对危险操作格外谨慎。 */
-  CONTROL("control", "受控执行", "可以执行任务，但涉及删除、安装、启动等危险操作前必须先说明并等待确认。");
+  CONTROL("control", "受控执行", "可以执行任务，但涉及删除、安装、启动等危险操作前必须先说明并等待确认。"),
+
+  /**
+   * 授权红队演练：指挥五个执行角色按五阶段流程推进，成果落库、计分、出报告。
+   * 仅限用户自建/授权环境；未完成演练授权时 redteam_* 工具全部拒绝执行。
+   */
+  REDTEAM("redteam", "红队演练", "授权攻防演练指挥模式：派发执行角色、核对落库、推进五阶段流程并产出复现报告。仅限自建或已授权环境。");
 
   /** 默认模式。 */
   public static final ChatMode DEFAULT = AGENT;
@@ -95,7 +103,7 @@ public enum ChatMode {
    * <p>供 UI 在切换模式时提示用户「当前模式不会改动你的代码」。
    */
   public boolean allowsModification() {
-    return this == AGENT || this == CONTROL;
+    return this == AGENT || this == CONTROL || this == REDTEAM;
   }
 
   /** 按 id 解析；未知或 null 回退到 {@link #DEFAULT}。 */
@@ -119,6 +127,6 @@ public enum ChatMode {
 
   /** 全部模式 id。 */
   public static List<String> allIds() {
-    return Arrays.asList(CHAT.id, PLAN.id, AGENT.id, CONTROL.id);
+    return Arrays.asList(CHAT.id, PLAN.id, AGENT.id, CONTROL.id, REDTEAM.id);
   }
 }

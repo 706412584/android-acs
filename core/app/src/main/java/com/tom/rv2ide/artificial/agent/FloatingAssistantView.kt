@@ -2148,6 +2148,10 @@ class FloatingAssistantView(
             // 用户取消不是错误，静默收尾；已流式输出的内容保留在列表里。
             throw e
           } catch (e: Throwable) {
+            // 直打 logcat：ErrorLog→logback 的 layout 不带栈（IDELogFormatLayout 只拼
+            // formattedMessage），agent 运行失败的根因在 logcat 上永远不可见（实测踩过：
+            // 红队模式一炸只剩一行汇总，根因无从查起）。这里补一份原始栈。
+            android.util.Log.e("ACSAgentCrash", "run failed", e)
             withContext(Dispatchers.Main) {
               if (displayedConversationId != conversationId) {
                 return@withContext
@@ -5428,6 +5432,16 @@ class FloatingAssistantView(
     }
     val latch = java.util.concurrent.CountDownLatch(1)
     var result: List<String>? = null
+    // 红队会话 + rt_ask_wait_cap 开启：预算收窄到 300s（原版 #89 语义）。
+    // 弹窗与 await 必须用同一预算，否则会出现「弹窗已自动关、调用方还在等」的错配。
+    val askBudgetMs =
+        if (orchestrator.settings.isRedteamAskWaitCapEnabled &&
+            orchestrator.chatModeStore.get() ==
+                com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM) {
+          com.tom.rv2ide.artificial.agent.host.DialogTimeouts.effectiveTimeoutMs(true)
+        } else {
+          com.tom.rv2ide.artificial.agent.host.DialogTimeouts.TIMEOUT_MS
+        }
     android.os.Handler(android.os.Looper.getMainLooper())
         .post {
           try {
@@ -5447,8 +5461,7 @@ class FloatingAssistantView(
               // 本 lambda 已跑在主线程（外层 Handler(Looper.getMainLooper()).post），
               // 因此这里直接 new 一个主线程 Handler 排队即可。
               val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
-              timeoutHandler.postDelayed(
-                  composeTimeout, com.tom.rv2ide.artificial.agent.host.DialogTimeouts.TIMEOUT_MS)
+              timeoutHandler.postDelayed(composeTimeout, askBudgetMs)
               panel.askQuestion(
                   questions.toPendingUserQuestion(id = "ask-" + System.nanoTime()),
                   { answer ->
@@ -5468,18 +5481,17 @@ class FloatingAssistantView(
                     result = null
                     latch.countDown()
                   },
+                  askBudgetMs,
               )
             }
           } catch (e: Exception) {
             latch.countDown()
           }
         }
-    // 超时用共享常量（ActivityHost/OverlayHost 的 DialogTimeouts.Guard 同值）：
+    // 超时用同一预算（弹窗侧 Guard / Compose 定时器都用 askBudgetMs）：
     // 弹窗侧先超时关窗并回调取消，本 await 的余量只兜「主线程卡住」的极端情况。
-    // Compose 路径由面板负责在宿主销毁时收尾（见 cancelPendingQuestion），
-    // 其超时同样受这里的 await 上限约束。
     latch.await(
-        com.tom.rv2ide.artificial.agent.host.DialogTimeouts.AWAIT_MS,
+        askBudgetMs + 10_000L,
         java.util.concurrent.TimeUnit.MILLISECONDS)
     return result
   }

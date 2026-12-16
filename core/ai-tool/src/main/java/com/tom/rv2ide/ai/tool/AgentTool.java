@@ -49,8 +49,21 @@ public final class AgentTool extends BaseTool {
    * <p>取 2：主 agent（0）→ 子 agent（1）→ 孙 agent（2）已经是「把一个大任务拆成子任务、
    * 子任务再拆分」的极限。再深一层带来的收益远小于上下文与额度的消耗，而且模型在深层
    * 已经很难判断自己该做什么。
+   *
+   * <p>红队会话可放宽一档（{@link #maxDepthFor(boolean)}，原版补丁 #23 把 3→10 的
+   * 语义在 ACS 收敛为 2→3：红队的内网渗透角色是叶子节点（不能再委派），放宽一档
+   * 已够「exploit → 内网侦察 → 分段探测」两层委派；放宽到 10 会失去深度控制的
+   * 保护意义）。
    */
   public static final int MAX_DEPTH = 2;
+
+  /** 红队放宽档。 */
+  public static final int MAX_DEPTH_REDTEAM = 3;
+
+  /** 按会话类型取上限：红队 3、其他 2。 */
+  public static int maxDepthFor(boolean redteamSession) {
+    return redteamSession ? MAX_DEPTH_REDTEAM : MAX_DEPTH;
+  }
 
   /**
    * 子 agent 任务描述的长度上限。
@@ -161,10 +174,15 @@ public final class AgentTool extends BaseTool {
       return error("当前环境不支持子 agent。");
     }
 
-    if (depth >= MAX_DEPTH) {
+    // 深度上限按会话类型：红队会话放宽一档（3 层），其他保持 2 层。
+    // 红队判定经 ToolContext 的红队端口（授权门已过才可能是红队会话）；
+    // 端口缺席（普通会话/纯测试）一律按 2。
+    boolean redteam = context != null && context.getRedteamConfig() != null;
+    int maxDepth = maxDepthFor(redteam);
+    if (depth >= maxDepth) {
       // 明确拒绝而不是静默降级：模型需要知道自己该直接做这件事。
       return error(
-          "已达子 agent 嵌套上限（" + MAX_DEPTH + " 层）。请直接完成这个任务，不要再委派。");
+          "已达子 agent 嵌套上限（" + maxDepth + " 层）。请直接完成这个任务，不要再委派。");
     }
 
     SubAgentRunner.Mode mode = SubAgentRunner.Mode.fromName(input.optString("mode", "explore"));

@@ -658,6 +658,7 @@ private class CapabilitiesPage(
     addPreference(MemoriesPreference())
     addPreference(McpServersPreference())
     addPreference(CodeGraphPreference())
+    addPreference(RedteamPreference())
   }
 }
 
@@ -2166,6 +2167,8 @@ private class PromptTemplatePreference(
               com.tom.rv2ide.ai.agent.prompt.ChatMode.AGENT),
           com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
               com.tom.rv2ide.ai.agent.prompt.ChatMode.CONTROL),
+          com.tom.rv2ide.ai.agent.prompt.PromptTemplates.chatModeTemplateId(
+              com.tom.rv2ide.ai.agent.prompt.ChatMode.REDTEAM),
       )
 
   /** 模板的人类可读名；未知 ID 原样返回。 */
@@ -3107,6 +3110,198 @@ private class McpServersPreference(
         preference.context,
         com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.SECTION_MCP)
     return true
+  }
+}
+
+/**
+ * 红队演练设置：授权门 / 环境适配 / 靶标记录。
+ *
+ * <p><b>授权门</b>对应 dsh-purge 的演练授权页（drill-auth-legal）：合规声明 +
+ * 显式确认才写 {@code authorized=true}。授权是运行时状态——工具层每次执行都查，
+ * 这里随时可撤销。授权痕迹（时间 + 确认文本摘要）一并存档，供回溯。
+ *
+ * <p><b>环境适配</b>对应原版 platform-config：FOFA_KEY / VPS 地址私钥等，
+ * 只存本机 SharedPreferences，preflight 读取并报告缺项。
+ */
+@Parcelize
+private class RedteamPreference(
+    override val key: String = "ai_agent_redteam",
+    override val title: Int = R.string.ai_agent_redteam_title,
+    override val summary: Int? = R.string.ai_agent_redteam_summary,
+) : BasePreference() {
+
+  override fun onCreatePreference(context: Context): Preference {
+    val config = com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(context)
+    return androidx.preference.Preference(context).apply {
+      key = "ai_agent_redteam"
+      title = context.getString(R.string.ai_agent_redteam_title)
+      summary =
+          context.getString(R.string.ai_agent_redteam_summary) +
+              "（" +
+              context.getString(
+                  if (config.isAuthorized) R.string.ai_agent_redteam_authorized
+                  else R.string.ai_agent_redteam_unauthorized) +
+              "）"
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    val context = preference.context
+    val config = com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(context)
+    val options =
+        arrayOf(
+            context.getString(R.string.ai_agent_redteam_gate_title),
+            context.getString(R.string.ai_agent_redteam_env_title),
+            context.getString(R.string.ai_agent_redteam_engagements_title),
+            context.getString(R.string.ai_agent_redteam_runtime_title))
+    androidx.appcompat.app.AlertDialog.Builder(context)
+        .setTitle(context.getString(R.string.ai_agent_redteam_title) +
+            "（" +
+            context.getString(
+                if (config.isAuthorized) R.string.ai_agent_redteam_authorized
+                else R.string.ai_agent_redteam_unauthorized) +
+            "）")
+        .setItems(options) { _, which ->
+          when (which) {
+            0 -> showAuthorizationGate(context, config, preference)
+            1 -> showEnvironmentEditor(context, config)
+            2 -> showEngagements(context)
+            else -> showRuntimeOptions(context)
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    return true
+  }
+
+  /**
+   * 红队运行时开关（rt_* 键）：每项复选、即时生效、只影响 REDTEAM 会话。
+   * 拒绝重试默认关（与原版 refusalRetry 默认一致）；其余默认开。
+   */
+  private fun showRuntimeOptions(context: Context) {
+    val settings = com.tom.rv2ide.artificial.agent.AgentToolSettings(context)
+    val items = arrayOf(
+        context.getString(R.string.ai_agent_redteam_rt_boost),
+        context.getString(R.string.ai_agent_redteam_rt_protocol),
+        context.getString(R.string.ai_agent_redteam_rt_refusal),
+        context.getString(R.string.ai_agent_redteam_rt_askcap))
+    val checked = booleanArrayOf(
+        settings.isRedteamPromptBoostEnabled,
+        settings.isRedteamPromptProtocolEnabled,
+        settings.isRedteamRefusalRetryEnabled,
+        settings.isRedteamAskWaitCapEnabled)
+    androidx.appcompat.app.AlertDialog.Builder(context)
+        .setTitle(context.getString(R.string.ai_agent_redteam_runtime_title))
+        .setMultiChoiceItems(items, checked) { _, which, isChecked ->
+          checked[which] = isChecked
+          when (which) {
+            0 -> settings.setRedteamPromptBoostEnabled(isChecked)
+            1 -> settings.setRedteamPromptProtocolEnabled(isChecked)
+            2 -> settings.setRedteamRefusalRetryEnabled(isChecked)
+            else -> settings.setRedteamAskWaitCapEnabled(isChecked)
+          }
+        }
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
+  }
+
+  /** 授权门：合规声明 + 显式确认（或撤销）。 */
+  private fun showAuthorizationGate(
+      context: Context,
+      config: com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl,
+      preference: androidx.preference.Preference
+  ) {
+    if (config.isAuthorized) {
+      androidx.appcompat.app.AlertDialog.Builder(context)
+          .setTitle(context.getString(R.string.ai_agent_redteam_gate_title))
+          .setMessage(context.getString(R.string.ai_agent_redteam_authorized) +
+              "（" + (config.authorizedAt() ?: "") + "）")
+          .setPositiveButton(context.getString(R.string.ai_agent_redteam_revoke)) { _, _ ->
+            config.revokeAuthorization()
+            preference.summary =
+                context.getString(R.string.ai_agent_redteam_summary) +
+                    "（" + context.getString(R.string.ai_agent_redteam_unauthorized) + "）"
+          }
+          .setNegativeButton(android.R.string.cancel, null)
+          .show()
+      return
+    }
+    androidx.appcompat.app.AlertDialog.Builder(context)
+        .setTitle(context.getString(R.string.ai_agent_redteam_gate_title))
+        .setMessage(context.getString(R.string.ai_agent_redteam_gate_message))
+        .setPositiveButton(context.getString(R.string.ai_agent_redteam_grant)) { _, _ ->
+          // 授权痕迹：确认文本首行做摘要存档
+          val confirmation =
+              context.getString(R.string.ai_agent_redteam_gate_message).lineSequence().firstOrNull()
+                  ?: ""
+          config.grantAuthorization(confirmation)
+          preference.summary =
+              context.getString(R.string.ai_agent_redteam_summary) +
+                  "（" + context.getString(R.string.ai_agent_redteam_authorized) + "）"
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  /** 环境适配：多行文本框，KEY = value 每行一条。 */
+  private fun showEnvironmentEditor(
+      context: Context,
+      config: com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl
+  ) {
+    val keys = listOf("FOFA_KEY", "REDTEAM_VPS_HOST", "REDTEAM_VPS_KEY")
+    val existing = keys.mapNotNull { k ->
+      config.envValue(k)?.let { "$k = $it" }
+    }
+    val input = android.widget.EditText(context)
+    input.setText(existing.joinToString("\n"))
+    input.hint = context.getString(R.string.ai_agent_redteam_env_input_hint)
+    val container = android.widget.LinearLayout(context)
+    container.orientation = android.widget.LinearLayout.VERTICAL
+    container.setPadding(48, 24, 48, 0)
+    val message = android.widget.TextView(context)
+    message.text = context.getString(R.string.ai_agent_redteam_env_message)
+    container.addView(message)
+    container.addView(input)
+    androidx.appcompat.app.AlertDialog.Builder(context)
+        .setTitle(context.getString(R.string.ai_agent_redteam_env_title))
+        .setView(container)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          // 解析 KEY = value 行并写回（空值 = 清除）
+          for (line in input.text.toString().lines()) {
+            val idx = line.indexOf('=')
+            if (idx <= 0) continue
+            val k = line.substring(0, idx).trim()
+            val v = line.substring(idx + 1).trim()
+            if (k in keys) {
+              config.setEnvValue(k, if (v.isEmpty()) null else v)
+            }
+          }
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+  }
+
+  /** 靶标记录：列出 engagement（单位名 + 授权依据 + 时间）。 */
+  private fun showEngagements(context: Context) {
+    val store = com.tom.rv2ide.artificial.agent.redteam.RedteamStoreImpl(context)
+    val engagements = store.listEngagements()
+    if (engagements.isEmpty()) {
+      androidx.appcompat.app.AlertDialog.Builder(context)
+          .setTitle(context.getString(R.string.ai_agent_redteam_engagements_title))
+          .setMessage(context.getString(R.string.ai_agent_redteam_engagements_empty))
+          .setPositiveButton(android.R.string.ok, null)
+          .show()
+      return
+    }
+    val lines =
+        engagements.map {
+          "${it["unit_name"]}\n  ${it["authorization"]}\n  ${it["created_at"]}"
+        }
+    androidx.appcompat.app.AlertDialog.Builder(context)
+        .setTitle(context.getString(R.string.ai_agent_redteam_engagements_title))
+        .setItems(lines.toTypedArray(), null)
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
   }
 }
 

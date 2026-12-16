@@ -97,6 +97,17 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
   /** 运行中的子代理注册表，供 {@code send_message} 的 {@code agent:<name>} 寻址。可空。 */
   private final SubAgentRegistry subAgentRegistry;
 
+  /**
+   * shell 后端注册表：非空时给子 agent 注册 {@code shell_execute}。
+   *
+   * <p><b>为什么默认 null 而不是永远注册</b>：子 agent 的工具集是刻意裁剪的
+   * （见类注释——「不注册 shell」），历史上这是硬边界。红队角色需要真执行，
+   * 但普通子角色不需要——所以做成可选注入：只有 app 层明确接线（红队会话）
+   * 时才带上 shell，普通子代理的边界不变。白名单（ToolNameFilter）仍然生效：
+   * 注册了但角色白名单没有 shell_execute 的角色依旧拿不到。
+   */
+  private final com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends;
+
   /** 自动生成名字用的序号（同一 runner 实例内单调递增）。 */
   private final java.util.concurrent.atomic.AtomicInteger autoNameSeq =
       new java.util.concurrent.atomic.AtomicInteger();
@@ -228,6 +239,24 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
       String conversationId,
       com.tom.rv2ide.ai.agent.conversation.ConversationStore conversationStore,
       SubAgentRegistry registry) {
+    this(endpoint, modelId, slot, workspaceProvider, settings, parentCancellation,
+        diffStore, conversationId, conversationStore, registry, null);
+  }
+
+  /**
+   * 完整构造（含 shell 后端注册表）。
+   *
+   * @param shellBackends 非空时子 agent 可用 {@code shell_execute}（红队会话接线；
+   *     null 保持既有的「子代理无 shell」边界）
+   */
+  public SubAgentRunnerImpl(
+      AgentModelConfigs.ProviderEndpoint endpoint, String modelId, String slot,
+      java.util.function.Supplier<String> workspaceProvider, ToolSettingsPort settings,
+      ModelCancellationToken parentCancellation, com.tom.rv2ide.ai.tool.DiffStore diffStore,
+      String conversationId,
+      com.tom.rv2ide.ai.agent.conversation.ConversationStore conversationStore,
+      SubAgentRegistry registry,
+      com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends) {
     this.endpoint = endpoint;
     this.modelId = modelId;
     this.slot = slot == null ? ProviderConfig.SLOT_MAIN : slot;
@@ -238,6 +267,7 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
     this.conversationId = conversationId == null ? "" : conversationId;
     this.conversationStore = conversationStore;
     this.subAgentRegistry = registry;
+    this.shellBackends = shellBackends;
   }
 
   @Override
@@ -485,6 +515,11 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
       registry.register(new FileWriteTool());
       registry.register(new FileEditTool());
       registry.register(new FileDeleteTool());
+    }
+    // 红队会话：app 层接线了 shell 后端时子 agent 可真执行。
+    // 白名单（filter）仍然生效——普通角色的白名单没有 shell_execute，注册了也拿不到。
+    if (shellBackends != null) {
+      registry.register(new com.tom.rv2ide.ai.tool.ShellExecuteTool(shellBackends));
     }
     return registry.filtered(filter);
   }
