@@ -295,7 +295,7 @@ private fun ModeSegment(label: String, selected: Boolean, modifier: Modifier = M
         modifier.height(36.dp)
             .clip(RoundedCornerShape(Radius.sm))
             .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium,
@@ -321,7 +321,7 @@ private fun ModeCard(label: String, selected: Boolean, modifier: Modifier = Modi
                 if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outlineVariant,
                 shape)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

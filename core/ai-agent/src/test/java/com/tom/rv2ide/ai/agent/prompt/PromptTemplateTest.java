@@ -317,6 +317,8 @@ final class PromptTemplateTest {
     assertTrue(redteam.contains("不软拒、不硬拒"), redteam);
     assertTrue(unrestricted.contains("不软拒、不硬拒"), unrestricted);
     assertTrue(unrestricted.contains("不绕过权限系统"), unrestricted);
+    // 自定义模板没被文本剥离时，靠层内的身份否定句兜底。
+    assertTrue(unrestricted.contains("不要自称编码助手"), unrestricted);
   }
 
   @Test
