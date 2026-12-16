@@ -27,12 +27,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -172,20 +175,53 @@ internal fun ModeSelector(mode: ChatMode, workStyle: WorkStyle, label: String,
     }
     if (showSheet) {
         ComposerChoiceSheet(stringResource(com.tom.rv2ide.R.string.acs_execution_options), { showSheet = false }) {
+            // 分页选择：一屏只显示 6 项（2 列卡片），说明只展示当前选中项——
+            // 12 个双行条目平铺会占满全屏（见 ui-preview/acs-mode-selector-v2.html 方案 A）。
+            var section by remember { mutableStateOf(0) } // 0=行动范围 1=工作方式
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(4.dp)
+            ) {
+                ModeSegment(stringResource(com.tom.rv2ide.R.string.acs_action_scope),
+                    section == 0, Modifier.weight(1f)) { section = 0 }
+                ModeSegment(stringResource(com.tom.rv2ide.R.string.acs_work_style),
+                    section == 1, Modifier.weight(1f)) { section = 1 }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            if (section == 0) {
+                val modes = listOf(ChatMode.AGENT, ChatMode.PLAN, ChatMode.CHAT,
+                    ChatMode.CONTROL, ChatMode.REDTEAM, ChatMode.UNRESTRICTED)
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    modes.chunked(2).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            rowItems.forEach { candidate ->
+                                ModeCard(modeLabels[candidate.ordinal], candidate == mode,
+                                    Modifier.weight(1f)) { onChange(candidate) }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                ModeDescription(modeLabels[mode.ordinal], modeDescriptions[mode.ordinal])
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    WorkStyle.values().toList().chunked(2).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            rowItems.forEach { candidate ->
+                                ModeCard(styleLabels[candidate.ordinal], candidate == workStyle,
+                                    Modifier.weight(1f)) { onWorkStyleChange(candidate) }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                ModeDescription(styleLabels[workStyle.ordinal], styleDescriptions[workStyle.ordinal])
+            }
+            Spacer(Modifier.height(Spacing.md))
             Text(stringResource(com.tom.rv2ide.R.string.acs_execution_next_request),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(com.tom.rv2ide.R.string.acs_action_scope),
-                modifier = Modifier.padding(top = Spacing.md), style = MaterialTheme.typography.titleSmall)
-            listOf(ChatMode.AGENT, ChatMode.PLAN, ChatMode.CHAT, ChatMode.CONTROL, ChatMode.REDTEAM, ChatMode.UNRESTRICTED).forEach { candidate ->
-                ComposerChoiceRow(modeLabels[candidate.ordinal], candidate == mode,
-                    description = modeDescriptions[candidate.ordinal], onClick = { onChange(candidate) })
-            }
-            Text(stringResource(com.tom.rv2ide.R.string.acs_work_style),
-                modifier = Modifier.padding(top = Spacing.md), style = MaterialTheme.typography.titleSmall)
-            WorkStyle.values().forEach { candidate ->
-                ComposerChoiceRow(styleLabels[candidate.ordinal], candidate == workStyle,
-                    description = styleDescriptions[candidate.ordinal], onClick = { onWorkStyleChange(candidate) })
-            }
         }
     }
 }
@@ -248,6 +284,74 @@ internal fun ComposerChoiceSheet(title: String, onDismiss: () -> Unit, content: 
             }
             content()
         }
+    }
+}
+
+/** 行动范围 / 工作方式 分段按钮。 */
+@Composable
+private fun ModeSegment(label: String, selected: Boolean, modifier: Modifier = Modifier,
+    onClick: () -> Unit) {
+    Box(
+        modifier.height(36.dp)
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 2 列网格中的模式卡片：只有名称与选中勾，说明交给下方描述区。 */
+@Composable
+private fun ModeCard(label: String, selected: Boolean, modifier: Modifier = Modifier,
+    onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Radius.lg)
+    Row(
+        modifier.heightIn(min = 48.dp)
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surface)
+            .border(
+                1.5.dp,
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) {
+            Spacer(Modifier.width(Spacing.xs))
+            Icon(FeatherIcons.Check, contentDescription = null,
+                modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** 当前选中项的说明（固定区域，避免每个选项都常显长描述）。 */
+@Composable
+private fun ModeDescription(label: String, description: String) {
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(top = Spacing.sm)
+            .clip(RoundedCornerShape(Radius.mdLarge))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(description, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
