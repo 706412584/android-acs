@@ -1,28 +1,28 @@
 {
-    "baseVersionCode": 1055,
-    "baseVersionName": "1.0.0+gh.r05",
+    "baseVersionCode": 1056,
+    "baseVersionName": "1.0.0+gh.r06",
     "baseUrl": "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v{versionName}",
     "variants": {
         "arm64-v8a": {
-            "versionCode": 1055,
-            "versionName": "1.0.0+gh.r05",
+            "versionCode": 1056,
+            "versionName": "1.0.0+gh.r06",
             "apkUrl": "",
             "parts": [
-                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r05/android-acs-arm64-v8a-cn-1.0.0-gh.r05.apk.part.00",
-                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r05/android-acs-arm64-v8a-cn-1.0.0-gh.r05.apk.part.01"
+                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r06/android-acs-arm64-v8a-cn-1.0.0-gh.r06.apk.part.00",
+                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r06/android-acs-arm64-v8a-cn-1.0.0-gh.r06.apk.part.01"
             ],
-            "sha256": "415019157359ef75dadf10b1515be01f040eba007b14b5dd828034eafe6e8ba4"
+            "sha256": "2920501d13ed5aaa6d588666c6f331e4510a38bfba2cf7d860e13096f62bab69"
         },
         "armeabi-v7a": {
-            "versionCode": 1055,
-            "versionName": "1.0.0+gh.r05",
+            "versionCode": 1056,
+            "versionName": "1.0.0+gh.r06",
             "apkUrl": "",
             "parts": [
-                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r05/android-acs-armeabi-v7a-cn-1.0.0-gh.r05.apk.part.00",
-                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r05/android-acs-armeabi-v7a-cn-1.0.0-gh.r05.apk.part.01"
+                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r06/android-acs-armeabi-v7a-cn-1.0.0-gh.r06.apk.part.00",
+                "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r06/android-acs-armeabi-v7a-cn-1.0.0-gh.r06.apk.part.01"
             ],
-            "sha256": "2f0ce255fa1ededfff6a5e560abeb02ba4eea218a7801f4a8e87d44e8a4d05d3"
+            "sha256": "144f8f34d63bef30ca98d96d4ae3785e39064b1f569e1329de4baa9cbd76e389"
         }
     },
-    "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r05.md"
+    "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r06.md"
 }
