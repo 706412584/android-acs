@@ -196,6 +196,8 @@ public final class RedteamSchema {
             + "  points INTEGER,\n"
             + "  /* 倍率：G5 数据规模翻倍（×2）/ G6 IPv6 成果 ×3，作用在权限分上。 */\n"
             + "  multiplier REAL DEFAULT 1,\n"
+            + "  /* 倍率来源：G5 数据规模声明 / G6 IPv6 声明。旧库由 RedteamStoreImpl 补列。 */\n"
+            + "  data_scale TEXT, ip_version INTEGER,\n"
             + "  stage_code TEXT\n"
             + ");\n"
             + "\n"

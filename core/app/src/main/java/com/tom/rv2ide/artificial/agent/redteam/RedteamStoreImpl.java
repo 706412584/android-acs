@@ -115,9 +115,13 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             boolean fts = RedteamSchema.ftsSupported(null) && false; // JDBC 探测不适用 Android；直接建 FTS4（框架自带）
             db = SQLiteDatabase.openOrCreateDatabase(
                     new File(dir, "assets.db"), null);
+            configureConnection(db);
             for (String stmt : RedteamSchema.fullDdl(true)) {
                 db.execSQL(stmt);
             }
+            // 旧库补列：score_hit 后加的倍率来源字段（CREATE IF NOT EXISTS 不会补列）。
+            ensureColumn(db, "score_hit", "data_scale", "TEXT");
+            ensureColumn(db, "score_hit", "ip_version", "INTEGER");
             engagementDbs.put(engagementId, db);
         }
         return db;
@@ -127,11 +131,41 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
         if (knowledgeDb == null || !knowledgeDb.isOpen()) {
             knowledgeDb = SQLiteDatabase.openOrCreateDatabase(
                     new File(rootDir, "knowledge.db"), null);
+            configureConnection(knowledgeDb);
             for (String stmt : RedteamSchema.knowledgeDdl(true)) {
                 knowledgeDb.execSQL(stmt);
             }
         }
         return knowledgeDb;
+    }
+
+    /**
+     * 红队允许 3 个以上子 agent 并发写同一 assets.db：WAL + busy_timeout 必须开，
+     * 否则并发落库会直接 SQLITE_BUSY。busy_timeout 只能走 rawQuery（见 Registry 的
+     * onConfigure 注释：execSQL 执行 PRAGMA 会被框架误分类）。
+     */
+    private static void configureConnection(SQLiteDatabase db) {
+        try {
+            db.enableWriteAheadLogging();
+        } catch (Exception ignore) {
+            // 某些文件系统/只读挂载不支持 WAL：退回默认日志模式，不阻断。
+        }
+        try {
+            android.database.Cursor c = db.rawQuery("PRAGMA busy_timeout = 5000", null);
+            if (c != null) {
+                c.close();
+            }
+        } catch (Exception ignore) {
+            // 同上。
+        }
+    }
+
+    private static void ensureColumn(SQLiteDatabase db, String table, String column, String type) {
+        try {
+            db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
+        } catch (Exception ignore) {
+            // 已存在（新库由 DDL 建出）或表尚不存在。
+        }
     }
 
     private String engagementDir(String engagementId) {
@@ -156,23 +190,32 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             String engagementId = "eng-" + com.tom.rv2ide.ai.tool.redteam.EvidenceLedger
                     .sha256Hex(unitName.trim()).substring(0, 16);
             String now = now();
-            // INSERT OR IGNORE / OR REPLACE 同样触发 Android execSQL 的
-            // "unknown error (code 0 SQLITE_OK)" 分类 bug（见 upsert KDoc）——
-            // registry/binding 全部走 update-then-insert。
-            upsert(db, REGISTRY_TABLE, "id = ?",
-                    new String[]{engagementId},
-                    "INSERT INTO " + REGISTRY_TABLE
-                            + " (id, unit_name, authorization, note, created_at) VALUES (?,?,?,?,?)",
-                    new Object[]{engagementId, unitName, authorization, note, now},
-                    "unit_name = ?, authorization = ?, note = ?",
-                    new Object[]{unitName, authorization, note});
-            upsert(db, BINDING_TABLE, "conversation_id = ?",
-                    new String[]{conversationId},
-                    "INSERT INTO " + BINDING_TABLE
-                            + " (conversation_id, engagement_id, bound_at) VALUES (?,?,?)",
-                    new Object[]{conversationId, engagementId, now},
-                    "engagement_id = ?, bound_at = ?",
-                    new Object[]{engagementId, now});
+            // registry 与 binding 必须一起成功：只在 registry 记了靶标、会话却没绑定，
+            // 会让模型看到「开靶成功」但后续工具全部报未绑定。两条 upsert 放进同一事务。
+            // （assets.db 是另一个库，不能并入本事务，容器初始化放在提交之后。）
+            db.beginTransaction();
+            try {
+                // INSERT OR IGNORE / OR REPLACE 同样触发 Android execSQL 的
+                // "unknown error (code 0 SQLITE_OK)" 分类 bug（见 upsert KDoc）——
+                // registry/binding 全部走 update-then-insert。
+                upsert(db, REGISTRY_TABLE, "id = ?",
+                        new String[]{engagementId},
+                        "INSERT INTO " + REGISTRY_TABLE
+                                + " (id, unit_name, authorization, note, created_at) VALUES (?,?,?,?,?)",
+                        new Object[]{engagementId, unitName, authorization, note, now},
+                        "unit_name = ?, authorization = ?, note = ?",
+                        new Object[]{unitName, authorization, note});
+                upsert(db, BINDING_TABLE, "conversation_id = ?",
+                        new String[]{conversationId},
+                        "INSERT INTO " + BINDING_TABLE
+                                + " (conversation_id, engagement_id, bound_at) VALUES (?,?,?)",
+                        new Object[]{conversationId, engagementId, now},
+                        "engagement_id = ?, bound_at = ?",
+                        new Object[]{engagementId, now});
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
             // 初始化该靶标的库
             engagementDb(engagementId);
             Map<String, Object> out = new LinkedHashMap<>();
@@ -652,17 +695,43 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
     private void upsert(SQLiteDatabase db, String table, String uniqueWhere,
             String[] uniqueArgs, String insertSql, Object[] insertArgs,
             String updateSql, Object[] updateArgs) {
-        android.database.sqlite.SQLiteStatement st =
-                db.compileStatement("UPDATE " + table + " SET " + updateSql + " WHERE " + uniqueWhere);
         // 绑定顺序：SET 子句的 ? 在前、WHERE 的 ? 在后（同一参数序列）
         Object[] allArgs = new Object[updateArgs.length + uniqueArgs.length];
         System.arraycopy(updateArgs, 0, allArgs, 0, updateArgs.length);
         System.arraycopy(uniqueArgs, 0, allArgs, updateArgs.length, uniqueArgs.length);
-        st.bindAllArgsAsStrings(toStringArgs(allArgs));
-        if (st.executeUpdateDelete() == 0) {
-            db.execSQL(insertSql, insertArgs);
+        String[] bound = toStringArgs(allArgs);
+        // update-then-insert 不是一条原子语句：并发写同一唯一键时，两个写者可能都
+        // 看到 updated=0 再同时 INSERT，后到者触发唯一约束。这里包进事务并对冲突
+        // 重试一次 UPDATE（另一写者已经插入，此时改走更新即可）。嵌套在调用方的
+        // 事务里是允许的（SQLiteDatabase 支持嵌套事务）。
+        db.beginTransaction();
+        try {
+            android.database.sqlite.SQLiteStatement st =
+                    db.compileStatement("UPDATE " + table + " SET " + updateSql + " WHERE " + uniqueWhere);
+            try {
+                st.bindAllArgsAsStrings(bound);
+                if (st.executeUpdateDelete() == 0) {
+                    try {
+                        db.execSQL(insertSql, insertArgs);
+                    } catch (android.database.sqlite.SQLiteConstraintException conflict) {
+                        android.database.sqlite.SQLiteStatement retry =
+                                db.compileStatement("UPDATE " + table + " SET " + updateSql
+                                        + " WHERE " + uniqueWhere);
+                        try {
+                            retry.bindAllArgsAsStrings(bound);
+                            retry.executeUpdateDelete();
+                        } finally {
+                            retry.close();
+                        }
+                    }
+                }
+            } finally {
+                st.close();
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
-        st.close();
     }
 
     private static Map<String, Object> okMap(String op) {
@@ -1095,6 +1164,54 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
         }
     }
 
+    /**
+     * 载入全部计分命中并执行 {@link com.tom.rv2ide.ai.tool.redteam.ScoreRules#applyScoreCaps}。
+     *
+     * <p>score_list / score_hit / score_report 三个出口必须共用这一份结果，否则面板、
+     * 写入回执与报告的总分会在「去重 / 规则封顶 / G5×2 / G6×3」上各算各的。
+     */
+    private com.tom.rv2ide.ai.tool.redteam.ScoreRules.Evaluation evaluateScore(SQLiteDatabase db) {
+        List<com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit> rows = new ArrayList<>();
+        Cursor h = db.rawQuery("SELECT h.id, p.code, h.points, h.asset_id, h.port, h.target, "
+                + "h.self_created, h.evidence, h.data_scale, h.ip_version "
+                + "FROM score_hit h JOIN score_point p ON p.id = h.point_id", null);
+        while (h.moveToNext()) {
+            com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit hit =
+                    new com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit();
+            hit.id = h.getLong(0);
+            hit.code = h.getString(1);
+            int pts = h.isNull(2) ? 0 : h.getInt(2);
+            hit.points = pts > 0 ? pts : null;
+            hit.assetId = h.isNull(3) ? null : h.getLong(3);
+            hit.port = h.isNull(4) ? null : h.getInt(4);
+            hit.target = h.getString(5);
+            hit.selfCreated = h.getInt(6) == 1;
+            hit.evidence = h.getString(7);
+            hit.dataScale = h.getString(8);
+            hit.ipVersion = h.isNull(9) ? null : h.getInt(9);
+            rows.add(hit);
+        }
+        h.close();
+        Map<String, com.tom.rv2ide.ai.tool.redteam.ScoreRules.PointMeta> meta = new HashMap<>();
+        for (com.tom.rv2ide.ai.tool.redteam.ScorePoints.Point p
+                : com.tom.rv2ide.ai.tool.redteam.ScorePoints.all()) {
+            meta.put(p.code, new com.tom.rv2ide.ai.tool.redteam.ScoreRules.PointMeta(
+                    p.rule, p.cap, p.dedupScope, p.points, true));
+        }
+        return com.tom.rv2ide.ai.tool.redteam.ScoreRules.applyScoreCaps(rows, meta);
+    }
+
+    /** 与 score_hit 回执一致的总分：排除 capped / self_created / 无分值。 */
+    private static int totalScore(com.tom.rv2ide.ai.tool.redteam.ScoreRules.Evaluation eval) {
+        int total = 0;
+        for (com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit item : eval.items) {
+            if (!item.capped && !item.selfCreated && item.points != null) {
+                total += item.points;
+            }
+        }
+        return total;
+    }
+
     @Override
     public Map<String, Object> scoreList(String engagementId) {
         try {
@@ -1106,13 +1223,16 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             SQLiteDatabase db = engagementDb(eid);
             // 播种 25 项内置得分点（幂等——存在即跳过，用户改过的分值不被覆盖）。
             // INSERT OR IGNORE 不触发 ON CONFLICT upsert 的 framework bug 路径，安全。
+            // 列与参数必须逐位对齐：漏一个 ? 不会报错，只会让后面的列整体错位（曾把
+            // sort_order 写成 rule、src 写成 tier，面板/报告读到的全是错值）。
+            int sortOrder = 0;
             for (com.tom.rv2ide.ai.tool.redteam.ScorePoints.Point p
                     : com.tom.rv2ide.ai.tool.redteam.ScorePoints.all()) {
                 db.execSQL("INSERT OR IGNORE INTO score_point (code, name, category, points, description, enabled, "
                                 + "sort_order, src, rule, tier, cap, dedup_scope, builtin) "
                                 + "VALUES (?,?,?,?,?,1,?,?,?,?,?,?,1)",
                         new Object[]{p.code, p.name, p.group, p.points, p.description,
-                                p.rule, p.tier, p.cap, p.dedupScope, p.src});
+                                sortOrder++, p.src, p.rule, p.tier, p.cap, p.dedupScope});
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
@@ -1132,8 +1252,8 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             }
             c.close();
             out.put("points", points);
-            out.put("total_score", queryLong(db,
-                    "SELECT COALESCE(SUM(COALESCE(points, 0)), 0) FROM score_hit"));
+            // 总分必须与 score_hit / score_report 同一口径：ScoreRules 是唯一实现。
+            out.put("total_score", totalScore(evaluateScore(db)));
             out.put("hit_count", queryLong(db, "SELECT COUNT(*) FROM score_hit"));
             return out;
         } catch (Exception e) {
@@ -1158,51 +1278,50 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
                 return failMap("未知得分点 " + code + "：用 redteam_score_list 查有效 code。");
             }
             long pointId = c.getLong(0);
-            int rule = c.getInt(1);
-            int cap = c.getInt(2);
-            String scope = c.getString(3);
-            int defaultPoints = c.getInt(4);
             c.close();
             boolean selfCreated = Boolean.TRUE.equals(args.get("self_created"))
                     || "true".equalsIgnoreCase(str(args, "self_created"));
             Integer tierPoints = numOrNull(args, "points") == null
                     ? null : numOrNull(args, "points").intValue();
             String target = str(args, "target");
+            String dataScale = str(args, "data_scale");
+            int ipVersion = 0;
+            Object rawIpVersion = args.get("ip_version");
+            if (rawIpVersion instanceof Number) {
+                ipVersion = ((Number) rawIpVersion).intValue();
+            } else if (rawIpVersion != null) {
+                try {
+                    ipVersion = Integer.parseInt(String.valueOf(rawIpVersion).trim());
+                } catch (NumberFormatException ignore) {
+                    ipVersion = 0;
+                }
+            }
             String now = now();
-            db.execSQL("INSERT INTO score_hit (point_id, asset_id, target, evidence, note, "
-                    + "self_created, recorded_by, recorded_at, points, multiplier) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    new Object[]{pointId, numOrNull(args, "asset_id"), target,
+            long hitId;
+            // executeInsert 直接返回 rowid；不能再用另一条 rawQuery 查 last_insert_rowid()
+            // ——连接池可能换了连接，rowid 是连接级状态（会拿到 0 或别人的 id）。
+            db.beginTransaction();
+            try {
+                android.database.sqlite.SQLiteStatement ins = db.compileStatement(
+                        "INSERT INTO score_hit (point_id, asset_id, target, evidence, note, "
+                                + "self_created, recorded_by, recorded_at, points, multiplier, "
+                                + "data_scale, ip_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+                try {
+                    ins.bindAllArgsAsStrings(toStringArgs(new Object[]{
+                            pointId, numOrNull(args, "asset_id"), target,
                             str(args, "evidence"), str(args, "note"),
                             selfCreated ? 1 : 0, str(args, "recorded_by"), now,
-                            tierPoints, 1.0});
-            long hitId = queryLong(db, "SELECT last_insert_rowid()");
-            // 计分评估走 ScoreRules 唯一实现：把全部计分命中重新评估
-            List<com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit> rows = new ArrayList<>();
-            Cursor h = db.rawQuery("SELECT h.id, p.code, h.points, h.asset_id, h.port, h.target, "
-                    + "h.self_created FROM score_hit h JOIN score_point p ON p.id = h.point_id", null);
-            while (h.moveToNext()) {
-                com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit hit =
-                        new com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit();
-                hit.id = h.getLong(0);
-                hit.code = h.getString(1);
-                int pts = h.isNull(2) ? 0 : h.getInt(2);
-                hit.points = pts > 0 ? pts : null;
-                hit.assetId = h.isNull(3) ? null : h.getLong(3);
-                hit.port = h.isNull(4) ? null : h.getInt(4);
-                hit.target = h.getString(5);
-                hit.selfCreated = h.getInt(6) == 1;
-                rows.add(hit);
+                            tierPoints, 1.0, dataScale, ipVersion > 0 ? ipVersion : null}));
+                    hitId = ins.executeInsert();
+                } finally {
+                    ins.close();
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
             }
-            h.close();
-            Map<String, com.tom.rv2ide.ai.tool.redteam.ScoreRules.PointMeta> meta = new HashMap<>();
-            for (com.tom.rv2ide.ai.tool.redteam.ScorePoints.Point p
-                    : com.tom.rv2ide.ai.tool.redteam.ScorePoints.all()) {
-                meta.put(p.code, new com.tom.rv2ide.ai.tool.redteam.ScoreRules.PointMeta(
-                        p.rule, p.cap, p.dedupScope, p.points, true));
-            }
-            com.tom.rv2ide.ai.tool.redteam.ScoreRules.Evaluation eval =
-                    com.tom.rv2ide.ai.tool.redteam.ScoreRules.applyScoreCaps(rows, meta);
+            // 计分评估走 ScoreRules 唯一实现（含倍率/去重/封顶），三处出口共用。
+            com.tom.rv2ide.ai.tool.redteam.ScoreRules.Evaluation eval = evaluateScore(db);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("hit_id", hitId);
@@ -1266,35 +1385,47 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
     public String scoreReport(String engagementId) {
         try {
             String eid = boundOrDirect(engagementId);
+            if (eid == null) {
+                return "红队演练未绑定靶标：先 redteam_engagement_open 开靶或 redteam_session_bind 绑定后再生成报告。";
+            }
             SQLiteDatabase db = engagementDb(eid);
             StringBuilder sb = new StringBuilder();
             sb.append("# 红队演练得分报告\n\n");
             Cursor reg = getReadableDatabase().rawQuery(
                     "SELECT unit_name, authorization, created_at FROM " + REGISTRY_TABLE
-                            + " WHERE id = ?", new String[]{boundOrDirect(engagementId)});
+                            + " WHERE id = ?", new String[]{eid});
             if (reg.moveToFirst()) {
                 sb.append("- 靶标：").append(reg.getString(0)).append('\n');
                 sb.append("- 授权依据：").append(reg.getString(1)).append('\n');
                 sb.append("- 开靶时间：").append(reg.getString(2)).append('\n');
             }
             reg.close();
-            Map<String, Object> stats = assetStats(boundOrDirect(engagementId));
+            Map<String, Object> stats = assetStats(eid);
             sb.append("- 资产：").append(stats.get("assets"))
                     .append("（段 ").append(stats.get("segments")).append("）\n");
             sb.append("- 漏洞：").append(stats.get("vulns")).append('\n');
             sb.append('\n');
-            // 只收已验证/计分成果
+            // 报告分值必须与 score_list/score_hit 同源：被去重或规则封顶的命中不计分。
+            com.tom.rv2ide.ai.tool.redteam.ScoreRules.Evaluation eval = evaluateScore(db);
+            Map<Long, com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit> byId = new HashMap<>();
+            for (com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit item : eval.items) {
+                byId.put(item.id, item);
+            }
             Cursor hits = db.rawQuery(
-                    "SELECT p.code, p.name, h.target, h.points, h.evidence FROM score_hit h "
+                    "SELECT h.id, p.code, p.name, h.target, h.evidence FROM score_hit h "
                             + "JOIN score_point p ON p.id = h.point_id "
                             + "WHERE h.self_created = 0 ORDER BY h.recorded_at", null);
             boolean any = false;
             while (hits.moveToNext()) {
                 any = true;
-                sb.append("## ").append(hits.getString(1)).append("（").append(hits.getString(0))
+                com.tom.rv2ide.ai.tool.redteam.ScoreRules.ScoreHit item =
+                        byId.get(hits.getLong(0));
+                int points = item == null || item.points == null ? 0 : item.points;
+                boolean capped = item != null && item.capped;
+                sb.append("## ").append(hits.getString(2)).append("（").append(hits.getString(1))
                         .append("）\n");
-                sb.append("- 目标：").append(hits.getString(2)).append('\n');
-                sb.append("- 分值：").append(hits.getInt(3)).append('\n');
+                sb.append("- 目标：").append(hits.getString(3)).append('\n');
+                sb.append("- 分值：").append(capped ? "0（封顶/去重，不计分）" : points).append('\n');
                 sb.append("- 证据：").append(hits.getString(4)).append('\n');
                 sb.append('\n');
             }
@@ -1302,9 +1433,10 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             if (!any) {
                 sb.append("（暂无已验证的计分成果）\n");
             }
+            sb.append("- 总分：").append(totalScore(eval)).append('\n');
             return sb.toString();
         } catch (Exception e) {
-            return null;
+            return "生成红队报告失败：" + (e.getMessage() == null ? e.toString() : e.getMessage());
         }
     }
 
@@ -1461,22 +1593,75 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             }
             SQLiteDatabase db = engagementDb(eid);
             String content = str(args, "content");
-            byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            String sha256 = com.tom.rv2ide.ai.tool.redteam.EvidenceLedger.sha256Hex(content);
-            db.execSQL("INSERT INTO shot (target, label, note, file, kind, bytes, sha256, created_at) "
-                    + "VALUES (?,?,?,?,?,?,?,?)",
-                    new Object[]{str(args, "target"), str(args, "label"), str(args, "note"),
-                            sha256 + ".data", str(args, "kind"), bytes.length, sha256, now()});
-            // 落盘（截断到 2MB 防内存爆）
-            byte[] toWrite = bytes.length > 2 * 1024 * 1024
-                    ? java.util.Arrays.copyOf(bytes, 2 * 1024 * 1024) : bytes;
-            java.nio.file.Files.write(java.nio.file.Paths.get(
-                    new File(engagementDir(boundOrDirect(engagementId)), "shots").getAbsolutePath(),
-                    sha256 + ".data"), toWrite);
+            String kind = str(args, "kind");
+            if (kind == null || kind.isEmpty()) {
+                kind = "screenshot";
+            }
+            byte[] bytes = decodeShotContent(content, kind);
+            // 截断到 2MB 防内存/磁盘爆；哈希按实际写入的字节计算。
+            if (bytes.length > 2 * 1024 * 1024) {
+                bytes = java.util.Arrays.copyOf(bytes, 2 * 1024 * 1024);
+            }
+            String sha256 = com.tom.rv2ide.ai.tool.redteam.EvidenceLedger.sha256Hex(bytes);
+            File shotsDir = new File(engagementDir(eid), "shots");
+            if (!shotsDir.isDirectory() && !shotsDir.mkdirs()) {
+                return failMap("无法创建截图目录：" + shotsDir.getAbsolutePath());
+            }
+            File target = new File(shotsDir, sha256 + ".data");
+            // 先落盘成功再写库：避免 DB 有记录、文件却没写出来（或反之）。
+            java.nio.file.Files.write(target.toPath(), bytes);
+            try {
+                db.execSQL("INSERT INTO shot (target, label, note, file, kind, bytes, sha256, created_at) "
+                                + "VALUES (?,?,?,?,?,?,?,?)",
+                        new Object[]{str(args, "target"), str(args, "label"), str(args, "note"),
+                                sha256 + ".data", kind, bytes.length, sha256, now()});
+            } catch (Exception insertError) {
+                try {
+                    java.nio.file.Files.deleteIfExists(target.toPath());
+                } catch (Exception ignore) {
+                    // 清理失败不影响把原始错误抛给调用方。
+                }
+                throw insertError;
+            }
             return okMap("shotAdd");
         } catch (Exception e) {
             return fail(e);
         }
+    }
+
+    /**
+     * 截图内容解码：base64 / data URL / 本机文件路径 → 原始字节；其余按文本（证据卡）。
+     *
+     * <p>旧实现把 content 直接当 UTF-8 文本写盘，base64 图片存进去是字符串、路径
+     * 也不会被读取——库里记了「截图」但打开是乱码。
+     */
+    private static byte[] decodeShotContent(String content, String kind) {
+        if (content == null || content.isEmpty()) {
+            return new byte[0];
+        }
+        boolean screenshot = !"card".equalsIgnoreCase(kind);
+        try {
+            String base64 = content;
+            int marker = content.indexOf(";base64,");
+            if (marker >= 0) {
+                base64 = content.substring(marker + 8);
+            }
+            boolean looksBase64 = marker >= 0
+                    || (screenshot && content.length() > 64
+                        && content.matches("[A-Za-z0-9+/=\\r\\n\\s]+"));
+            if (looksBase64) {
+                return android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            }
+            if (screenshot) {
+                File file = new File(content);
+                if (file.isFile()) {
+                    return java.nio.file.Files.readAllBytes(file.toPath());
+                }
+            }
+        } catch (Exception ignore) {
+            // 不是合法 base64/不可读路径：退回文本保存（kind=card 的摘录卡）。
+        }
+        return content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Override
@@ -1762,7 +1947,10 @@ public final class RedteamStoreImpl extends SQLiteOpenHelper
             obs.parameters = parameters;
             obs.result = verifiedResult;
             obs.confidence = "observed";
-            obs.authority = authority;
+            // 升级后的记录必须使用「可采信」的权威来源：原 authority 常是
+            // subagent-report，而 EvidenceLedger 明确拒绝 observed + subagent-report
+            // （子代理回报只有核对后才能升级）。核实动作本身来自工具/库查询。
+            obs.authority = "tool-output";
             obs.recordedBy = verifiedBy;
             obs.engagementId = engagementId;
             EvidenceLedger.Outcome recorded = evidenceRecord(engagementId, obs);

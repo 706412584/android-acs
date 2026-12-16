@@ -121,9 +121,14 @@ public final class EvidenceLedger {
     }
 
     public static String sha256Hex(String text) {
+        return sha256Hex(text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 字节级 SHA-256：截图等二进制内容必须按原始字节哈希（不能先转字符串）。 */
+    public static String sha256Hex(byte[] data) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(text.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = md.digest(data == null ? new byte[0] : data);
             StringBuilder sb = new StringBuilder(hash.length * 2);
             for (byte b : hash) {
                 sb.append(Character.forDigit((b >> 4) & 0xF, 16));

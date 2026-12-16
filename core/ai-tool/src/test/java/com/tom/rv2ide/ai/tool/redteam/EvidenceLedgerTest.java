@@ -14,6 +14,13 @@ import org.junit.jupiter.api.Test;
  */
 final class EvidenceLedgerTest {
 
+    @Test
+    void byteHashMatchesKnownSha256() {
+        // 截图落盘按原始字节哈希；固定向量确认不会先转字符串。
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                EvidenceLedger.sha256Hex("abc".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     private static EvidenceLedger.Record record(String operation, String result) {
         EvidenceLedger.Record r = new EvidenceLedger.Record();
         r.operation = operation;
