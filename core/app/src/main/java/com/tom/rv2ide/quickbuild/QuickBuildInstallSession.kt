@@ -43,11 +43,34 @@ import org.slf4j.LoggerFactory
  * 启动/切换冲突）。Quick Build 只把 PackageInstaller 的真实裁决交给等待中的会话。
  */
 class QuickBuildInstallReceiver : BroadcastReceiver() {
+  private val log = LoggerFactory.getLogger("QB-InstallSession")
+
   override fun onReceive(
       context: Context,
       intent: Intent,
   ) {
+    launchConfirmationIfNeeded(context, intent)
     QuickBuildInstallBroadcasts.emit(intent)
+  }
+
+  /**
+   * 系统回 `STATUS_PENDING_USER_ACTION` 时把确认 Intent 交给应用启动；不启动就永远没有
+   * 安装确认界面（MIUI 走 intent 回退不经过这里，API 30+ 非 MIUI 设备需要这一步）。
+   */
+  private fun launchConfirmationIfNeeded(
+      context: Context,
+      intent: Intent,
+  ) {
+    val extras = intent.extras ?: return
+    if (extras.getInt(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
+        != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+      return
+    }
+    @Suppress("DEPRECATION")
+    val confirm = extras.get(Intent.EXTRA_INTENT) as? Intent ?: return
+    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(confirm) }
+        .onFailure { log.warn("Could not launch Quick Build install confirmation", it) }
   }
 }
 

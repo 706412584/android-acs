@@ -73,7 +73,10 @@
   资源 relink 实机通但 **API 29 legacy 换表不生效** → `resourcesLiveReloadable=false` 使 API<30
   资源编辑回退 FullGradleBuild；`GenerateSourcesDeferral` 接入 `ProjectManagerImpl.resourceChangeBuild`
   与 `SaveFileAction`/`saveAll`；API 29 资源回退整链路实机复测通过（见 `02-phase3-4-verification.md`）；
-  API 30+ 真机验证与安装确认/拒绝仪器测试仍无设备/未补）
+  **2026-12-19 PJA110 Android 16 / API 36 实机通过**：资源热更 `gen=24`（`strings.xml` UI 变更）、
+  资产热更 `gen=25`（`merged 1 changed asset(s)`）、Quick Build 完整 provisioning/暖编译；
+  修复 ColorOS 非 MIUI 安装需 `QuickBuildInstallReceiver` 启动 `EXTRA_INTENT` + 2 项单测；
+  安装确认/拒绝超时仪器测试仍未补）
 - [x] 阶段 3 完整组件代理与 restart、预构建/暖编译、竞争门控、实验 UI 与指标（`InternalBuildBracket`/
   `InternalBuildOutputCapture` + `withInternalBuild` 竞争门控、`isUserVisibleBuildInProgress`、
   `QuickBuildPrebuildStagger` 接入 `postProjectInit`、`onTrimMemory`、`onExternalGradleBuildFinished`、
@@ -83,8 +86,8 @@
   launcher 重启→新进程 boot 新 gen→UI 新代码可见）、daemon 死亡 respawn 恢复、SlotBusy 停靠、
   `onTrimMemory` 回收 daemon、长按菜单三项；见 `02-phase3-4-verification.md`）
 - [x] 阶段 4 边界、性能与收尾（Compose 明确拒绝；多模块/测试源码/注解处理器/旧基线等边界结论与限制清单、
-  `QB-` 调试手册、性能观测记录见 `02-phase3-4-verification.md`；同机 Gradle 增量基准对照与 API 30+
-  真机验证保留为后续）
+  `QB-` 调试手册、性能观测记录见 `02-phase3-4-verification.md`；API 30+ 真机资源/资产热更已补充验证；
+  同机 Gradle 增量基准对照保留为后续）
 
 ## 最终
 - [x] 全量构建 + 核心单测 + 黑鲨实机验收（本轮 `assembleDebug` 成功并覆盖安装；commands/shortcuts/deeplink/plugins 单测通过）

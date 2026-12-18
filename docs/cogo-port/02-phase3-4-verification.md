@@ -259,7 +259,7 @@ uiautomator2 长按闪电按钮（content-desc `Quick Build`）→ 弹出菜单�
 ## 限制清单（ACS 已知限制）
 
 1. **API 28/29**：资源/资产不热更（回退 `FullGradleBuild`）；代码热更、restart deploy 正常。
-2. **API 30+**：`ResourcesLoader` 资源/资产热更路径已移植但无真机验证（当前仅有 Android 10 测试机）。
+2. **API 30+**：`ResourcesLoader` 资源/资产热更已于 PJA110（Android 16 / API 36）实机验证通过（见下方「API 30+ 真机验证补充」）；非 MIUI 设备安装确认需要 receiver 启动 `EXTRA_INTENT`（已修复）。
 3. **Compose**：暂明确拒绝。
 4. **Kotlin 编译器随包**：版本固定 2.3.21；不兼容项目表现为编译失败（不部署），不自动回退。
 5. **多模块**：仅 app 模块可热更；库模块/Manifest/Gradle 配置编辑触发整包重建。
@@ -288,8 +288,41 @@ uiautomator2 长按闪电按钮（content-desc `Quick Build`）→ 弹出菜单�
 
 ## 未完成 / 后续
 
-- 阶段 2 剩余：API 30+ 真机资源/资产热更验证（无设备）；安装确认/拒绝/超时仪器测试（`androidTest`
-  仍只有既有 StrictMode 测试）。
+- 安装确认/拒绝/超时的仪器测试仍未补（`androidTest` 仍只有既有 StrictMode 测试）。
 - 阶段 4：同机 Gradle 增量构建基准对照；Compose 真机验证后移除拒绝；`-Xmx` 策略如需要再评估。
 - 测试工程 `UbuntuSvcTest3` 设备侧现状：新增 `TestApp.kt` 与 manifest `android:name=".TestApp"`，
   `strings.xml` `app_name=UbuntuSvcTest3-R3`，`MainActivity.kt` 文本改为 `已停止-R2`；ACS 已关闭项目回到主屏。
+
+## API 30+ 真机验证补充（2026-12-19，PJA110 Android 16 / API 36）
+
+> 设备：`adb-ad843de-OS8vOG._adb-tls-connect._tcp`，Android 16（SDK 36），ColorOS/Oplus。
+> 测试工程：从黑鲨复制 `UbuntuSvcTest3` 到 PJA110 `/sdcard/AndroidIDEProjects/UbuntuSvcTest3`；
+> debug 旗标 `/sdcard/Download/AndroidCodeStudio.quickbuild`；debug APK 覆盖安装（同一调试证书）。
+
+### 发现并修复的问题
+- 非 MIUI 设备（ColorOS）走 `PackageInstaller` 时，系统先回 `STATUS_PENDING_USER_ACTION`，确认 Intent
+  在 `Intent.EXTRA_INTENT` 中，必须由应用 `startActivity` 才会弹安装确认；`QuickBuildInstallReceiver`
+  之前只转发状态不启动该 Intent，导致会话停在「first full build…」直至失败。
+- 修复：`QuickBuildInstallSession.kt` 的 `QuickBuildInstallReceiver` 在 `PENDING_USER_ACTION` 时启动
+  `EXTRA_INTENT`（补 `FLAG_ACTIVITY_NEW_TASK`），新增 `QuickBuildInstallReceiverTest` 2 项
+  （`:core:app:testDebugUnitTest --tests "*QuickBuildInstallReceiverTest"` BUILD SUCCESSFUL）。
+
+### 实机结果
+- 首次 tap：`Idle -> Provisioning on QuickBuildTapped` → `QB-ArtifactStager` 暂存 → Tooling
+  `TaskExecutionMessage(tasks=[:app:assembleArm64Debug], arguments=[-Pacs.quickbuild.enabled=true,
+  -Pacs.quickbuild.runtimeAar=..., -Pacs.quickbuild.baselineGeneration=23, --init-script, ...])` →
+  `Committed Quick Build install session 1814615351`（经 ColorOS 安装引导完成安装）→
+  `QB-ProxyConnections: Quick-build session accepts proxy app com.example.ubuntusvc3 (uid 10398)` →
+  `QB-DaemonClient: configured ... scratch fs=f2fs` → `Provisioning -> Ready(generation=23)` →
+  `WarmCompileFinished` → `QB-HostService: connected at generation 23`。
+- **资源热更**：修改 `app/src/main/res/values/strings.xml`（`UbuntuSvcTest3-R3` → `-R4`）：
+  `Watcher batch: 1 modified [.../res/values/strings.xml]` → `relink ok .../linked-res.apk in 586ms
+  (aapt2compile=83ms link=479ms)` → `QB-ReloadExecutor: gen=24 ... reloadLive=...` →
+  `Deployed(generation=24, buildDurationMillis=816, restarted=false)`；proxy app UI 变为
+  `QB状态[UbuntuSvcTest3-R4]：已停止-R2`。
+- **资产热更**：修改 `app/src/main/assets/site/index.php`：
+  `Watcher batch: 1 modified [.../assets/site/index.php]` → `QB-Runtime: merged 1 changed asset(s)
+  into the override` → `QB-ReloadExecutor: gen=25 ... reloadLive=...` →
+  `Deployed(generation=25, buildDurationMillis=125, restarted=false)`；未触发 FullGradleBuild。
+- 验证结束后已 force-stop proxy app 与 ACS、移除 PJA110 上下载目录 Quick Build 旗标并释放设备。
+  测试工程在 PJA110 上保留（`strings.xml` 为 R4，`assets/site/index.php` 带探针注释）。
