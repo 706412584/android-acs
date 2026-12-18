@@ -77,7 +77,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tom.rv2ide.R as AppR
 import com.tom.rv2ide.ai.protocol.ModelProtocolType
+import com.tom.rv2ide.artificial.agent.ClientIdentityTemplates
 import com.tom.rv2ide.artificial.agent.ContextSizeParser
+import com.tom.rv2ide.artificial.agent.ProviderConfig
+import com.tom.rv2ide.artificial.agent.ProviderUrlValidator
 import com.tom.rv2ide.artificial.agent.compose.compat.AppTextField
 import com.tom.rv2ide.artificial.agent.compose.compat.ExpandableChevronIcon
 import com.tom.rv2ide.artificial.agent.compose.compat.dialogTextFieldColors
@@ -90,14 +93,19 @@ import com.tom.rv2ide.artificial.agent.compose.components.independent.SettingsGr
 import com.tom.rv2ide.artificial.agent.compose.theme.AIEditorTheme
 import com.tom.rv2ide.artificial.agent.compose.theme.AppThemePreset
 import com.tom.rv2ide.artificial.agent.compose.theme.Spacing
+import com.tom.rv2ide.buildinfo.BuildInfo
 import com.tom.rv2ide.resources.R
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.AlertTriangle
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronDown
+import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Download
 import compose.icons.feathericons.Globe
+import compose.icons.feathericons.Key
 import compose.icons.feathericons.Layers
+import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.Trash2
@@ -488,19 +496,41 @@ private fun ProviderEditDialog(
   var label by remember(draftKey) { mutableStateOf(existing?.label ?: "") }
   var baseUrl by remember(draftKey) { mutableStateOf(existing?.baseUrl ?: "") }
   var apiKey by remember(draftKey) { mutableStateOf(existing?.apiKey ?: "") }
+  var apiKeyVisible by remember(draftKey) { mutableStateOf(false) }
   var userAgent by remember(draftKey) { mutableStateOf(existing?.userAgent ?: "") }
   var extraHeaders by remember(draftKey) { mutableStateOf(existing?.extraHeaders ?: "") }
+  val identityTemplate = remember(extraHeaders) {
+    ClientIdentityTemplates.detectIdentityTemplate(extraHeaders)
+  }
+  val staleIdentity = remember(extraHeaders) {
+    ClientIdentityTemplates.findStaleIdentityTemplate(extraHeaders, BuildInfo.VERSION_NAME_SIMPLE)
+  }
+  // 多 key 草稿：弹窗确定后只回写这里，最终「保存服务商」才落盘。
+  var keysDraft by remember(draftKey) { mutableStateOf(existing?.keys.orEmpty()) }
+  var activeKeyId by remember(draftKey) { mutableStateOf(existing?.activeKeyId.orEmpty()) }
+  var keyRotationEnabled by remember(draftKey) {
+    mutableStateOf(existing?.keyRotationEnabled ?: false)
+  }
+  var rotationStatusCodes by remember(draftKey) {
+    mutableStateOf(existing?.rotationStatusCodes ?: listOf(401, 403, 402, 429))
+  }
+  var rotationStrategy by remember(draftKey) {
+    mutableStateOf(
+        existing?.rotationStrategy ?: ProviderConfig.ROTATION_STRATEGY_STICKY)
+  }
+  var showKeyManager by remember(draftKey) { mutableStateOf(false) }
   var protocol by remember(draftKey) { mutableStateOf(existing?.protocol ?: ModelProtocolType.OPENAI_COMPATIBLE) }
   var slots by remember(draftKey) {
     mutableStateOf(List(4) { i -> existing?.slots?.getOrNull(i).orEmpty() })
   }
 
   var urlEdited by remember(draftKey) { mutableStateOf(false) }
-  val urlValid = baseUrl.trim().startsWith("http")
-  val urlError = when {
-    baseUrl.isBlank() -> if (urlEdited) stringResource(R.string.manage_provider_url_required) else null
-    urlValid -> null
-    else -> stringResource(R.string.manage_provider_url_scheme)
+  val address = remember(baseUrl) { ProviderUrlValidator.validate(baseUrl.trim()) }
+  val publicHttp = address.outcome == ProviderUrlValidator.Outcome.CLEARTEXT_PUBLIC
+  val urlError = when (address.outcome) {
+    ProviderUrlValidator.Outcome.BLANK -> if (urlEdited) stringResource(R.string.manage_provider_url_required) else null
+    ProviderUrlValidator.Outcome.INVALID -> stringResource(AppR.string.ws_invalid_url)
+    else -> null
   }
   var submitted by remember(draftKey) { mutableStateOf(false) }
   var saveError by remember(draftKey) { mutableStateOf<String?>(null) }
@@ -510,6 +540,17 @@ private fun ProviderEditDialog(
   val urlFocus = remember { FocusRequester() }
   val keyFocus = remember { FocusRequester() }
   val mainFocus = remember { FocusRequester() }
+
+  // 编辑框、弹窗和保存共用同一份主密钥草稿；没有主密钥时，手填的值成为新条目。
+  val effectiveKeys = remember(keysDraft, activeKeyId, apiKey) {
+    val value = apiKey.trim()
+    when {
+      activeKeyId.isNotEmpty() ->
+          keysDraft.map { if (it.id == activeKeyId) it.copy(value = value) else it }
+      value.isNotEmpty() -> keysDraft + ManageProviderKey.draft(value)
+      else -> keysDraft
+    }
+  }
 
   fun currentDraft(): ManageProviderItem {
     return ManageProviderItem.draft(
@@ -523,11 +564,16 @@ private fun ProviderEditDialog(
         protocol = protocol,
         userAgent = userAgent.trim(),
         extraHeaders = extraHeaders.trim(),
+        keys = effectiveKeys,
+        activeKeyId = activeKeyId,
+        keyRotationEnabled = keyRotationEnabled,
+        rotationStatusCodes = rotationStatusCodes,
+        rotationStrategy = rotationStrategy,
     )
   }
 
   // 连接信息变化后不再展示上一地址或账号的模型列表，包括尚未返回的请求。
-  var fetchResult by remember(baseUrl, protocol, apiKey, userAgent, extraHeaders) {
+  var fetchResult by remember(baseUrl, protocol, effectiveKeys, userAgent, extraHeaders) {
     mutableStateOf<Pair<List<String>, String>?>(null)
   }
   var fetching by remember { mutableStateOf(false) }
@@ -568,7 +614,24 @@ private fun ProviderEditDialog(
             next = keyFocus,
             error = urlError,
         )
-        if (urlFocused && urlError == null) {
+        if (publicHttp) {
+          Column(Modifier.padding(horizontal = Spacing.sm)
+              .background(colors.errorContainer.copy(alpha = .55f), MaterialTheme.shapes.medium)
+              .padding(start = Spacing.md, end = Spacing.md, top = Spacing.sm)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+              Icon(FeatherIcons.AlertTriangle, null, Modifier.size(18.dp), tint = colors.error)
+              Text(stringResource(AppR.string.ws_http_warning), color = colors.error,
+                  style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(
+                modifier = Modifier.align(Alignment.End),
+                onClick = { baseUrl = "https:" + baseUrl.trim().substringAfter(':') },
+            ) {
+              Icon(FeatherIcons.Lock, null, Modifier.size(16.dp))
+              Text(stringResource(AppR.string.ws_https), Modifier.padding(start = Spacing.sm))
+            }
+          }
+        } else if (urlFocused && urlError == null) {
           Text(
               stringResource(if (anthropic) R.string.manage_provider_url_hint_anthropic
                   else R.string.manage_provider_url_hint_openai),
@@ -585,13 +648,35 @@ private fun ProviderEditDialog(
             modifier = Modifier.focusRequester(keyFocus),
             keyboardType = KeyboardType.Password,
             next = mainFocus,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { KeyVisibilityButton(apiKeyVisible) { apiKeyVisible = !apiKeyVisible } },
         )
+        SettingsDivider()
+        val enabledCount = effectiveKeys.count { it.enabled && it.value.isNotBlank() }
+        FormRow(
+            FeatherIcons.Key, stringResource(R.string.ai_agent_provider_multi_key_manage),
+            onClick = {
+              focus.clearFocus()
+              apiKeyVisible = false
+              showKeyManager = true
+            },
+        ) {
+          if (effectiveKeys.isNotEmpty()) {
+            Text(stringResource(R.string.ai_agent_provider_multi_key_summary, enabledCount, effectiveKeys.size),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+          }
+          Icon(FeatherIcons.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        if (effectiveKeys.isNotEmpty() && enabledCount == 0) {
+          Text(stringResource(R.string.ai_agent_provider_multi_key_all_disabled),
+              Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+              style = MaterialTheme.typography.bodySmall, color = colors.error)
+        }
       }
       SettingsGroup(color = card) {
         FormRow(FeatherIcons.Cpu, stringResource(AppR.string.ws_provider_models)) {
           TextButton(
-              enabled = !fetching && urlValid,
+              enabled = !fetching && address.ok,
               onClick = {
                 focus.clearFocus()
                 val draft = currentDraft()
@@ -653,6 +738,33 @@ private fun ProviderEditDialog(
         ) {
           Column(Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
               verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            IdentityTemplatePicker(
+                selected = identityTemplate,
+                onSelect = { template ->
+                  extraHeaders =
+                      ClientIdentityTemplates.applyIdentityTemplate(
+                          extraHeaders, template, BuildInfo.VERSION_NAME_SIMPLE)
+                },
+            )
+            staleIdentity?.let { stale ->
+              Text(
+                  stringResource(AppR.string.ws_client_identity_stale, stale.savedVersion),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = colors.error,
+              )
+            }
+            if (identityTemplate == ClientIdentityTemplates.IdentityTemplate.CODEX) {
+              TextButton(
+                  onClick = {
+                    val rotated =
+                        ClientIdentityTemplates.rotateCodexSessionId(
+                            extraHeaders, ClientIdentityTemplates.newSessionId())
+                    if (rotated != null) extraHeaders = rotated
+                  },
+              ) {
+                Text(stringResource(AppR.string.ws_client_identity_rotate))
+              }
+            }
             AppTextField(
                 value = userAgent,
                 onValueChange = { userAgent = it },
@@ -718,7 +830,7 @@ private fun ProviderEditDialog(
         ManageBottomBar(
             onCancel = onCancel,
             confirming = saving,
-            confirmEnabled = urlValid,
+            confirmEnabled = address.ok,
             onConfirm = {
               submitted = true
               if (label.isBlank() || slots.first().isBlank()) {
@@ -737,6 +849,29 @@ private fun ProviderEditDialog(
         )
       }
     }
+  }
+
+  if (showKeyManager) {
+    ProviderMultiKeyDialog(
+        providerId = existing?.id.orEmpty(),
+        providerName = label.trim(),
+        initialKeys = effectiveKeys,
+        initialActiveKeyId = activeKeyId,
+        initialRotationEnabled = keyRotationEnabled,
+        initialRotationStatusCodes = rotationStatusCodes,
+        initialRotationStrategy = rotationStrategy,
+        onDismiss = { showKeyManager = false },
+        onConfirm = { newKeys, newActive, rotation, codes, strategy ->
+          keysDraft = newKeys
+          activeKeyId = newActive
+          keyRotationEnabled = rotation
+          rotationStatusCodes = codes
+          rotationStrategy = strategy
+          // 主编辑框始终显示当前主 key 的值。
+          apiKey = newKeys.firstOrNull { it.id == newActive }?.value.orEmpty()
+          showKeyManager = false
+        },
+    )
   }
 }
 
@@ -759,6 +894,70 @@ private fun FormRow(
     Text(title, Modifier.weight(1f), style = if (onClick == null) MaterialTheme.typography.titleMedium
         else MaterialTheme.typography.bodyMedium, color = colors.onSurface)
     actions()
+  }
+}
+
+@Composable
+private fun IdentityTemplatePicker(
+    selected: ClientIdentityTemplates.IdentityTemplate,
+    onSelect: (ClientIdentityTemplates.IdentityTemplate) -> Unit,
+) {
+  var open by remember { mutableStateOf(false) }
+  val colors = MaterialTheme.colorScheme
+  val labels =
+      mapOf(
+          ClientIdentityTemplates.IdentityTemplate.CUSTOM to
+              stringResource(AppR.string.ws_client_identity_custom),
+          ClientIdentityTemplates.IdentityTemplate.CLAUDE_CODE to
+              stringResource(AppR.string.ws_client_identity_claude),
+          ClientIdentityTemplates.IdentityTemplate.CODEX to
+              stringResource(AppR.string.ws_client_identity_codex),
+          ClientIdentityTemplates.IdentityTemplate.OPENCODE to
+              stringResource(AppR.string.ws_client_identity_opencode),
+      )
+  Row(
+      Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+  ) {
+    Text(
+        stringResource(AppR.string.ws_client_identity),
+        modifier = Modifier.weight(1f),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.onSurface,
+    )
+    Box {
+      TextButton(onClick = { open = true }, modifier = Modifier.widthIn(max = 184.dp)) {
+        Text(
+            labels.getValue(selected),
+            Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Icon(
+            FeatherIcons.ChevronDown,
+            stringResource(AppR.string.ws_client_identity),
+            Modifier.padding(start = Spacing.xs).size(16.dp),
+        )
+      }
+      DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ClientIdentityTemplates.IdentityTemplate.values().forEach { template ->
+          DropdownMenuItem(
+              text = {
+                Text(
+                    labels.getValue(template),
+                    color = if (template == selected) colors.primary else colors.onSurface,
+                )
+              },
+              trailingIcon = if (template == selected) {
+                { Icon(FeatherIcons.Check, null, Modifier.size(18.dp), tint = colors.primary) }
+              } else null,
+              onClick = { onSelect(template); open = false },
+          )
+        }
+      }
+    }
   }
 }
 

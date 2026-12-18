@@ -21,6 +21,7 @@ import com.tom.rv2ide.build.config.BuildConfig
 import com.tom.rv2ide.plugins.AndroidIDEPlugin
 import com.tom.rv2ide.plugins.conf.configureAndroidModule
 import com.tom.rv2ide.plugins.conf.configureJavaModule
+import java.time.Duration
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.gradle.api.tasks.compile.JavaCompile
 
@@ -58,6 +59,42 @@ plugins {
   alias(libs.plugins.version.catalog.update)
   // 测试重试：只在这里声明版本，实际 apply 在下方 subprojects 块统一做。
   alias(libs.plugins.test.retry) apply false
+  // 格式检查（07b 阶段 5）：只对 Kotlin / *.gradle.kts 启用 ktlint，2 空格；
+  // 不照搬 CoGo 的 tabs/LF 全仓重排（ACS Kotlin 是 2 空格、Java 是 CRLF）。
+  alias(libs.plugins.spotless)
+}
+
+// 格式门禁（07b 阶段 5 / ADR 0008）。ratchetFrom 只检查相对 origin/dev 改动的文件，
+// 避免对历史代码一次性重排；vendor/生成物/资源目录排除。故意不纳入 Java/XML
+// （ACS 既有 Java 是 CRLF 且体量大，改格式风险与收益不成比例）。
+spotless {
+  ratchetFrom = "origin/dev"
+  val commonExcludes =
+      arrayOf(
+          "composite-builds/**",
+          "external/**",
+          "termux/**",
+          "proot/**",
+          "sandbox/**",
+          "apk-staging*/**",
+          "apt/**",
+          "**/build/**",
+          "**/.gradle/**",
+          "**/.kotlin/**",
+          "**/.git/**",
+      )
+  kotlin {
+    target("**/*.kt")
+    targetExclude(*commonExcludes)
+    ktlint()
+    indentWithSpaces(2)
+  }
+  kotlinGradle {
+    target("**/*.gradle.kts")
+    targetExclude(*commonExcludes)
+    ktlint()
+    indentWithSpaces(2)
+  }
 }
 
 // Gradle Doctor：JAVA_HOME 检查默认 failOnError=true——未设置 JAVA_HOME 的构建会直接
@@ -116,6 +153,28 @@ subprojects {
       maxRetries.set(2)
       failOnPassedAfterRetry.set(false)
     }
+
+    // 统一测试 JVM 配置（07b 阶段 1，移植自 CoGo 根构建，详见 docs/testing.md）：
+    // - 1g 堆：Gradle 默认 512m 对 Robolectric/Kotlin 分析类测试不够；
+    // - 10 分钟超时：单个挂起的测试 JVM 不能烧光 CI 预算；
+    // - --add-opens：JDK 17+ 上 Robolectric / 反射测试需要；
+    // - OOM 立即退出：避免 TestWorker 在 OOM 后死锁挂起；
+    // - 堆转储落到 build/test-heapdumps/，不污染源码树。
+    maxHeapSize = "1g"
+    timeout.set(Duration.ofMinutes(10))
+    val heapDumpFile = layout.buildDirectory.file("test-heapdumps/$name.hprof").get().asFile
+    doFirst { heapDumpFile.parentFile.mkdirs() }
+    jvmArgs(
+      "--add-opens=java.base/java.lang=ALL-UNNAMED",
+      "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+      "--add-opens=java.base/java.io=ALL-UNNAMED",
+      "--add-opens=java.base/java.util=ALL-UNNAMED",
+      "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+      "--add-opens=jdk.unsupported/sun.misc=ALL-UNNAMED",
+      "-XX:+ExitOnOutOfMemoryError",
+      "-XX:+HeapDumpOnOutOfMemoryError",
+      "-XX:HeapDumpPath=${heapDumpFile.absolutePath}",
+    )
   }
 
   // 依赖分析：3.x 起根项目 apply 不再自动挂到子项目（那是 settings 级
@@ -153,4 +212,11 @@ tasks.withType<JavaCompile>().configureEach {
 }
 }
 
-tasks.register<Delete>("clean") { delete(rootProject.layout.buildDirectory) }
+// Spotless 插件会带入 `base` 插件的 `clean` 任务；已有同名任务时只补 delete 动作，
+// 不重复注册（否则配置期报 "Cannot add task 'clean' as a task with that name already exists"）。
+val existingClean = tasks.findByName("clean")
+if (existingClean is Delete) {
+  existingClean.delete(rootProject.layout.buildDirectory)
+} else if (existingClean == null) {
+  tasks.register<Delete>("clean") { delete(rootProject.layout.buildDirectory) }
+}

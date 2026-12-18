@@ -1,0 +1,17 @@
+#!/bin/sh
+# Git hook dispatcher（07b 阶段 5）。按 <hook-name>/ 目录顺序执行脚本；
+# 任一脚本以非零退出即阻止该 git 操作。由 scripts/install-git-hooks.* 安装到 .git/hooks。
+HOOK_NAME=$(basename "$0")
+HOOK_DIR=$(dirname "$0")/../.githooks
+if [ ! -d "$HOOK_DIR/$HOOK_NAME" ]; then
+  exit 0
+fi
+status=0
+for script in "$HOOK_DIR/$HOOK_NAME"/*; do
+  [ -f "$script" ] || continue
+  case "$script" in
+    *.sh) sh "$script" "$@" || status=1 ;;
+    *) [ -x "$script" ] && "$script" "$@" || status=1 ;;
+  esac
+done
+exit $status

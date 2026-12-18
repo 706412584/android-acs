@@ -118,6 +118,18 @@ abstract class ProcessLanguageServer : ILanguageServer {
   protected open fun workingDirectory(fallbackFile: Path?): File =
       projectRootDirOrNull() ?: fallbackFile?.parent?.toFile() ?: Environment.HOME
 
+  /**
+   * 追加给语言服务器进程的环境变量（01 P2：插件 `LanguageServerDefinition.environment`）。
+   * 在 Termux 基础环境之前写入，因此 Termux 的 PATH/HOME 等基线仍会生效。
+   */
+  protected open fun extraEnvironment(): Map<String, String> = emptyMap()
+
+  /**
+   * initialize 请求的 `initializationOptions`（01 P2：插件 `LanguageServerDefinition.initializationOptions`）。
+   * 返回 null 或空 map 时不发送该字段。
+   */
+  protected open fun initializationOptions(): Map<String, Any?>? = null
+
   @Volatile private var clientRef: ILanguageClient? = null
 
   override val client: ILanguageClient?
@@ -456,6 +468,9 @@ abstract class ProcessLanguageServer : ILanguageServer {
               },
           )
           add("capabilities", clientCapabilities())
+          initializationOptions()?.takeIf { it.isNotEmpty() }?.let { options ->
+            add("initializationOptions", com.google.gson.Gson().toJsonTree(options))
+          }
           add(
               "clientInfo",
               JsonObject().apply {
@@ -553,6 +568,8 @@ abstract class ProcessLanguageServer : ILanguageServer {
    */
   private fun configureEnvironment(pb: ProcessBuilder, command: List<String>) {
     val env = pb.environment()
+    // 插件自定义环境变量先写入；Termux 基线（PATH/HOME/TMPDIR/LD_LIBRARY_PATH）随后覆盖同名键。
+    env.putAll(extraEnvironment())
     val prefix = Environment.PREFIX
     val home = Environment.HOME
 

@@ -19,6 +19,7 @@ package com.tom.rv2ide.lsp.java.providers.snippet
 
 import com.tom.rv2ide.lsp.snippets.ISnippet
 import com.tom.rv2ide.lsp.snippets.SnippetParser
+import com.tom.rv2ide.lsp.snippets.SnippetRegistry
 
 /**
  * Repository to store various snippets for Java.
@@ -27,10 +28,26 @@ import com.tom.rv2ide.lsp.snippets.SnippetParser
  */
 object JavaSnippetRepository {
 
-  lateinit var snippets: Map<JavaSnippetScope, List<ISnippet>>
-    private set
+  @Volatile private var builtIn: Map<JavaSnippetScope, List<ISnippet>> = emptyMap()
+
+  /**
+   * 内置片段 + 插件贡献（01 P1，`SnippetRegistry` 按 `scope.filename` 合并；插件禁用/卸载后
+   * 立即消失，无需重启）。
+   */
+  val snippets: Map<JavaSnippetScope, List<ISnippet>>
+    get() {
+      val result = LinkedHashMap<JavaSnippetScope, List<ISnippet>>()
+      for (scope in JavaSnippetScope.values()) {
+        val base = builtIn[scope].orEmpty()
+        val plugin = SnippetRegistry.pluginSnippets("java", scope.filename)
+        if (base.isNotEmpty() || plugin.isNotEmpty()) {
+          result[scope] = if (plugin.isEmpty()) base else base + plugin
+        }
+      }
+      return result
+    }
 
   fun init() {
-    this.snippets = SnippetParser.parse("java", JavaSnippetScope.values())
+    builtIn = SnippetParser.parse("java", JavaSnippetScope.values())
   }
 }

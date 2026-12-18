@@ -85,11 +85,26 @@ internal object DraftPromptOptimizer {
 - 保留每个 @提及、文件路径、符号名、报错和代码片段的原文。[[ACS_REF_…]] 是不可改写的引用或粘贴卡片标记，必须各保留恰好一次。
 - 只返回优化后的提示词正文，不加解释性前言、外层引号或包住全文的代码围栏。"""
 
-  fun optimize(config: ModelConfig, store: ConversationStore, session: String?, draft: String,
-               token: ModelCancellationToken, reasoningEffort: String): String {
+  fun optimize(
+      config: ModelConfig,
+      store: ConversationStore,
+      session: String?,
+      draft: String,
+      token: ModelCancellationToken,
+      reasoningEffort: String,
+      attemptConfigSource: com.tom.rv2ide.ai.protocol.AttemptConfigSource? = null,
+  ): String {
     val messages = messages(store, session, draft, token, config.contextSize)
-    val result = ModelClient().stream(config, messages, null, token,
-        ModelRequestOptions(reasoningEffort, false))
+    val result =
+        ModelClient()
+            .stream(
+                config,
+                messages,
+                null,
+                token,
+                ModelRequestOptions(reasoningEffort, false),
+                null,
+                attemptConfigSource)
     check(!result.hasToolCalls() && result.text.isNotBlank())
     return result.text
   }

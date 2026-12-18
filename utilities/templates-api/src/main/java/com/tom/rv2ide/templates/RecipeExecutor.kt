@@ -17,6 +17,7 @@
 
 package com.tom.rv2ide.templates
 
+import android.content.Context
 import java.io.File
 import java.io.InputStream
 
@@ -26,6 +27,9 @@ import java.io.InputStream
  * @author Akash Yadav
  */
 interface RecipeExecutor {
+
+  /** The Android [Context] if available; recipes may use it for resources/logging. */
+  val context: Context? get() = null
 
   /**
    * Get the project template data. This is available only while creating modules in an existing

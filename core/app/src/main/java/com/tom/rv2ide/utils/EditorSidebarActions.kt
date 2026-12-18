@@ -149,6 +149,15 @@ internal object EditorSidebarActions {
   }
 
   /**
+   * 返回侧栏当前显示的目的地 action ID；侧栏尚未 [setup] 时返回 null。
+   *
+   * <p>供键位命令的 `SidebarNavigator.isOpenOn` 判断当前页。
+   */
+  @JvmStatic
+  fun currentDestination(sidebarFragment: EditorSidebarFragment): String? =
+      sidebarStates[sidebarFragment]?.currentFragmentId
+
+  /**
    * 执行一次切页：隐藏其余 Fragment、显示目标的、更新标题与导航高亮。
    *
    * <p>点击与编程切页共用本方法——两条路径若各写一份，迟早分叉

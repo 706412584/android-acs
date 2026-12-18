@@ -24,8 +24,10 @@ import com.tom.rv2ide.templates.ProjectTemplateRecipeResult
 import com.tom.rv2ide.templates.base.ModuleTemplateBuilder
 import com.tom.rv2ide.templates.base.ProjectTemplateBuilder
 
-data class ProjectTemplateRecipeResultImpl(override val data: ProjectTemplateData) :
-    ProjectTemplateRecipeResult
+data class ProjectTemplateRecipeResultImpl(
+    override val data: ProjectTemplateData,
+    override val hasErrorsWarnings: Boolean = false,
+) : ProjectTemplateRecipeResult
 
 data class ModuleTemplateRecipeResultImpl(override val data: ModuleTemplateData) :
     ModuleTemplateRecipeResult

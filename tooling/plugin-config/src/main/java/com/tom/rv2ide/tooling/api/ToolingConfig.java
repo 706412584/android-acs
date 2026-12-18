@@ -24,6 +24,15 @@ package com.tom.rv2ide.tooling.api;
  */
 public final class ToolingConfig {
 
+  /**
+   * Gradle project property carrying the relocated build-output tree root
+   * (`<noBackupFilesDir>/gradle-build/<projectKey>`). Read by the ACS build-output init script
+   * (`acs-build-output.init.gradle`); when absent Gradle keeps its default `build/` location.
+   *
+   * <p>Ported from CodeOnTheGo (appdevforall/CodeOnTheGo) ADFA-4930.
+   */
+  public static final String PROPERTY_BUILD_OUTPUT_DIR = "acs.build.outputDir";
+
   private ToolingConfig() {
     throw new UnsupportedOperationException("This class cannot be instantiated.");
   }

@@ -51,6 +51,7 @@ import com.tom.rv2ide.databinding.BottomsheetGitCloneBinding
 import com.tom.rv2ide.databinding.FragmentMainBinding
 import com.tom.rv2ide.models.MainScreenAction
 import com.tom.rv2ide.resources.R.string
+import com.tom.rv2ide.services.builder.BuildOutputLocation
 import com.tom.rv2ide.tasks.runOnUiThread
 import com.tom.rv2ide.templates.preferences.WizardPreferences
 import com.tom.rv2ide.utils.DialogUtils
@@ -58,6 +59,7 @@ import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.GeneralFileUtils
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashSuccess
+import com.tom.rv2ide.utils.isValidProjectDirectory
 import com.tom.rv2ide.viewmodel.MainViewModel
 import java.io.File
 import java.util.Locale
@@ -764,34 +766,9 @@ class MainFragment : BaseFragment() {
   }
 
   private fun isValidAndroidProject(dir: File): Boolean {
-    if (!dir.isDirectory) return false
-
-    // 单片机固件工程（ESP32/STM32）：纯 C 工程，无任何 Gradle 结构。
-    // ESP32 带 platformio.ini；STM32 带 ld/ 链接脚本目录（模板生成结构）。
-    if (File(dir, "platformio.ini").exists() ||
-        File(dir, "ld").isDirectory && File(dir, "ld").listFiles()?.isNotEmpty() == true) {
-      return true
-    }
-
-    // 跨平台工程（Flutter / React Native / Compose Multiplatform）的 Gradle
-    // 结构在 android/ 子目录：根目录只有 pubspec.yaml / package.json。
-    // 只按根目录判定会把它们全部过滤掉——「最近项目」与「打开项目」里都看不到
-    // 刚建好的工程（PJA110 实测：Flutter 模板创建成功、已写入 recent_projects，
-    // 主页列表却为空，2026-12-13）。
-    // 注意两种扩展名都要查：Flutter 模板的 android/ 壳是 build.gradle.kts，
-    // 只查 build.gradle 会漏（第二轮实测踩中）。
-    val hasAndroidShell =
-        File(dir, "android/build.gradle").exists() ||
-            File(dir, "android/build.gradle.kts").exists()
-    if (hasAndroidShell) return true  // android/ 壳存在即认定有效，结构由模板保证
-
-    val gradleWrapper = File(dir, "gradle/wrapper/gradle-wrapper.properties")
-    if (!gradleWrapper.exists()) return false
-
-    val buildGradle = File(dir, "build.gradle")
-    val buildGradleKts = File(dir, "build.gradle.kts")
-
-    return buildGradle.exists() || buildGradleKts.exists()
+    // 与深链按名查找共用同一判据（core/common 的 isValidProjectDirectory），
+    // 避免两处漂移导致深链误报工程不存在。
+    return isValidProjectDirectory(dir)
   }
 
   private fun deleteProject(project: File, onDeleted: () -> Unit) {
@@ -811,9 +788,18 @@ class MainFragment : BaseFragment() {
 
     val dialog = showWithOverlaySuppression(builder.create(), "main-project-delete")
 
+    // 先在主线程取好目录，IO 协程里不能调 requireContext()。
+    val noBackupDir = requireContext().applicationContext.noBackupFilesDir
+
     coroutineScope.launch(Dispatchers.IO) {
       try {
         val deleted = project.deleteRecursively()
+        if (deleted) {
+          runCatching { BuildOutputLocation.removeTreesOf(noBackupDir, project) }
+              .onFailure {
+                log.warn("Failed to remove build output trees for ${project.absolutePath}", it)
+              }
+        }
         withContext(Dispatchers.Main) {
           dialog.dismiss()
           if (deleted) {
@@ -886,6 +872,27 @@ class MainFragment : BaseFragment() {
     WizardPreferences.addRecentProject(requireContext(), root.absolutePath)
 
     (requireActivity() as MainActivity).openProject(root)
+  }
+
+  // Phase 2：主屏命令入口，复用现有按钮点击逻辑；Fragment 未附着时不执行。
+  internal fun createProjectFromCommand() {
+    if (isAdded) showCreateProject()
+  }
+
+  internal fun openProjectFromCommand() {
+    if (isAdded) showProjectsBottomSheet()
+  }
+
+  internal fun cloneRepositoryFromCommand() {
+    if (isAdded) showGitCloneBottomSheet()
+  }
+
+  internal fun openPreferencesFromCommand() {
+    if (isAdded) gotoPreferences()
+  }
+
+  internal fun openTerminalFromCommand() {
+    if (isAdded) startActivity(Intent(requireActivity(), TerminalActivity::class.java))
   }
 
   private fun showGitCloneBottomSheet() {

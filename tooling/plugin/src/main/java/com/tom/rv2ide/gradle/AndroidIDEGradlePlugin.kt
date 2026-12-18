@@ -17,6 +17,7 @@
 package com.tom.rv2ide.gradle
 
 import com.tom.rv2ide.tooling.api.LogSenderConfig.PROPERTY_LOGSENDER_ENABLED
+import com.tom.rv2ide.tooling.api.QuickBuildConfig.PROPERTY_QUICK_BUILD_ENABLED
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.logging.Logging
@@ -31,6 +32,13 @@ class AndroidIDEGradlePlugin : Plugin<Project> {
   companion object {
 
     private val logger = Logging.getLogger(AndroidIDEGradlePlugin::class.java)
+
+    /**
+     * Quick Build 插件类名。按类名反射 apply，而不是 `::class` 字面量引用：
+     * 它的类只在该属性开启时才加载（触碰到较新的 AGP API），这样在旧 AGP 工程上
+     * 关闭 Quick Build 时不会因为类加载失败而连累普通构建。
+     */
+    private const val QUICK_BUILD_PLUGIN_CLASS = "com.tom.rv2ide.gradle.QuickBuildPlugin"
   }
 
   override fun apply(target: Project) {
@@ -56,6 +64,11 @@ class AndroidIDEGradlePlugin : Plugin<Project> {
           logger.warn(
               "LogSender is disabled. Dependency will not be added to project '${project.path}'."
           )
+        }
+
+        if (findProperty(PROPERTY_QUICK_BUILD_ENABLED) == "true") {
+          logger.lifecycle("Applying Quick Build plugin to project '${project.path}'")
+          pluginManager.apply(Class.forName(QUICK_BUILD_PLUGIN_CLASS))
         }
       }
     }

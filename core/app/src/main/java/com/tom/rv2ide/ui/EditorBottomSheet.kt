@@ -288,6 +288,27 @@ constructor(
     binding.headerContainer.displayedChild = index
   }
 
+  /** 底部面板是否处于完全展开状态。 */
+  val isExpanded: Boolean
+    get() = behavior.state == BottomSheetBehavior.STATE_EXPANDED
+
+  /** 底部面板是否已完全展开并选中 [tab]。 */
+  fun isExpandedOn(tab: Int): Boolean =
+      behavior.state == BottomSheetBehavior.STATE_EXPANDED &&
+          binding.tabs.selectedTabPosition == tab
+
+  /** 展开底部面板并选中 [tab]。 */
+  fun expand(tab: Int) {
+    binding.tabs.getTabAt(tab)?.select()
+    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  }
+
+  /** 收起底部面板。 */
+  fun collapse() {
+    behavior.state = BottomSheetBehavior.STATE_COLLAPSED
+    binding.headerContainer.visibility = View.VISIBLE
+  }
+
   fun setActionText(text: CharSequence) {
     binding.bottomAction.actionText.text = text
   }

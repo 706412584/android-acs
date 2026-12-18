@@ -29,7 +29,8 @@ public enum ToolCategory {
     READ("read"),
     GENERATE("generate"),
     WRITE("write"),
-    SYSTEM("system");
+    SYSTEM("system"),
+    PLUGIN("plugin");
 
     private final String value;
 

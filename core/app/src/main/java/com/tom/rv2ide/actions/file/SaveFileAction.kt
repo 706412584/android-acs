@@ -23,7 +23,7 @@ import com.tom.rv2ide.actions.ActionData
 import com.tom.rv2ide.actions.EditorRelatedAction
 import com.tom.rv2ide.activities.editor.BaseEditorActivity
 import com.tom.rv2ide.models.SaveResult
-import com.tom.rv2ide.projects.internal.ProjectManagerImpl
+import com.tom.rv2ide.quickbuild.GenerateSourcesDeferral
 import com.tom.rv2ide.resources.R
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashSuccess
@@ -32,10 +32,13 @@ import org.slf4j.LoggerFactory
 /** @author Akash Yadav */
 class SaveFileAction(context: Context, override val order: Int) : EditorRelatedAction() {
 
-  override val id: String = "ide.editor.files.saveAll"
+  override val id: String = ID
   override var requiresUIThread: Boolean = false
 
   companion object {
+    /** 键位绑定引用的稳定 ID。 */
+    const val ID = "ide.editor.files.saveAll"
+
     private val log = LoggerFactory.getLogger(SaveFileAction::class.java)
   }
 
@@ -90,7 +93,9 @@ class SaveFileAction(context: Context, override val order: Int) : EditorRelatedA
 
       val saveResult = result.result
       if (saveResult.xmlSaved) {
-        ProjectManagerImpl.getInstance().generateSources()
+        // 02 Quick Build：资源保存后的 generateSources 走延后器——无会话时立即执行，活跃会话
+        // 期间合并延后到热重载管线空闲后执行（见 GenerateSourcesDeferral）。
+        GenerateSourcesDeferral.notifyResourceSaved()
       }
 
       if (saveResult.gradleSaved) {

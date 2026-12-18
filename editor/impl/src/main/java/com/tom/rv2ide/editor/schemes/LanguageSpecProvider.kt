@@ -82,4 +82,56 @@ object LanguageSpecProvider {
       ""
     }
   }
+
+  /**
+   * 插件语法（01 P1）：从插件 APK 的 [assets] 的 [queriesDir] 目录读取 `<name>.scm` 查询文件。
+   */
+  @JvmStatic
+  @JvmOverloads
+  fun getLanguageSpec(
+      assets: android.content.res.AssetManager,
+      queriesDir: String,
+      type: String,
+      lang: TSLanguage,
+      localsCaptureSpec: LocalsCaptureSpec = LocalsCaptureSpec.DEFAULT,
+  ): TreeSitterLanguageSpec {
+    val base = queriesDir.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+    val editorLangSpec =
+        TsLanguageSpec(
+            language = lang,
+            highlightScmSource = readPluginScheme(assets, base, type, "highlights"),
+            localsScmSource = readPluginScheme(assets, base, type, "locals"),
+            codeBlocksScmSource = readPluginScheme(assets, base, type, "blocks"),
+            bracketsScmSource = readPluginScheme(assets, base, type, "brackets"),
+            localsCaptureSpec = localsCaptureSpec,
+            predicates =
+                listOf(
+                    MatchPredicate,
+                    NotMatchPredicate,
+                    EqualPredicate,
+                    NotEqualPredicate,
+                    AnyOfPredicate,
+                ),
+        )
+    return TreeSitterLanguageSpec(
+        spec = editorLangSpec,
+        indentsQueryScm = readPluginScheme(assets, base, type, "indents"),
+    )
+  }
+
+  private fun readPluginScheme(
+      assets: android.content.res.AssetManager,
+      base: String,
+      type: String,
+      name: String,
+  ): String {
+    return try {
+      assets.open("$base$name.scm").reader().readText()
+    } catch (e: Exception) {
+      if (e !is FileNotFoundException) {
+        log.error("Failed to read plugin scheme file {} for type {}", name, type, e)
+      }
+      ""
+    }
+  }
 }

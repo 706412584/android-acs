@@ -65,6 +65,9 @@ abstract class Parameter<T>(
     @StringRes val description: Int?,
     val default: T,
     var constraints: List<ParameterConstraint>,
+    val tooltipTag: String? = null,
+    var id: Int? = null,
+    val nameStr: String? = null,
 ) {
 
   private val observers = hashSetOf<Observer<T>>()
@@ -210,11 +213,16 @@ abstract class ParameterBuilder<T> {
 
   @StringRes var description: Int? = null
   var default: T? = null
+  var tooltipTag: String? = null
 
   var constraints: List<ParameterConstraint> = emptyList()
 
+  var id: Int? = null
+  var nameStr: String? = null
+
   protected open fun validate() {
-    checkNotNull(name) { "Parameter must have a name" }
+    val nameAll: Any? = if (name != null) name else nameStr
+    checkNotNull(nameAll) { "Parameter must have a name" }
     checkNotNull(default) { "Parameter must have a default value" }
   }
 
@@ -226,12 +234,15 @@ class BooleanParameter(
     @StringRes description: Int?,
     default: Boolean,
     constraints: List<ParameterConstraint>,
-) : Parameter<Boolean>(name, description, default, constraints)
+    tooltipTag: String? = null,
+    id: Int? = null,
+    nameStr: String? = null,
+) : Parameter<Boolean>(name, description, default, constraints, tooltipTag, id, nameStr)
 
 class BooleanParameterBuilder : ParameterBuilder<Boolean>() {
 
   override fun build(): BooleanParameter {
-    return BooleanParameter(name!!, description, default!!, constraints)
+    return BooleanParameter(name!!, description, default!!, constraints, tooltipTag, id, nameStr)
   }
 }
 
@@ -254,7 +265,10 @@ abstract class TextFieldParameter<T>(
     val onStartIconClick: View.OnClickListener?,
     val onEndIconClick: View.OnClickListener?,
     constraints: List<ParameterConstraint>,
-) : Parameter<T>(name, description, default, constraints)
+    tooltipTag: String? = null,
+    id: Int? = null,
+    nameStr: String? = null,
+) : Parameter<T>(name, description, default, constraints, tooltipTag, id, nameStr)
 
 abstract class TextFieldParameterBuilder<T>(
     var startIcon: ((TextFieldParameter<T>) -> Int)? = null,
@@ -272,6 +286,9 @@ class StringParameter(
     onStartIconClick: View.OnClickListener?,
     onEndIconClick: View.OnClickListener?,
     constraints: List<ParameterConstraint>,
+    tooltipTag: String? = null,
+    id: Int? = null,
+    nameStr: String? = null,
 ) :
     TextFieldParameter<String>(
         name,
@@ -282,6 +299,9 @@ class StringParameter(
         onStartIconClick,
         onEndIconClick,
         constraints,
+        tooltipTag,
+        id,
+        nameStr,
     )
 
 class StringParameterBuilder : TextFieldParameterBuilder<String>() {
@@ -296,6 +316,9 @@ class StringParameterBuilder : TextFieldParameterBuilder<String>() {
         onStartIconClick = onStartIconClick,
         onEndIconClick = onEndIconClick,
         constraints = constraints,
+        tooltipTag = tooltipTag,
+        id = id,
+        nameStr = nameStr,
     )
   }
 }
@@ -311,6 +334,9 @@ class EnumParameter<T : Enum<*>>(
     constraints: List<ParameterConstraint>,
     val displayName: ((T) -> String)? = null,
     val filter: ((T) -> Boolean)? = null,
+    tooltipTag: String? = null,
+    id: Int? = null,
+    nameStr: String? = null,
 ) :
     TextFieldParameter<T>(
         name,
@@ -321,6 +347,9 @@ class EnumParameter<T : Enum<*>>(
         onStartIconClick,
         onEndIconClick,
         constraints,
+        tooltipTag,
+        id,
+        nameStr,
     ) {
 
   /** Get the display name for this [EnumParameter]. */
@@ -346,6 +375,9 @@ class EnumParameterBuilder<T : Enum<*>> : TextFieldParameterBuilder<T>() {
         constraints = constraints,
         displayName = displayName,
         filter = filter,
+        tooltipTag = tooltipTag,
+        id = id,
+        nameStr = nameStr,
     )
   }
 }
@@ -369,6 +401,7 @@ inline fun projectNameParameter(crossinline configure: StringParameterBuilder.()
       default = "My Application"
       startIcon = { R.drawable.ic_android }
       constraints = listOf(NONEMPTY)
+      tooltipTag = "setup.project.name"
 
       configure()
     }
@@ -379,6 +412,7 @@ inline fun packageNameParameter(crossinline configure: StringParameterBuilder.()
       default = "com.example.myapplication"
       startIcon = { R.drawable.ic_package }
       constraints = listOf(NONEMPTY, PACKAGE)
+      tooltipTag = "setup.package.name"
 
       configure()
     }
@@ -400,6 +434,7 @@ inline fun projectLanguageParameter(
       startIcon = {
         if (it.value == Kotlin) R.drawable.ic_language_kotlin else R.drawable.ic_language_java
       }
+      tooltipTag = "setup.project.language"
 
       configure()
     }
@@ -437,6 +472,7 @@ inline fun minSdkParameter(crossinline configure: EnumParameterBuilder<Sdk>.() -
       default = Sdk.Lollipop
       displayName = Sdk::displayName
       startIcon = { R.drawable.ic_min_sdk }
+      tooltipTag = "setup.min.sdk"
 
       configure()
     }
@@ -445,6 +481,7 @@ inline fun useKtsParameter(crossinline configure: BooleanParameterBuilder.() -> 
     booleanParameter {
       name = string.msg_use_kts
       default = true
+      tooltipTag = "setup.use.kts"
 
       configure()
     }
@@ -453,6 +490,15 @@ inline fun useNdkParameter(crossinline configure: BooleanParameterBuilder.() -> 
     booleanParameter {
       name = string.msg_use_ndk
       default = false
+
+      configure()
+    }
+
+inline fun initGitParameter(crossinline configure: BooleanParameterBuilder.() -> Unit = {}) =
+    booleanParameter {
+      name = string.initialize_git_repository
+      default = false
+      tooltipTag = "setup.init.git"
 
       configure()
     }

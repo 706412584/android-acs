@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+</head>
+<body>
+  {% include "acs-nav.peb" %}
+  <h1>{{ title }}</h1>
+  <div>{{ body }}</div>
+</body>
+</html>

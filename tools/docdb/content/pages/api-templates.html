@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.templates</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.templates</h1>
+  <p>1 source file(s), 1 type(s), 18 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="cgttemplatebuilder">
+    <h2>CgtTemplateBuilder</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/templates/CgtTemplateBuilder.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class CgtTemplateBuilder( private val templateName: String, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun addCheckboxParameter( label: String, identifier: String, default: Boolean = false, ) = apply {</code></li>
+      <li><code>fun addStaticFile( path: String, bytes: ByteArray, ) = apply {</code></li>
+      <li><code>fun addStaticFile( path: String, content: String, ) = apply {</code></li>
+      <li><code>fun addStaticFile( path: String, inputStream: InputStream, ) = apply {</code></li>
+      <li><code>fun addStaticFromAssets( path: String, assetPath: String, context: PluginContext, ) = apply {</code></li>
+      <li><code>fun addTemplateFile( path: String, content: String, ) = apply {</code></li>
+      <li><code>fun addTemplateFromAssets( path: String, assetPath: String, context: PluginContext, ) = apply {</code></li>
+      <li><code>fun addTextParameter( label: String, identifier: String, default: String? = null, ) = apply {</code></li>
+      <li><code>fun build(outputDir: File): File {</code></li>
+      <li><code>fun defaultSaveLocation(path: String) = apply { this.defaultSaveLocation = path }</code></li>
+      <li><code>fun description(desc: String) = apply { this.description = desc }</code></li>
+      <li><code>fun showLanguageOption() = apply { this.showLanguage = true }</code></li>
+      <li><code>fun showMinSdkOption() = apply { this.showMinSdk = true }</code></li>
+      <li><code>fun showPackageNameOption() = apply { this.showPackageName = true }</code></li>
+      <li><code>fun thumbnail(bytes: ByteArray) = apply { this.thumbnail = bytes }</code></li>
+      <li><code>fun thumbnailFromAssets( assetPath: String, context: PluginContext, ) = apply {</code></li>
+      <li><code>fun tooltipTag(tag: String) = apply { this.tooltipTag = tag }</code></li>
+      <li><code>fun version(ver: String) = apply { this.version = ver }</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

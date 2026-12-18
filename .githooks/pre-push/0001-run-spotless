@@ -1,0 +1,10 @@
+#!/bin/sh
+# pre-push：运行 spotlessCheck；失败时提示本地 spotlessApply 修复（07b 阶段 5）。
+set -e
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+if [ -x ./gradlew ]; then
+  ./gradlew spotlessCheck --offline --no-daemon --quiet
+else
+  echo "gradlew not found; skipping spotlessCheck"
+fi

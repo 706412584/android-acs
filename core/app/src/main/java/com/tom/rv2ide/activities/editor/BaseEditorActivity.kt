@@ -77,6 +77,7 @@ import com.google.android.material.tabs.TabLayout.Tab
 import com.tom.rv2ide.R
 import com.tom.rv2ide.R.string
 import com.tom.rv2ide.actions.ActionItem.Location.EDITOR_FILE_TABS
+import com.tom.rv2ide.activities.MainActivity
 import com.tom.rv2ide.adapters.DiagnosticsAdapter
 import com.tom.rv2ide.adapters.SearchListAdapter
 import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
@@ -85,6 +86,13 @@ import com.tom.rv2ide.artificial.agent.host.ActivityHost
 import com.tom.rv2ide.databinding.ActivityEditorBinding
 import com.tom.rv2ide.databinding.ContentEditorBinding
 import com.tom.rv2ide.databinding.LayoutDiagnosticInfoBinding
+import com.tom.rv2ide.deeplink.ConsumedRequests
+import com.tom.rv2ide.deeplink.DeepLinkRequest
+import com.tom.rv2ide.deeplink.PendingFileRequest
+import com.tom.rv2ide.deeplink.getDeepLinkRequest
+import com.tom.rv2ide.deeplink.getParcelableArrayListCompat
+import com.tom.rv2ide.deeplink.getPendingFileRequest
+import com.tom.rv2ide.deeplink.projectsRoot
 import com.tom.rv2ide.events.InstallationResultEvent
 import com.tom.rv2ide.fragments.SearchResultFragment
 import com.tom.rv2ide.fragments.sidebar.EditorSidebarFragment
@@ -123,6 +131,7 @@ import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.InstallationResultHandler.onResult
 import com.tom.rv2ide.utils.IntentUtils
 import com.tom.rv2ide.utils.MemoryUsageWatcher
+import com.tom.rv2ide.utils.isDeepLinkTargetOfOpenProject
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashInfo
 import com.tom.rv2ide.utils.flashSuccess
@@ -193,6 +202,13 @@ abstract class BaseEditorActivity :
   var isDestroying = false
     protected set
 
+  /**
+   * onCreate 中因深链目标与当前项目不匹配而转发回 MainActivity 并提前 finish 的实例。
+   * 这类实例从未完成初始化，销毁时不得执行进程级清理（否则会拆掉存活编辑器的会话、LSP 与全局服务）。
+   */
+  protected var abortedOnCreateForDeepLink = false
+    protected set
+
   /** Editor activity's [CoroutineScope] for executing tasks in the background. */
   protected val editorActivityScope = CoroutineScope(Dispatchers.Default)
 
@@ -200,6 +216,43 @@ abstract class BaseEditorActivity :
 
   var uiDesignerResultLauncher: ActivityResultLauncher<Intent>? = null
   val editorViewModel by viewModels<EditorViewModel>()
+
+  /** 编辑器侧已消费的深链请求（抗进程死亡后系统重投递的启动 Intent）。 */
+  protected val consumedDeepLinkRequests = ConsumedRequests<DeepLinkRequest>()
+
+  /** 已消费/已应用的待应用文件请求。 */
+  protected val consumedFileRequests = ConsumedRequests<PendingFileRequest>()
+
+  /**
+   * 把 [request] 挂到 [target]（通常是本 Activity 的 intent）上，供 `postProjectInit` 延迟读取。
+   * 先从未消费集合移除：故意重新 arm 的等值请求不应被误认为早先已应用而跳过。
+   */
+  protected fun armPendingFileRequest(target: Intent, request: PendingFileRequest) {
+    consumedFileRequests.remove(request)
+    target.putExtra(PendingFileRequest.EXTRA_KEY, request)
+  }
+
+  /**
+   * 从本 Activity 的 intent 取出并清除待应用文件请求，同时记录已消费（用于进程死亡重投递去重）。
+   * 无待应用请求或已被消费过时返回 null。
+   */
+  protected fun drainPendingFileRequest(): PendingFileRequest? {
+    val currentIntent = intent ?: return null
+    val request = currentIntent.getPendingFileRequest() ?: return null
+    val alreadyConsumed = request in consumedFileRequests
+    consumedFileRequests.add(request)
+    currentIntent.removeExtra(PendingFileRequest.EXTRA_KEY)
+    return request.takeUnless { alreadyConsumed }
+  }
+
+  /** 在主线程执行 [drainPendingFileRequest]（同步回调可能来自后台线程时使用）。 */
+  protected fun drainPendingFileRequestOnMain() {
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+      drainPendingFileRequest()
+    } else {
+      com.tom.rv2ide.tasks.runOnUiThread { drainPendingFileRequest() }
+    }
+  }
 
   /**
    * 项目标签数据层。
@@ -368,6 +421,9 @@ abstract class BaseEditorActivity :
    * 用户点标签时意图明确，不应被旧状态覆盖。
    */
   const val EXTRA_PROJECT_PATH = "extra_projectPath"
+
+  private const val KEY_CONSUMED_DEEP_LINK_REQUESTS = "saved_consumedDeepLinkRequests"
+  private const val KEY_CONSUMED_FILE_REQUESTS = "saved_consumedFileRequests"
 
   const val KEY_AUTO_SAVE_ENABLED = "auto_save_enabled"
     private const val BOTTOM_SHEET_HIDE_REASON_EDITOR_SEARCH = "editor_search_overlay"
@@ -699,7 +755,7 @@ abstract class BaseEditorActivity :
   }
 
   protected open fun postDestroy() {
-    if (isDestroying) {
+    if (isDestroying && !abortedOnCreateForDeepLink) {
       Lookup.getDefault().unregisterAll()
       ApiVersionsRegistry.getInstance().clear()
       ResourceTableRegistry.getInstance().clear()
@@ -764,6 +820,15 @@ override fun onApplySystemBarInsets(insets: Insets) {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    // 先恢复已消费集合：进程死亡重建时系统原样重投递启动 Intent，已消费的深链/文件请求
+    // 不能再触发一次导航（配置变更重建也经此保留）。
+    consumedDeepLinkRequests.restore(
+        savedInstanceState?.getParcelableArrayListCompat<DeepLinkRequest>(
+            KEY_CONSUMED_DEEP_LINK_REQUESTS))
+    consumedFileRequests.restore(
+        savedInstanceState?.getParcelableArrayListCompat<PendingFileRequest>(
+            KEY_CONSUMED_FILE_REQUESTS))
+
     enableEdgeToEdge()
     WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -779,6 +844,44 @@ override fun onApplySystemBarInsets(insets: Insets) {
       intentProjectPath != null -> openProjectSession(intentProjectPath)
       savedProjectPath != null -> openProjectSession(savedProjectPath)
       else -> {}
+    }
+
+    // 深链到达编辑器侧：DeepLinkActivity 只在认为已有存活编辑器实例时才路由到这里，
+    // 但该判断可能过期（任务栈不匹配时系统会新建实例）。新实例若指向别的项目，转发回
+    // MainActivity 处理；同项目则把文件请求挂到 intent，待项目同步完成后应用。
+    val launchIntent = intent
+    val deepLinkRequest =
+        launchIntent?.getDeepLinkRequest()?.takeUnless { it in consumedDeepLinkRequests }
+    val openProjectPath =
+        runCatching { ProjectManagerImpl.getInstance().projectDirPath }.getOrDefault("")
+    if (deepLinkRequest != null) {
+      val deepLinkTargetsAnotherProject =
+          !isDeepLinkTargetOfOpenProject(openProjectPath, deepLinkRequest.projectName, projectsRoot())
+      if (openProjectPath.isBlank() || deepLinkTargetsAnotherProject) {
+        log.warn("Deep link target does not match the open project; forwarding to MainActivity")
+        abortedOnCreateForDeepLink = true
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+              putExtra(DeepLinkRequest.EXTRA_KEY, deepLinkRequest)
+              // 标记为回传而非新点击，MainActivity 只对回传应用 consumed 门禁。
+              putExtra(DeepLinkRequest.EXTRA_REFORWARDED_DEEP_LINK, true)
+              addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        finish()
+        return
+      }
+      if (launchIntent != null) {
+        deepLinkRequest.fileRequest?.let { armPendingFileRequest(launchIntent, it) }
+        consumedDeepLinkRequests.add(deepLinkRequest)
+        launchIntent.removeExtra(DeepLinkRequest.EXTRA_KEY)
+      }
+    } else if (launchIntent != null) {
+      // MainActivity.openProject 携带的 PendingFileRequest：进程死亡重投递的已消费请求直接清掉。
+      launchIntent.getPendingFileRequest()?.let { pending ->
+        if (pending in consumedFileRequests) {
+          launchIntent.removeExtra(PendingFileRequest.EXTRA_KEY)
+        }
+      }
     }
 
     // 捕获本编辑器所属项目：onPause 里会话会先关闭，之后写 openedFiles 缓存时
@@ -1114,6 +1217,12 @@ override fun onApplySystemBarInsets(insets: Insets) {
   }
 
   /**
+   * 深链 `onNewIntent` 钩子；由 [EditorHandlerActivity] 实现具体路由。
+   * 返回 true 表示本 intent 已由深链逻辑处理（包括 setIntent），基类不再按普通切项目处理。
+   */
+  protected open fun handleDeepLinkNewIntent(intent: Intent): Boolean = false
+
+  /**
    * 收到新的导航意图（多标签页切项目）。
    *
    * <p>`MainActivity.openProject` 用 `SINGLE_TOP` 启动编辑器，已存在时走这里。必须先
@@ -1121,13 +1230,16 @@ override fun onApplySystemBarInsets(insets: Insets) {
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    if (handleDeepLinkNewIntent(intent)) {
+      return
+    }
     setIntent(intent)
 
     val path = intent.getStringExtra(EXTRA_PROJECT_PATH) ?: return
     // 外部可能直接改了会话表（MainActivity 在启动前调用了 switchTo/openSession），
     // 所以先同步标签列表。
     editorTabsViewModel.refresh()
-    switchProjectTab(path)
+    switchProjectTab(path, pendingFileRequest = intent.getPendingFileRequest())
   }
 
   override fun onResume() {
@@ -1213,6 +1325,11 @@ override fun onApplySystemBarInsets(insets: Insets) {
     (editorViewModel.projectDir ?: IProjectManager.getInstance().projectDirOrNull)
         ?.absolutePath
         ?.let { outState.putString(KEY_PROJECT_PATH, it) }
+    // 已消费集合随实例状态持久化，防止进程死亡重投递再次导航。
+    outState.putParcelableArrayList(
+        KEY_CONSUMED_DEEP_LINK_REQUESTS, consumedDeepLinkRequests.toSavedList())
+    outState.putParcelableArrayList(
+        KEY_CONSUMED_FILE_REQUESTS, consumedFileRequests.toSavedList())
     super.onSaveInstanceState(outState)
   }
 
@@ -1590,10 +1707,16 @@ override fun onApplySystemBarInsets(insets: Insets) {
   private fun onBuildStatusChanged() {
     log.debug(
         "onBuildStatusChanged: isInitializing: ${editorViewModel.isInitializing}, " +
-            "isBuildInProgress: ${editorViewModel.isBuildInProgress}"
+            "isBuildInProgress: ${editorViewModel.isBuildInProgress}, " +
+            "isInternalBuildInProgress: ${editorViewModel.isInternalBuildInProgress}"
     )
     Initialization.setInitializing(editorViewModel.isInitializing)
-    val visible = editorViewModel.isBuildInProgress || editorViewModel.isInitializing
+    // 02 Quick Build：内部构建（proxy app 构建）也显示进度条，但不算用户自己的构建
+    // （Run 按钮的取消态读 isBuildInProgress，不会被它触发）。
+    val visible =
+        editorViewModel.isBuildInProgress ||
+            editorViewModel.isInternalBuildInProgress ||
+            editorViewModel.isInitializing
     content.progressIndicator.visibility = if (visible) View.VISIBLE else View.GONE
     invalidateOptionsMenu()
   }
@@ -1638,7 +1761,11 @@ override fun onApplySystemBarInsets(insets: Insets) {
    * 相同的路径：清空文件标签 → 重新初始化项目 → `onStart` 从 `.acside` 缓存恢复文件。
    * S3 才改成保留每个标签的视图实例。
    */
-  private fun switchProjectTab(targetPath: String, saveCurrent: Boolean = true) {
+  protected fun switchProjectTab(
+      targetPath: String,
+      saveCurrent: Boolean = true,
+      pendingFileRequest: PendingFileRequest? = null,
+  ) {
     val manager = ProjectManagerImpl.getInstance()
     if (isDisplayingProject(targetPath)) {
       // 编辑器已经在这个项目上——但不能直接 return。
@@ -1650,6 +1777,9 @@ override fun onApplySystemBarInsets(insets: Insets) {
       // 因此这里必须把活跃指针对齐回编辑器实际所在的项目。
       manager.switchTo(targetPath)
       editorTabsViewModel.refresh()
+      pendingFileRequest?.let {
+        (this as? EditorHandlerActivity)?.applyDeepLinkFileRequestForCurrentProject(it)
+      }
       return
     }
 
@@ -1670,6 +1800,9 @@ override fun onApplySystemBarInsets(insets: Insets) {
     handler.doCloseAll {
       isSwitchingProjectTab = true
       try {
+        // 深链切换：只有切换真正提交（用户未取消未保存确认）后才把文件请求挂到 intent，
+        // 避免取消后残留的 extra 在之后某次同步完成时误触发。
+        pendingFileRequest?.let { armPendingFileRequest(intent, it) }
         applyProjectSwitch(targetPath)
       } finally {
         isSwitchingProjectTab = false
@@ -1686,6 +1819,12 @@ override fun onApplySystemBarInsets(insets: Insets) {
     val manager = ProjectManagerImpl.getInstance()
     val handler = this as? EditorHandlerActivity ?: return
 
+    // 02 Quick Build：会话管理器是进程级单会话，provisioner 每次构建重新读当前项目路径；
+    // 切项目前先 teardown 旧项目的会话/预构建，避免它继续对着新项目跑。
+    com.tom.rv2ide.quickbuild.QuickBuildGraphWarmUp.INSTANCE
+        .sessionManagerOrNull
+        ?.restartSession()
+
     try {
       // 目标项目可能还没打开（从「＋」新建标签）：这里才建立会话。
       // 放在切换内部而不是调用方，是为了让「注册表指针变更」与「编辑器真正切过去」
@@ -1700,10 +1839,13 @@ override fun onApplySystemBarInsets(insets: Insets) {
           manager.allSessions().map { it.id })
 
       editorViewModel.projectDir = File(targetPath)
+      // 01 P1：多标签页切换项目时向插件回报（PluginWorkspaceEvents 会自动先报旧项目关闭）。
+      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.projectOpened(File(targetPath))
       editorTabsViewModel.refresh()
 
       editorViewModel.isInitializing = false
       editorViewModel.isBuildInProgress = false
+      editorViewModel.isInternalBuildInProgress = false
       // 新项目的文件列表要重新参与 onPause 的缓存写入。
       handler.onProjectSwitched()
 
@@ -1949,6 +2091,10 @@ override fun onApplySystemBarInsets(insets: Insets) {
     // 关闭非活跃标签：不碰编辑器状态，只关会话并刷新标签条。
     if (!isActive) {
       manager.closeSession(targetPath)
+      // 02 Quick Build：关闭标签时若 Quick Build 会话正对着它，一并 teardown。
+      com.tom.rv2ide.quickbuild.QuickBuildGraphWarmUp.INSTANCE
+          .sessionManagerOrNull
+          ?.restartSession()
       editorTabsViewModel.refresh()
       return
     }
@@ -1965,6 +2111,10 @@ override fun onApplySystemBarInsets(insets: Insets) {
     (this as? EditorHandlerActivity)?.doCloseAll {
       (this as? EditorHandlerActivity)?.saveOpenedFiles()
       manager.closeSession(targetPath)
+      // 02 Quick Build：关闭当前标签时 teardown Quick Build 会话（随后的切换会重新开始）。
+      com.tom.rv2ide.quickbuild.QuickBuildGraphWarmUp.INSTANCE
+          .sessionManagerOrNull
+          ?.restartSession()
 
       val next = manager.activeSession()
       if (next == null) {
@@ -1979,6 +2129,7 @@ override fun onApplySystemBarInsets(insets: Insets) {
 
   private fun setupViews() {
     editorViewModel._isBuildInProgress.observe(this) { onBuildStatusChanged() }
+    editorViewModel._isInternalBuildInProgress.observe(this) { onBuildStatusChanged() }
     editorViewModel._isInitializing.observe(this) { onBuildStatusChanged() }
     editorViewModel._statusText.observe(this) { content.bottomSheet.setStatus(it.first, it.second) }
 

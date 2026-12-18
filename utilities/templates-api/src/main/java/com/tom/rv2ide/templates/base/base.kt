@@ -46,6 +46,7 @@ import com.tom.rv2ide.templates.TextFieldWidget
 import com.tom.rv2ide.templates.base.util.getNewProjectName
 import com.tom.rv2ide.templates.base.util.moduleNameToDir
 import com.tom.rv2ide.templates.enumParameter
+import com.tom.rv2ide.templates.initGitParameter
 import com.tom.rv2ide.templates.minSdkParameter
 import com.tom.rv2ide.templates.packageNameParameter
 import com.tom.rv2ide.templates.projectLanguageParameter
@@ -79,7 +80,9 @@ internal fun getLastSaveLocation(context: Context?): String {
       e.printStackTrace()
     }
   }
-  return Environment.PROJECTS_DIR.absolutePath
+  return (Environment.PROJECTS_DIR
+          ?: File(System.getProperty("java.io.tmpdir"), "AndroidIDEProjects"))
+      .absolutePath
 }
 
 /** Save the last save location to acside.properties */
@@ -256,6 +259,132 @@ inline fun baseProject(
 
           // build.gradle[.kts] - Call this LAST after modules have been processed
           buildGradle()
+        }
+
+        block()
+      }
+      .build() as ProjectTemplate
+}
+
+/**
+ * Setup base files for zip project templates (`.cgt`).
+ *
+ * Adapted from CodeOnTheGo `templates-api/.../base/base.kt:baseZipProject` to AndroidIDE-ACS's
+ * constants, resources, SDK and `Environment` APIs.
+ *
+ * @param block Function to configure the template.
+ */
+inline fun baseZipProject(
+    projectName: StringParameter = projectNameParameter(),
+    packageName: StringParameter = packageNameParameter(),
+    useKts: BooleanParameter = useKtsParameter(),
+    initGit: BooleanParameter = initGitParameter(),
+    minSdk: EnumParameter<Sdk> = minSdkParameter(),
+    language: EnumParameter<Language> = projectLanguageParameter(),
+    projectVersionData: ProjectVersionData = ProjectVersionData(),
+    isToml: Boolean = false,
+    showUseKts: Boolean = false,
+    showInitGit: Boolean = true,
+    showMinSdk: Boolean = true,
+    showLanguage: Boolean = true,
+    showPackageName: Boolean = true,
+    defaultSaveLocation: String? = null,
+    crossinline block: ProjectTemplateBuilder.() -> Unit,
+): ProjectTemplate {
+  return ProjectTemplateBuilder()
+      .apply {
+
+        if (showPackageName) {
+          projectName.observe { name ->
+            val newPackage = AndroidUtils.appNameToPackageName(name.value, packageName.value)
+            packageName.setValue(newPackage)
+          }
+        }
+
+        val saveDir =
+            if (defaultSaveLocation != null) {
+              File(defaultSaveLocation).also { Environment.mkdirIfNotExits(it) }
+            } else {
+              val projectsDir =
+                  Environment.PROJECTS_DIR
+                      ?: File(System.getProperty("java.io.tmpdir"), "AndroidIDEProjects")
+                          .also { Environment.PROJECTS_DIR = it }
+              Environment.mkdirIfNotExits(projectsDir)
+              projectsDir
+            }
+
+        val saveLocation = stringParameter {
+          name = R.string.wizard_save_location
+          default = saveDir.absolutePath
+          endIcon = { R.drawable.ic_folder }
+          constraints = listOf(NONEMPTY, DIRECTORY, EXISTS)
+          tooltipTag = "setup.save.location"
+        }
+
+        projectName.doBeforeCreateView {
+          it.setValue(getNewProjectName(saveLocation.value, projectName.value))
+        }
+
+        widgets(TextFieldWidget(projectName))
+        if (showPackageName) widgets(TextFieldWidget(packageName))
+        widgets(TextFieldWidget(saveLocation))
+
+        if (showLanguage) {
+          widgets(SpinnerWidget(language))
+        }
+
+        if (showMinSdk) {
+          widgets(SpinnerWidget(minSdk))
+        }
+
+        if (showUseKts) {
+          widgets(CheckBoxWidget(useKts))
+        }
+
+        if (showInitGit) {
+          widgets(CheckBoxWidget(initGit))
+        }
+
+        preRecipe = {
+          this@apply._executor = this
+
+          if (!showUseKts) {
+            useKts.setValue(true, notify = false)
+          }
+
+          if (!showInitGit) {
+            initGit.setValue(false, notify = false)
+          }
+
+          this@apply._data =
+              ProjectTemplateData(
+                  projectName.value,
+                  File(saveLocation.value, projectName.value),
+                  projectVersionData,
+                  language = if (showLanguage) language.value else null,
+                  useKts = useKts.value,
+                  initGit = initGit.value,
+                  useToml = isToml,
+              )
+
+          if (data.projectDir.exists() && data.projectDir.listFiles()?.isNotEmpty() == true) {
+            throw IllegalArgumentException("Project directory already exists")
+          }
+
+          setDefaultModuleData(
+              ModuleTemplateData(
+                  ":app",
+                  appName = data.name,
+                  packageName.value,
+                  data.moduleNameToDir(":app"),
+                  type = AndroidApp,
+                  language = if (showLanguage) language.value else null,
+                  minSdk = if (showMinSdk) minSdk.value else null,
+                  useKts = data.useKts,
+                  useToml = isToml,
+                  initGit = initGit.value,
+              )
+          )
         }
 
         block()

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AndroidIDE-ACS Help</title>
+</head>
+<body>
+  {% include "acs-nav.peb" %}
+  <h1>AndroidIDE-ACS Help</h1>
+  <ul>
+  {% for page in pages %}
+    <li><a href="{{ page.path }}">{{ page.title }}</a></li>
+  {% endfor %}
+  </ul>
+</body>
+</html>

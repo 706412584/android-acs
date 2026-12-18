@@ -34,6 +34,19 @@ import java.util.function.Supplier;
  * 系服务商）走它。未注册的类型回退到 OpenAI 兼容协议——那是最通用的形态。
  */
 public final class ModelProtocolFactory {
+
+    /** 插件后端协议解析器：返回非 null 时优先于内置协议（09 阶段 1）。 */
+    public interface Resolver {
+        ModelProtocol resolve(ModelConfig config);
+    }
+
+    private static volatile Resolver pluginResolver;
+
+    /** 由 app 层装配插件后端解析器；传 null 清除。 */
+    public static void setPluginResolver(Resolver resolver) {
+        pluginResolver = resolver;
+    }
+
     private final Map<ModelProtocolType, Supplier<ModelProtocol>> registry = new HashMap<>();
 
     public ModelProtocolFactory() {
@@ -55,5 +68,24 @@ public final class ModelProtocolFactory {
             return supplier.get();
         }
         return new OpenAiCompatibleProtocol();
+    }
+
+    /**
+     * 带配置的创建入口：插件后端配置（`plugin:` 前缀）交给已安装的解析器，
+     * 其余回退到按协议类型创建的内置协议。
+     */
+    public ModelProtocol create(ModelProtocolType type, ModelConfig config) {
+        Resolver resolver = pluginResolver;
+        if (resolver != null && config != null) {
+            try {
+                ModelProtocol plugin = resolver.resolve(config);
+                if (plugin != null) {
+                    return plugin;
+                }
+            } catch (RuntimeException ignored) {
+                // 插件解析失败回退内置协议，避免阻断普通对话。
+            }
+        }
+        return create(type);
     }
 }

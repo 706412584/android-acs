@@ -315,6 +315,47 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     binding.resetTemplates.visibility = if (empty) View.VISIBLE else View.GONE
   }
 
+  private val templateInputs = mutableMapOf<Parameter<*>, () -> Any>()
+
+  private fun bindTemplateInputs(template: Template) = with(binding.templateParameters) {
+    removeAllViews()
+    templateInputs.clear()
+    val params = (template as? CgtTemplateAdapter)?.userParameters.orEmpty()
+    visibility = if (params.isEmpty()) View.GONE else View.VISIBLE
+    if (params.isEmpty()) return@with
+    val ui = com.tom.rv2ide.ui.WorkspaceViews(context)
+    addView(ui.label(getString(R.string.ws_template_options), 14, colors.hot, true).apply {
+      setPadding(0, colors.dp(14), 0, colors.dp(6))
+    })
+    params.forEachIndexed { index, param ->
+      val title = param.nameStr.orEmpty().ifBlank { getString(R.string.ws_parameter, index + 1) }
+      when (param) {
+        is StringParameter -> {
+          val box = TextInputLayout(context, null, com.google.android.material.R.attr.textInputOutlinedStyle)
+          val input = com.google.android.material.textfield.TextInputEditText(box.context).apply {
+            isSingleLine = true
+            setText(param.default)
+          }
+          box.hint = title
+          box.addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+          colors.field(box)
+          addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = colors.dp(8) })
+          templateInputs[param] = { input.text.toString() }
+        }
+        is BooleanParameter -> {
+          val toggle = com.google.android.material.materialswitch.MaterialSwitch(context).apply {
+            text = title
+            isChecked = param.default
+            minHeight = colors.dp(48)
+            setTextColor(colors.ink)
+          }
+          addView(toggle, -1, -2)
+          templateInputs[param] = { toggle.isChecked }
+        }
+      }
+    }
+  }
+
   private fun setupButtons(ctx: Context) {
     binding.backButton.setOnClickListener { showTemplatePage() }
     binding.changeTemplate.setOnClickListener { showTemplatePage() }
@@ -324,6 +365,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       val template = selectedTemplate ?: return@setOnClickListener
       if (configuredTemplate !== template) {
         template.configureOptions()
+        bindTemplateInputs(template)
         configuredTemplate = template
       }
       syncOptionsFromInputs()
@@ -600,7 +642,8 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     TemplateProjectCreator.create(
         ctx,
         TemplateProjectCreator.Request(
-            template = template,
+            template = if (template is CgtTemplateAdapter && templateInputs.isNotEmpty())
+                template.withInputs(templateInputs.mapValues { it.value() }) else template,
             projectName = proj,
             packageName = pkg,
             displayName = displayName,
@@ -743,6 +786,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
 
   override fun onDestroyView() {
     super.onDestroyView()
+    templateInputs.clear()
     configuredTemplate = null
     _binding = null
   }

@@ -276,6 +276,16 @@ final class ConversationPersistingListener implements AgentEvent.Listener {
           }
         }
         break;
+      case STREAM_RETRYING:
+      case KEY_SWITCHED:
+        // 重发（断流重试或换 key）会产生全新的回答：丢弃上一尝试的正文/推理缓冲，
+        // 否则 TURN_FINISHED 会把两段内容拼进同一条历史消息。
+        synchronized (this) {
+          textBuffer.setLength(0);
+          reasoningBuffer.setLength(0);
+          lastAction = "";
+        }
+        break;
       case TURN_FINISHED:
         if (deferAssistantPersistence
             && (event.getToolCalls() == null || event.getToolCalls().isEmpty())) {

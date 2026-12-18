@@ -1,0 +1,63 @@
+name: Documentation DB
+
+# 04 Phase 4：离线文档数据库工具链门禁（API 参考页生成校验 → 构建 → 校验 → 打包）。
+# 只处理 tools/docdb 与 plugin-api 快照的变更；发布仍走 Release 三源同步流程。
+on:
+  push:
+    paths:
+      - 'tools/docdb/**'
+      - 'plugin-api/api/plugin-api.snapshot.txt'
+  pull_request:
+    paths:
+      - 'tools/docdb/**'
+      - 'plugin-api/api/plugin-api.snapshot.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docdb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docdb:
+    name: Build, verify and pack documentation.db
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install tools
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y brotli
+          python -m pip install --upgrade pip pyyaml
+
+      - name: Check Plugin API reference pages are up to date
+        run: python tools/docdb/gen_api_reference.py --check
+
+      - name: Build documentation.db
+        run: python tools/docdb/build.py --out build/docdb/documentation.db
+
+      - name: Verify database
+        run: python tools/docdb/verify.py build/docdb/documentation.db
+
+      - name: Pack (.br + sha256)
+        run: python tools/docdb/pack.py build/docdb/documentation.db
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docdb
+          path: |
+            build/docdb/documentation.db
+            build/docdb/documentation.db.br
+            build/docdb/documentation.db.br.sha256

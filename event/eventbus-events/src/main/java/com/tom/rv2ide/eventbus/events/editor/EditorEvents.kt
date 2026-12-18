@@ -27,3 +27,10 @@ import com.tom.rv2ide.eventbus.events.Event
  * the content with the updated color schemes.
  */
 class ColorSchemeInvalidatedEvent : Event()
+
+/**
+ * 01 P2：插件语言贡献（tree-sitter 语法 / 外部语言服务器）发生变化。
+ *
+ * <p>编辑器收到后重新选择当前文件的语言，使新注册/注销的插件语言立即生效。
+ */
+class PluginLanguagesChangedEvent : Event()

@@ -86,6 +86,21 @@ public final class AgentSession {
   public static final long DEFAULT_TIME_BUDGET_MS = 0L;
 
   private final ModelClient modelClient;
+
+  /**
+   * 多 key 轮换的每尝试配置来源；null = 单 key（旧行为）。
+   *
+   * <p>volatile：由 Orchestrator 在会话创建后注入，运行中只读。轮换状态在
+   * {@code KeyPool} 里（进程级共享），此处只持有入口。
+   */
+  private volatile com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource;
+
+  /** 注入多 key 轮换来源；传 null 恢复单 key 行为。 */
+  public void setAttemptConfigSource(
+      com.tom.rv2ide.ai.protocol.AttemptConfigSource source) {
+    this.attemptConfigSource = source;
+  }
+
   private final ToolRegistry registry;
   private final ToolExecutor executor;
   private final long timeBudgetMs;
@@ -999,11 +1014,15 @@ public final class AgentSession {
         new ModelRequestOptions(reasoningEffort == null ? "" : reasoningEffort, false, nativeToolList);
 
     // 把重试通知转成事件发给 UI：UI 收到后必须丢弃本轮已渲染的部分输出，
-    // 否则重发产生的新回答会与旧的部分内容在列表里并存。
+    // 否则重发产生的新回答会与旧的部分内容在列表里并存。换 key 同理。
+    com.tom.rv2ide.ai.protocol.AttemptConfigSource configSource = attemptConfigSource;
     com.tom.rv2ide.ai.protocol.ModelClient.RetryListener retryListener =
         listener == null
             ? null
-            : (attempt, maxAttempts, delayMs, cause) ->
+            : new com.tom.rv2ide.ai.protocol.ModelClient.RetryListener() {
+              @Override
+              public void onRetrying(
+                  int attempt, int maxAttempts, long delayMs, ModelCompletionException cause) {
                 emit(
                     listener,
                     AgentEvent.streamRetrying(
@@ -1011,9 +1030,23 @@ public final class AgentSession {
                         maxAttempts,
                         delayMs,
                         cause == null ? "" : cause.getMessage()));
+              }
+
+              @Override
+              public void onKeySwitched(
+                  int switchIndex,
+                  int maxSwitches,
+                  String fromKeyLabel,
+                  String toKeyLabel,
+                  ModelCompletionException cause) {
+                emit(
+                    listener,
+                    AgentEvent.keySwitched(switchIndex, maxSwitches, fromKeyLabel, toKeyLabel));
+              }
+            };
 
     return modelClient.stream(
-        config, messages, callback, cancellationToken, options, retryListener);
+        config, messages, callback, cancellationToken, options, retryListener, configSource);
   }
 
   /**

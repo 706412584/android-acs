@@ -438,7 +438,7 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
         StringBuilder builder = new StringBuilder();
         builder.append("URL: ").append(url == null ? "" : url).append('\n');
         builder.append("Status: ").append(code).append("\n\n");
-        builder.append("Request headers:\n").append(headers == null ? "{}" : headers.toString()).append("\n\n");
+        builder.append("Request headers:\n").append(redactHeaders(headers)).append("\n\n");
         // **请求体必须截断**：多模态请求的 body 含全部历史与图片 base64，可达几十 MB
         // 且是**单行**文本。原样写进日志会把这一行送进 IDE 日志视图的编辑器测量——
         // 实测单行 MB 级文本的 sora 文本测量耗时 1.4 秒（主线程完全卡死），而重试路径
@@ -452,6 +452,37 @@ abstract class AbstractHttpModelProtocol implements ModelProtocol {
         builder.append("Request body (truncated):\n").append(bodyHead(body)).append("\n\n");
         builder.append("Response:\n").append(truncateForLog(response == null ? "" : response));
         ErrorLog.record(type, throwable == null ? type : throwable.getMessage(), throwable, builder.toString());
+    }
+
+    /**
+     * 日志用请求头摘要：鉴权/会话类头一律替换为 {@code ***}。
+     *
+     * <p>直接把 {@code headers.toString()} 写进 ErrorLog 会把 Authorization /
+     * x-api-key / cookie 的明文留在设备日志里；多 key 后泄漏面更大。
+     */
+    private static String redactHeaders(Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) {
+            return "{}";
+        }
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (!first) {
+                sb.append(", ");
+            }
+            first = false;
+            String key = entry.getKey() == null ? "" : entry.getKey();
+            String lower = key.toLowerCase(java.util.Locale.ROOT);
+            boolean sensitive =
+                    lower.equals("authorization")
+                            || lower.equals("x-api-key")
+                            || lower.equals("api-key")
+                            || lower.equals("x-goog-api-key")
+                            || lower.equals("cookie");
+            sb.append(key).append('=').append(sensitive ? "***" : entry.getValue());
+        }
+        sb.append('}');
+        return sb.toString();
     }
 
     /**

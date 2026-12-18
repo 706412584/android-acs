@@ -58,6 +58,9 @@ class EditorSidebarFragment :
   internal fun selectPage(actionId: String): Boolean =
       EditorSidebarActions.selectPage(this, actionId)
 
+  /** 当前显示的侧栏目的地 action ID；尚未初始化时返回 null。 */
+  internal fun currentDestination(): String? = EditorSidebarActions.currentDestination(this)
+
   internal fun onApplyWindowInsets(insets: Insets) {
     pendingInsets = insets
     _binding?.apply {

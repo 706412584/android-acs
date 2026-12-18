@@ -26,8 +26,13 @@ import com.tom.rv2ide.resources.R
 /** @author Akash Yadav */
 class FindInFileAction() : EditorRelatedAction() {
 
-  override val id: String = "ide.editor.find.inFile"
+  override val id: String = ID
   override var requiresUIThread: Boolean = true
+
+  companion object {
+    /** 键位绑定引用的稳定 ID。 */
+    const val ID = "ide.editor.find.inFile"
+  }
 
   override var order: Int = 0
 

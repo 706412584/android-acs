@@ -197,6 +197,13 @@ jobs:
       - name: Stage CN APKs
         run: cp core/app/build/outputs/apk/${{ env.BUILD_TYPE_LOWER }}/*-cn-*.apk apk-staging/
 
+      # P0 回归守护：确认 APK 打包未被破坏——所有 lib/*/*.so 必须 DEFLATE 压缩，
+      # 且 META-INF/services/com.tom.rv2ide.lookup.Lookup 等 kapt 生成的服务条目存在。
+      # 在 Stage CN APKs 之后运行：apk-staging 已包含常规版 + CN 版、全部 ABI 的产物，
+      # 且位于各 Upload artifact 步骤之前（任一项失败即中断 CI）。
+      - name: Verify APK packaging
+        run: python3 tools/verify-apk-packaging.py apk-staging/*.apk
+
       # ---- 独立助手 App（:assistant:app）----
       #
       # 它是与 ACS 分离的独立应用（applicationId=com.assistant.app），消费的是

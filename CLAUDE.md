@@ -6,6 +6,15 @@
 > `com.tom.rv2ide` 不变（与安装身份分离是刻意设计，见 `94ab0fed`）。
 > 在线组件托管：Gitee `android-acs-mirror`（apt 源 / jdk-debs / lsp / flutter 等 Release）。
 
+## 文档索引与同步规则
+
+- 架构与模块地图：`ARCHITECTURE.md`（本文件不重复模块图）
+- 开发环境（本地 Windows / CI 命令）：`docs/DEVELOPMENT.md`
+- 测试约定：`docs/testing.md`；评审清单：`REVIEW.md`；安全政策：`SECURITY.md`
+- 架构决策：`docs/adr/`（接受后不改，变化写新 ADR 取代）
+- 贡献流程：`CONTRIBUTING.md`；经验条目：`docs/process/learnings.md`；特性规格：`docs/features/`
+- **文档同步**：改架构、构建/发布、测试、安全流程或已知陷阱时，同步更新上述对应文档；不要只改本文件。发布说明 `whatsnew/<versionName>.md` 只写 3–8 行简短条目。
+
 ## 代码检索：优先使用 CodeGraph
 
 本项目已建立 CodeGraph 语义索引（`.codegraph/`，7094 文件 / 14.6 万节点 / 41.1 万边）。

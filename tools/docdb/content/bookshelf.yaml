@@ -1,0 +1,21 @@
+# 04 Phase 4：Bookshelf 种子数据（/pr/bs 的 bookshelf 模板上下文）。
+# path 必须指向 content/pages/*.html 生成的 Content.path（i/<文件名>）。
+categories:
+  - name: Guides
+    description: AndroidIDE-ACS guides
+    books:
+      - title: Build and run a project
+        path: i/build-run.html
+        description: Sync, build, install and launch an Android project offline.
+      - title: Terminal and Ubuntu
+        path: i/terminal.html
+        description: Use the built-in terminal and Ubuntu environments.
+      - title: AI Agent
+        path: i/ai-agent.html
+        description: How the built-in AI assistant works.
+  - name: Plugin API
+    description: Contract reference generated from the plugin-api snapshot
+    books:
+      - title: Plugin API reference
+        path: i/api-reference.html
+        description: Types and public members of the plugin SDK (contract 1.0.0).

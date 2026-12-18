@@ -101,6 +101,13 @@ public final class AgentEvent {
      * 旧的部分留在列表里就会出现两段内容并存。
      */
     STREAM_RETRYING,
+    /**
+     * 已切换到另一条 API key（多 key 自动兜底）。
+     *
+     * <p>与 {@link #STREAM_RETRYING} 一样，UI 收到后必须丢弃本轮已渲染的部分输出，
+     * 因为换 key 会重发整轮请求，旧的部分内容会与新回答并存。
+     */
+    KEY_SWITCHED,
     /** 循环正常结束（模型不再请求工具）。 */
     COMPLETED,
     /** 循环因取消、超预算或错误而终止。 */
@@ -135,6 +142,12 @@ public final class AgentEvent {
    */
   private final String progressCallId;
   private final com.tom.rv2ide.ai.agent.context.CompactionStatus compaction;
+
+  /** 仅 {@link Type#KEY_SWITCHED} 有值：从哪条 key 切换（备注名，无备注为空）。 */
+  private final String keySwitchFromLabel;
+
+  /** 仅 {@link Type#KEY_SWITCHED} 有值：切换到哪条 key（备注名）。 */
+  private final String keySwitchToLabel;
 
   private AgentEvent(
       Type type, String message, ToolCall toolCall, ToolResult toolResult, List<ToolCall> toolCalls) {
@@ -185,6 +198,17 @@ public final class AgentEvent {
       long retryDelayMs, String retryReason, String progressCallId,
       com.tom.rv2ide.ai.protocol.UserModelMessage userMessage,
       com.tom.rv2ide.ai.agent.context.CompactionStatus compaction) {
+    this(type, message, toolCall, toolResult, toolCalls, retryAttempt, retryMaxAttempts,
+        retryDelayMs, retryReason, progressCallId, userMessage, compaction, "", "");
+  }
+
+  private AgentEvent(
+      Type type, String message, ToolCall toolCall, ToolResult toolResult,
+      List<ToolCall> toolCalls, int retryAttempt, int retryMaxAttempts,
+      long retryDelayMs, String retryReason, String progressCallId,
+      com.tom.rv2ide.ai.protocol.UserModelMessage userMessage,
+      com.tom.rv2ide.ai.agent.context.CompactionStatus compaction,
+      String keySwitchFromLabel, String keySwitchToLabel) {
     this.compaction = compaction;
     this.type = type;
     this.userMessage = userMessage;
@@ -197,6 +221,8 @@ public final class AgentEvent {
     this.retryDelayMs = retryDelayMs;
     this.retryReason = retryReason == null ? "" : retryReason;
     this.progressCallId = progressCallId == null ? "" : progressCallId;
+    this.keySwitchFromLabel = keySwitchFromLabel == null ? "" : keySwitchFromLabel;
+    this.keySwitchToLabel = keySwitchToLabel == null ? "" : keySwitchToLabel;
   }
 
   public static AgentEvent turnStarted(int turnIndex) {
@@ -295,9 +321,48 @@ public final class AgentEvent {
   }
 
   /**
+   * 已切换到另一条 API key（多 key 自动兜底）。
+   *
+   * @param switchIndex 第几次切换（从 1 开始）
+   * @param maxSwitches 本次请求允许的切换上限
+   * @param fromKeyLabel 原 key 备注（可为空）
+   * @param toKeyLabel 新 key 备注（可为空）
+   */
+  public static AgentEvent keySwitched(
+      int switchIndex, int maxSwitches, String fromKeyLabel, String toKeyLabel) {
+    String from = fromKeyLabel == null ? "" : fromKeyLabel;
+    String to = toKeyLabel == null ? "" : toKeyLabel;
+    return new AgentEvent(
+        Type.KEY_SWITCHED,
+        "已切换 API 密钥：" + from + " → " + to + "（第 " + switchIndex + "/" + maxSwitches + " 次）",
+        null,
+        null,
+        null,
+        switchIndex,
+        maxSwitches,
+        0L,
+        "",
+        "",
+        null,
+        null,
+        from,
+        to);
+  }
+
+  /** 仅 {@link Type#KEY_SWITCHED} 有值：原 key 备注。 */
+  public String getKeySwitchFromLabel() {
+    return keySwitchFromLabel;
+  }
+
+  /** 仅 {@link Type#KEY_SWITCHED} 有值：新 key 备注。 */
+  public String getKeySwitchToLabel() {
+    return keySwitchToLabel;
+  }
+
+  /**
    * 步骤级进度播报。见 {@link Type#PROGRESS}。
    *
-   * @param message 面向用户的单行描述（内容在 {@link #getMessage()}）
+   * @param message 面向用户的单条描述（内容在 {@link #getMessage()}）
    */
   public static AgentEvent progress(String message) {
     return new AgentEvent(Type.PROGRESS, message, null, null, null);

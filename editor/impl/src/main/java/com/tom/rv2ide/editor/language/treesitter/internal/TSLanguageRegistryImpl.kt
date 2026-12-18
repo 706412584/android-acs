@@ -46,6 +46,20 @@ class TSLanguageRegistryImpl : TSLanguageRegistry {
     return registry.containsKey(fileType)
   }
 
+  override fun <T : TreeSitterLanguage> registerIfNeeded(
+      fileType: String,
+      factory: TreeSitterLanguage.Factory<T>,
+  ): Boolean {
+    return registry.putIfAbsent(fileType, factory) == null
+  }
+
+  override fun <T : TreeSitterLanguage> unregister(
+      fileType: String,
+      factory: TreeSitterLanguage.Factory<T>,
+  ): Boolean {
+    return registry.remove(fileType, factory)
+  }
+
   @Suppress("UNCHECKED_CAST")
   override fun <T : TreeSitterLanguage> getFactory(
       fileType: String

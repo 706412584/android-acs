@@ -46,4 +46,7 @@ dependencies {
     
     implementation(libs.androidx.core.ktx)
     implementation(libs.google.material)
+
+    // commands 包为纯 JVM 逻辑（不依赖 Android 类型），单测直接跑 JVM。
+    testImplementation(libs.tests.junit)
 }

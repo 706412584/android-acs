@@ -19,6 +19,7 @@ package com.tom.rv2ide.lsp.xml.providers.snippet
 
 import com.tom.rv2ide.lsp.snippets.ISnippet
 import com.tom.rv2ide.lsp.snippets.SnippetParser
+import com.tom.rv2ide.lsp.snippets.SnippetRegistry
 
 /**
  * Repository for XML snippets.
@@ -27,10 +28,23 @@ import com.tom.rv2ide.lsp.snippets.SnippetParser
  */
 object XmlSnippetRepository {
 
-  lateinit var snippets: Map<IXmlSnippetScope, List<ISnippet>>
-    private set
+  @Volatile private var builtIn: Map<IXmlSnippetScope, List<ISnippet>> = emptyMap()
+
+  /** 内置片段 + 插件贡献（01 P1，`SnippetRegistry` 按 `scope.filename` 合并）。 */
+  val snippets: Map<IXmlSnippetScope, List<ISnippet>>
+    get() {
+      val result = LinkedHashMap<IXmlSnippetScope, List<ISnippet>>()
+      for (scope in XML_SNIPPET_SCOPES) {
+        val base = builtIn[scope].orEmpty()
+        val plugin = SnippetRegistry.pluginSnippets("xml", scope.filename)
+        if (base.isNotEmpty() || plugin.isNotEmpty()) {
+          result[scope] = if (plugin.isEmpty()) base else base + plugin
+        }
+      }
+      return result
+    }
 
   fun init() {
-    this.snippets = SnippetParser.parse("xml", XML_SNIPPET_SCOPES)
+    builtIn = SnippetParser.parse("xml", XML_SNIPPET_SCOPES)
   }
 }

@@ -295,6 +295,24 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
     searchLayout.beginSearchMode()
   }
 
+  /** find-in-file 搜索栏当前是否可见。 */
+  val isSearchActive: Boolean
+    get() = _searchLayout?.isSearchActive ?: false
+
+  /** find-in-file 的选项弹窗是否正在显示。 */
+  val isSearchOptionsShowing: Boolean
+    get() = _searchLayout?.isOptionsMenuShowing ?: false
+
+  /** 关闭 find-in-file 搜索栏。 */
+  fun endSearch() {
+    _searchLayout?.endSearch()
+  }
+
+  /** 关闭 find-in-file 的选项弹窗。 */
+  fun dismissSearchOptions() {
+    _searchLayout?.dismissOptionsMenu()
+  }
+
   /** Mark this files as saved. Even if it not saved. */
   fun markAsSaved() {
     editor?.markUnmodified()
@@ -336,6 +354,8 @@ class CodeEditorView(context: Context, file: File, selection: Range) :
 
     markUnmodified()
     notifySaved()
+    // 01 P1：文件已落盘后向插件回报（在 markUnmodified 之后，监听器询问是否已保存时听到否）。
+    com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.fileSaved(file)
 
     return true
   }

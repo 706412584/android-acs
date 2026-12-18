@@ -1,0 +1,24 @@
+# AndroidIDE-ACS 格式约定（07b 阶段 5 / ADR 0008）
+# Kotlin/Gradle 脚本：2 空格缩进、LF；Java 保持现有 CRLF（不纳入 Spotless，避免全仓重排）。
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 2
+max_line_length = off
+
+[*.{java,xml}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+# ktlint：Compose 函数名（大驼峰）不按函数命名规则报错
+[*.{kt,kts}]
+ktlint_function_naming_ignore_when_annotated_with = Composable

@@ -1,0 +1,77 @@
+/*
+ * ACS 构建产物重定向（Ported from CodeOnTheGo appdevforall/CodeOnTheGo BuildOutputRedirect.kt，
+ * ADFA-4930）。
+ *
+ * 由 IDE 通过 -Pacs.build.outputDir=<tree> 驱动；没有该属性时保持 Gradle 默认的 build/ 位置。
+ *
+ * 每个工程的 buildDir 设为：
+ *   <tree>/main/<sanitized-project-name>-<sha256(projectPath) 前 16 hex>
+ * 根工程 path 为 ":"，名字用 root；嵌套构建（buildSrc / included build）使用
+ * <tree>/<sanitized-build-root-name>-<sha256(buildRootDir 前 16 hex)>/...
+ * 名称只用于可读性，唯一性来自完整 Gradle 路径的哈希。
+ *
+ * 属性从根构建的 startParameter 读取：Gradle 会把 project properties 复制给 buildSrc，但不会
+ * 复制给 included build，否则 included build 的产物仍会留在工程目录里。
+ *
+ * 注意：本脚本的算法必须与 app 侧 ProjectStorageKey.kt / BuildOutputLocation.kt 保持同源
+ * （HASH_CHARS=16、MAX_NAME_CHARS=40、字符集 [A-Za-z0-9._-]、空名回退 build/project）。
+ */
+
+import java.security.MessageDigest
+
+def rootBuild = gradle
+while (rootBuild.parent != null) {
+    rootBuild = rootBuild.parent
+}
+def outputDir = rootBuild.startParameter.projectProperties['acs.build.outputDir']
+if (outputDir) {
+    def root = new File(outputDir)
+    def isNestedBuild = gradle.parent != null
+
+    def sha256Prefix = { String identity ->
+        def digest = MessageDigest.getInstance('SHA-256').digest(identity.getBytes('UTF-8'))
+        def hex = new StringBuilder()
+        for (byte b : digest) {
+            hex.append(String.format('%02x', b & 0xff))
+        }
+        hex.toString().substring(0, 16)
+    }
+
+    def key = { String name, String identity ->
+        def safe = new StringBuilder()
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i)
+            if (Character.isLetterOrDigit(c) || c == (char) '.' || c == (char) '_' || c == (char) '-') {
+                safe.append(c)
+            } else {
+                safe.append((char) '_')
+            }
+        }
+        def safeName = safe.toString()
+        if (safeName.length() > 40) {
+            safeName = safeName.substring(0, 40)
+        }
+        if (safeName.isEmpty()) {
+            safeName = 'build'
+        }
+        "${safeName}-${sha256Prefix(identity)}"
+    }
+
+    def buildDirFor = { File buildRootDir, String projectPath ->
+        def build
+        if (isNestedBuild) {
+            def normalized = buildRootDir.absoluteFile.toPath().normalize().toFile().path
+            build = key(buildRootDir.name, normalized)
+        } else {
+            build = 'main'
+        }
+        def name = (projectPath == ':') ? 'root' : projectPath.substring(projectPath.lastIndexOf(':') + 1)
+        return new File(new File(root, build), key(name, projectPath))
+    }
+
+    gradle.beforeProject { p ->
+        def buildDir = buildDirFor(p.rootDir, p.path)
+        p.layout.buildDirectory.set(buildDir)
+        p.logger.info("Build directory of project '{}' relocated to {}", p.path, buildDir)
+    }
+}

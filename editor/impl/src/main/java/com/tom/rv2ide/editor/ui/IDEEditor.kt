@@ -375,6 +375,17 @@ constructor(
         ?.logError("expand selection request")
   }
 
+  /**
+   * 编辑器内部弹窗（诊断窗口 / 签名帮助 / 操作菜单）是否有任一正在显示。
+   *
+   * <p>供 Esc 关闭链判断；不包含自动补全窗口。
+   */
+  val isShowingPopupWindow: Boolean
+    get() =
+        _diagnosticWindow?.isShowing == true ||
+            _signatureHelpWindow?.isShowing == true ||
+            _actionsMenu?.isShowing == true
+
   override fun ensureWindowsDismissed() {
     if (_diagnosticWindow?.isShowing == true) {
       _diagnosticWindow?.dismiss()
@@ -568,6 +579,14 @@ constructor(
     setupLanguage(file)
   }
 
+  /** 01 P2：插件语言（语法/语言服务器）贡献变化后重建当前文件的语言。 */
+  @Suppress("unused")
+  @Subscribe(threadMode = ThreadMode.MAIN_ORDERED)
+  open fun onPluginLanguagesChanged(event: com.tom.rv2ide.eventbus.events.editor.PluginLanguagesChangedEvent?) {
+    val file = file ?: return
+    setupLanguage(file)
+  }
+
   /**
    * Setup the editor language for the given [file].
    *
@@ -673,8 +692,15 @@ constructor(
 
     // 3 -> Check if we have ANTLR4 lexer-based languages for this file,
     //      return the language if we do, otherwise return an empty language
+    val extension = FileUtils.getFileExtension(file)
+    // 01 P2：只有语言服务器、没有 tree-sitter 语法的插件语言（如 .py/.go/.rs）。
+    val lspOnlyServerId = com.tom.rv2ide.editor.language.LspOnlyLanguageRegistry.serverIdFor(extension)
+    if (lspOnlyServerId != null) {
+      callback(com.tom.rv2ide.editor.language.LspOnlyLanguage(lspOnlyServerId))
+      return
+    }
     val lang =
-        when (FileUtils.getFileExtension(file)) {
+        when (extension) {
           "gradle" -> GroovyLanguage()
           // "c", "h", "cc", "cpp", "cxx" -> CppLanguage()
           // 4 -> TS/Dart 现在由 tree-sitter 处理（见 EditorHandlerActivity 的注册与

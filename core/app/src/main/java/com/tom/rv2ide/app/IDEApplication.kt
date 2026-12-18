@@ -20,7 +20,6 @@ package com.tom.rv2ide.app
 
 import android.content.Context
 import android.content.Intent
-import android.os.StrictMode
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -38,6 +37,8 @@ import com.termux.shared.reflection.ReflectionUtils
 import com.tom.rv2ide.BuildConfig
 import com.tom.rv2ide.activities.CrashHandlerActivity
 import com.tom.rv2ide.activities.editor.IDELogcatReader
+import com.tom.rv2ide.app.strictmode.StrictModeConfig
+import com.tom.rv2ide.app.strictmode.StrictModeManager
 import com.tom.rv2ide.editor.schemes.IDEColorSchemeProvider
 import com.tom.rv2ide.eventbus.events.preferences.PreferenceChangeEvent
 import com.tom.rv2ide.events.AppEventsIndex
@@ -49,6 +50,7 @@ import com.tom.rv2ide.preferences.internal.DevOpsPreferences
 import com.tom.rv2ide.preferences.internal.GeneralPreferences
 import com.tom.rv2ide.preferences.internal.StatPreferences
 import com.tom.rv2ide.resources.localization.LocaleProvider
+import com.tom.rv2ide.services.builder.BuildOutputLocation
 import com.tom.rv2ide.stats.AndroidIDEStats
 import com.tom.rv2ide.stats.StatUploadWorker
 import com.tom.rv2ide.syntax.colorschemes.SchemeAndroidIDE
@@ -72,6 +74,7 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -181,11 +184,55 @@ class IDEApplication : TermuxApplication() {
 
     super.onCreate()
 
+    // 命令层注册必须早于任何 keymap 加载（首次加载发生在 Activity.onCreate）。
+    com.tom.rv2ide.commands.IdeCommands.registerAll(
+        this,
+        com.tom.rv2ide.actions.commands.CommandRegistry.instance,
+    )
+
     // 组件镜像的渠道顺序（常规版 GitHub 优先 / CN 版 Gitee 优先）。MirrorSources 在
     // core/common，读不到本模块的 BuildConfig，必须在这里注入；越早越好——任何组件
     // 下载发生在它之后都能拿到正确顺序。
     com.tom.rv2ide.utils.MirrorSources.setCnMirror(BuildConfig.CN_MIRROR)
+
+    // 实验/调试旗标（07b 阶段 2）：读 Download/AndroidIDE-ACS.*；每进程一次，失败不影响启动。
+    Thread(
+            {
+              runCatching {
+                    kotlinx.coroutines.runBlocking {
+                      com.tom.rv2ide.utils.FeatureFlags.initialize()
+                    }
+                  }
+                  .onSuccess {
+                    log.info(
+                        "Feature flags: experiments={} reprieve={} pardon={} logd={}",
+                        com.tom.rv2ide.utils.Experiments.enabled,
+                        com.tom.rv2ide.utils.FeatureFlags.isReprieveEnabled,
+                        com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
+                        com.tom.rv2ide.utils.FeatureFlags.isDebugLoggingEnabled,
+                    )
+                  }
+                  .onFailure { log.warn("Feature flags init failed", it) }
+            },
+            "feature-flags-init")
+        .start()
+
     com.tom.rv2ide.utils.UbuntuRuntimeOptions.syncToProot(this)
+
+    // 插件宿主（01 P0）：构造 PluginManager、追踪前台 Activity 并后台加载已安装插件。
+    Thread(
+            { com.tom.rv2ide.plugins.host.PluginHostRuntime.initialize(this) },
+            "plugin-host-init")
+        .start()
+
+    // 离线文档数据库安装（04 Phase 1）：幂等、不阻塞启动。
+    Thread(
+            {
+              runCatching { com.tom.rv2ide.documentation.DocumentationDbInstaller.ensureInstalled(this) }
+                  .onFailure { log.warn("Documentation db install failed", it) }
+            },
+            "docdb-install")
+        .start()
     runCatching {
       com.tom.rv2ide.proot.ProotRuntimeSettings.activeRootfsName =
           com.tom.rv2ide.utils.UbuntuRootfsRegistry.activeRootfsName(this)
@@ -209,6 +256,16 @@ class IDEApplication : TermuxApplication() {
     // 旧版（Android Code Studio）用户数据一次性迁移：AI 会话/凭据/偏好。
     // 后台执行——27MB 级拷贝不该卡启动；失败只记日志（下次启动重试）。
     Thread({ com.tom.rv2ide.app.LegacyMigrator.migrateIfNeeded(this) }, "legacy-migration")
+        .start()
+
+    // 构建产物重定向（ADFA-4930）：启动时清理已删除项目的残留产物树。
+    Thread(
+            {
+              runCatching { BuildOutputLocation.sweep(noBackupFilesDir) }
+                  .onSuccess { if (it > 0) log.info("Swept {} orphaned build output tree(s)", it) }
+                  .onFailure { log.warn("Build output sweep failed", it) }
+            },
+            "gradle-build-sweep")
         .start()
 
     // 上次 App 进程被系统/用户杀掉后可能残留的 proot 进程：启动时后台统一回收。
@@ -241,9 +298,24 @@ class IDEApplication : TermuxApplication() {
     }
 
     if (BuildConfig.DEBUG) {
-      StrictMode.setVmPolicy(
-          StrictMode.VmPolicy.Builder(StrictMode.getVmPolicy()).penaltyLog().detectAll().build()
-      )
+      // 07b 阶段 3：只豁免 vendor/框架违规；阶段 3 先 reprieve=true（只 log），
+      // 清理完自家违规后再改读 FeatureFlags.isReprieveEnabled。
+      Thread(
+              {
+                runCatching {
+                      runBlocking {
+                        StrictModeManager.install(
+                            StrictModeConfig(
+                                enabled = !com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
+                                isReprieveEnabled = true,
+                            )
+                        )
+                      }
+                    }
+                    .onFailure { log.warn("StrictMode install failed", it) }
+              },
+              "strictmode-install")
+          .start()
       if (DevOpsPreferences.dumpLogs) {
         startLogcatReader()
       }

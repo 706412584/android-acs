@@ -1,0 +1,14 @@
+#!/bin/sh
+# pre-push：非阻塞提醒——push 范围含第一方 Kotlin/Java 生产源码时提示按 REVIEW.md 自查。
+# 恒 exit 0；只打印提示。
+files=$(git diff --name-only --diff-filter=ACMR "@{push}" 2>/dev/null || true)
+if [ -z "$files" ]; then
+  exit 0
+fi
+first_party=$(printf '%s\n' "$files" | grep -E '\.(kt|java)$' \
+  | grep -vE '^(composite-builds/build-deps|external|termux|proot|sandbox)/' \
+  | grep -vE '/(test|androidTest)/' || true)
+if [ -n "$first_party" ]; then
+  echo "提示：本次 push 含第一方源码改动；请按 REVIEW.md 的 60 秒清单自查（证据台账/验证记录）。"
+fi
+exit 0

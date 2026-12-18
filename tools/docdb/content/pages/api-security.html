@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.security</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.security</h1>
+  <p>1 source file(s), 6 type(s), 7 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="keystoresecretstore">
+    <h2>KeystoreSecretStore</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/security/KeystoreSecretStore.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class KeystoreSecretStore internal constructor( private val alias: String, private val keys: SecretKeySource, ) {</code></li>
+      <li><code>data class Value( val plain: String, ) : Stored {</code></li>
+      <li><code>data object Absent : Stored</code></li>
+      <li><code>data object Unavailable : Stored</code></li>
+      <li><code>data object Unreadable : Stored</code></li>
+      <li><code>sealed interface Stored {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor(alias: String) : this(alias, AndroidKeystoreSource(alias))</code></li>
+      <li><code>fun decrypt(stored: String?): String? = (readStored(stored) as? Stored.Value)?.plain</code></li>
+      <li><code>fun decryptStored(stored: String?): Stored = readStored(stored)</code></li>
+      <li><code>fun encrypt(plain: String): String =</code></li>
+      <li><code>fun readAndMigrate( prefs: SharedPreferences?, key: String, ): Stored {</code></li>
+      <li><code>fun write( prefs: SharedPreferences?, key: String, plain: String, ): Boolean {</code></li>
+      <li><code>override fun toString(): String = "Value(plain=&lt;redacted&gt;)"</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

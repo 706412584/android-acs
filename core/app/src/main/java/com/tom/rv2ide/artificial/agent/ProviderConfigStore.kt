@@ -68,8 +68,17 @@ class ProviderConfigStore(private val context: Context) {
     return records
   }
 
-  /** 覆盖整表。 */
-  fun save(configs: List<ProviderConfig>) {
+  /**
+   * 覆盖整表。
+   *
+   * <p>进程内串行化：upsert/delete 是 load+save 的读改写，两个并发保存会互相覆盖；
+   * 自动轮换/设置页/其它入口共用同一把锁。Kotlin 的 synchronized 基于 JVM monitor，
+   * 可重入，upsert 内部调用 save 不会死锁。load 不加锁——tmp+rename 保证读者
+   * 只会看到旧文件或新文件。
+   */
+  fun save(configs: List<ProviderConfig>) = synchronized(writeLock) { saveLocked(configs) }
+
+  private fun saveLocked(configs: List<ProviderConfig>) {
     val array = JSONArray()
     for (config in configs) {
       try {
@@ -99,7 +108,7 @@ class ProviderConfigStore(private val context: Context) {
   }
 
   /** 新增或更新一条（按 id 匹配）。返回更新后的整表。 */
-  fun upsert(config: ProviderConfig): List<ProviderConfig> {
+  fun upsert(config: ProviderConfig): List<ProviderConfig> = synchronized(writeLock) {
     val current = load().toMutableList()
     val index = current.indexOfFirst { it.getId() == config.getId() }
     if (index >= 0) {
@@ -107,15 +116,15 @@ class ProviderConfigStore(private val context: Context) {
     } else {
       current.add(config)
     }
-    save(current)
-    return current
+    saveLocked(current)
+    current
   }
 
   /** 删除一条。返回更新后的整表。 */
-  fun delete(id: String): List<ProviderConfig> {
+  fun delete(id: String): List<ProviderConfig> = synchronized(writeLock) {
     val current = load().filterNot { it.getId() == id }
-    save(current)
-    return current
+    saveLocked(current)
+    current
   }
 
   /** 按 id 取一条；不存在返回 null。 */
@@ -190,6 +199,9 @@ class ProviderConfigStore(private val context: Context) {
   }
 
   companion object {
+    /** 进程内写锁：save/upsert/delete 共用（单进程写入，无跨进程诉求）。 */
+    private val writeLock = Any()
+
     /** 全局默认出站 User-Agent 的偏好键（服务商未单独设置时用它）。 */
     const val GLOBAL_USER_AGENT_KEY = "ai_agent_global_user_agent"
 

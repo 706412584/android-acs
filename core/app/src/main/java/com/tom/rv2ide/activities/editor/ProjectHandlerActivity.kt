@@ -45,8 +45,30 @@ import com.tom.rv2ide.projects.IProjectManager
 import com.tom.rv2ide.projects.IWorkspace
 import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
+import com.tom.rv2ide.quickbuild.GenerateSourcesDeferral
+import com.tom.rv2ide.quickbuild.GradleQuickBuildProvisioner
+import com.tom.rv2ide.quickbuild.QuickBuildFlashes
+import com.tom.rv2ide.quickbuild.QuickBuildFlash
+import com.tom.rv2ide.quickbuild.QuickBuildGate
+import com.tom.rv2ide.quickbuild.QuickBuildGraphWarmUp
+import com.tom.rv2ide.quickbuild.QuickBuildOutputNarrator
+import com.tom.rv2ide.quickbuild.QuickBuildPrebuildStagger
+import com.tom.rv2ide.quickbuild.QuickBuildStatusBarUpdate
+import com.tom.rv2ide.quickbuild.QuickBuildStatusTracker
+import com.tom.rv2ide.quickbuild.QuickBuildWontStayUpRestart
+import com.tom.rv2ide.quickbuild.quickBuildStatusBarUpdate
+import com.tom.rv2ide.quickbuild.resolve
+import com.tom.rv2ide.quickbuild.domain.session.QuickBuildStatus
+import com.tom.rv2ide.quickbuild.domain.session.QuickBuildNotice
+import com.tom.rv2ide.quickbuild.domain.session.QuickBuildSessionState
+import com.tom.rv2ide.quickbuild.service.session.QuickBuildSessionManager
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
+import com.tom.rv2ide.services.builder.BuildOutputLocation
 import com.tom.rv2ide.services.builder.GradleBuildService
 import com.tom.rv2ide.services.builder.GradleBuildServiceConnnection
+import com.tom.rv2ide.services.builder.OldBuildOutput
 import com.tom.rv2ide.services.builder.gradleDistributionParams
 import com.tom.rv2ide.tasks.executeAsyncProvideError
 import com.tom.rv2ide.tooling.api.messages.AndroidInitializationParams
@@ -62,6 +84,8 @@ import com.tom.rv2ide.utils.DURATION_INDEFINITE
 import com.tom.rv2ide.utils.DialogUtils.newMaterialDialogBuilder
 import com.tom.rv2ide.utils.RecursiveFileSearcher
 import com.tom.rv2ide.utils.flashError
+import com.tom.rv2ide.utils.flashInfo
+import com.tom.rv2ide.utils.flashSuccess
 import com.tom.rv2ide.utils.flashbarBuilder
 import com.tom.rv2ide.utils.resolveAttr
 import com.tom.rv2ide.utils.showOnUiThread
@@ -72,6 +96,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.stream.Collectors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.view.WindowManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 
@@ -87,6 +112,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   protected var mSearchingProgress: ProgressSheet? = null
   protected var mFindInProjectDialog: AlertDialog? = null
   protected var syncNotificationFlashbar: Flashbar? = null
+  private var buildOutputSyncBanner: Flashbar? = null
+  private var buildOutputSyncOffered = false
 
   protected var isFromSavedInstance = false
   protected var shouldInitialize = false
@@ -102,6 +129,30 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     }
 
   protected val mBuildEventListener = EditorBuildEventListener()
+  private val quickBuildStatusTracker = QuickBuildStatusTracker()
+
+  /**
+   * 02 Quick Build：决定哪些结果值得弹 flashbar 的判定器。放在 ViewModel 上，配置变更后
+   * 失败历史仍在（见 [com.tom.rv2ide.viewmodel.EditorViewModel.quickBuildFlashes]）。
+   */
+  private val quickBuildFlashes get() = editorViewModel.quickBuildFlashes
+
+  /**
+   * 02 Quick Build：把打开工程后的预构建推迟过「同步 + LSP 初始化 + 索引」的争用尖峰
+   * （见 [QuickBuildPrebuildStagger]）。挂在编辑器 Activity 的 scope 上，关闭项目即丢弃。
+   */
+  private val prebuildStagger = QuickBuildPrebuildStagger(editorActivityScope)
+
+  private var ownsQuickBuildStatus = false
+  private var quickBuildCollectorJob: kotlinx.coroutines.Job? = null
+  private var quickBuildNarratorSink: ((String) -> Unit)? = null
+
+  /**
+   * 02 Quick Build：把 GradleBuildService 的「内部构建进行中」同步进 ViewModel，让进度条
+   * 知道有构建在跑而 Run 按钮不把它当成用户自己的构建。
+   */
+  private val internalBuildObserver =
+      Observer<Boolean> { inProgress -> editorViewModel.isInternalBuildInProgress = inProgress }
 
   private val buildServiceConnection = GradleBuildServiceConnnection()
 
@@ -128,6 +179,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // 深链转发回 MainActivity 的实例已 finish：不启动服务/观察者，避免干扰存活编辑器。
+    if (abortedOnCreateForDeepLink) {
+      return
+    }
 
     savedInstanceState?.let {
       this.shouldInitialize = it.getBoolean(STATE_KEY_SHOULD_INITIALIZE, true)
@@ -164,9 +219,32 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    // 回到前台时重试「构建产物重定向」的同步引导（上次被 buildService/初始化状态挡住时）。
+    if (initializingFuture?.isDone == true) {
+      reconcileBuildOutputSyncOffer(afterInit = false)
+    }
+    // 02 Quick Build：与构建服务同步一次构建状态——内部构建（proxy app 构建）不计入用户的
+    // 构建（isBuildInProgress），避免恢复/回前台后 Run 按钮误显示成「取消构建」。
+    val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
+    editorViewModel.isBuildInProgress = service?.isUserVisibleBuildInProgress == true
+    editorViewModel.isInternalBuildInProgress =
+        (service as? GradleBuildService)?.isInternalBuildInProgress == true
+    // 02 Quick Build：回到 IDE 前台时告知会话——停靠在「等待安装确认/等待重试」的会话据此重试
+    // （安装确认对话框只在 IDE 前台才能拉起）。
+    if (QuickBuildGate.isEnabled()) {
+      QuickBuildGraphWarmUp.INSTANCE.sessionManagerOrNull?.onHostForegrounded()
+    }
+  }
+
   override fun onPause() {
     super.onPause()
-    if (isDestroying) {
+    if (isDestroying && !abortedOnCreateForDeepLink) {
+      // 02 Quick Build：会话管理器是进程级单例，其 provisioner 每次构建都重新读
+      // IProjectManager 的项目路径。关闭项目时不 teardown，正在进行的预构建/会话会继续
+      // 对着下一个打开的项目跑（或把下一个项目的预构建堵成无操作）。
+      quickBuildSessionManager()?.restartSession()
       // reset these values here
       // sometimes, when the IDE closed and reopened instantly, these values prevent initialization
       // of the project
@@ -178,7 +256,39 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
       editorViewModel.isInitializing = false
       editorViewModel.isBuildInProgress = false
+      editorViewModel.isInternalBuildInProgress = false
     }
+  }
+
+  /**
+   * 02 Quick Build：把系统的低内存信号转发给会话，让活跃会话的编译 daemon 在真正的内存
+   * 压力下让出堆（见 [QuickBuildSessionManager.onTrimMemory]）；切到后台不回收。
+   */
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    quickBuildSessionManager()?.onTrimMemory(level)
+  }
+
+  /**
+   * 02 Quick Build：会话管理器，门控关闭或依赖图尚未预热时为 null。
+   *
+   * <p>protected：长按下拉菜单在 [EditorHandlerActivity] 里也用它。
+   */
+  protected fun quickBuildSessionManager(): QuickBuildSessionManager? =
+      QuickBuildGraphWarmUp.INSTANCE.sessionManagerOrNull
+
+  /**
+   * 02 Quick Build：任何完成的外部 Gradle 构建（Standard Run / 同步 / 用户构建）都可能改写
+   * 会话所依赖的 build/ 输出，让会话刷新基线（见 [QuickBuildSessionManager.onStandardRunCompleted]）。
+   *
+   * <p>资源保存延后的 `generateSources` 构建除外：它不重新生成会话编译所用的内容
+   * （见 [GenerateSourcesDeferral.claimOwnFinishedBuild]），交回去只会让会话白做一次全量重编译。
+   */
+  fun onExternalGradleBuildFinished() {
+    if (GenerateSourcesDeferral.finishedBuildWasOwn()) {
+      return
+    }
+    quickBuildSessionManager()?.onStandardRunCompleted()
   }
 
   override fun preDestroy() {
@@ -186,21 +296,23 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     syncNotificationFlashbar?.dismiss()
     syncNotificationFlashbar = null
 
-    if (isDestroying) {
+    if (isDestroying && !abortedOnCreateForDeepLink) {
       releaseServerListener()
       this.initializingFuture?.cancel(true)
       this.initializingFuture = null
 
+      // 01 P1：编辑器整体关闭时向插件回报项目关闭（必须在 closeProject 清会话之前）。
+      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.projectClosed()
       closeProject(false)
     }
 
-    if (IDELanguageClientImpl.isInitialized()) {
+    if (!abortedOnCreateForDeepLink && IDELanguageClientImpl.isInitialized()) {
       IDELanguageClientImpl.shutdown()
     }
 
     super.preDestroy()
 
-    if (isDestroying) {
+    if (isDestroying && !abortedOnCreateForDeepLink) {
 
       // 单 Activity 承载全部标签：Activity 结束 = 编辑器关闭，语言服务器可以整体停掉。
       // （关单个标签不会走到这里，见 closeProjectTab。）
@@ -241,13 +353,26 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   fun notifySyncNeeded() {
-    notifySyncNeeded { initializeProject() }
+    notifySyncNeeded(onConfirm = { initializeProject() }, message = null, dismissText = null)
   }
 
   private fun notifySyncNeeded(onConfirm: () -> Unit) {
+    notifySyncNeeded(onConfirm = onConfirm, message = null, dismissText = null)
+  }
+
+  /**
+   * 显示同步提示条。
+   *
+   * @return 成功显示返回 true；被 guard（无 buildService / 正在初始化 / 正在构建）挡住返回 false。
+   */
+  private fun notifySyncNeeded(
+      onConfirm: () -> Unit,
+      message: CharSequence? = null,
+      dismissText: CharSequence? = null,
+  ): Boolean {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress)
-        return
+        return false
 
     this.syncNotificationFlashbar?.dismiss()
 
@@ -261,17 +386,126 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
                 R.drawable.ic_sync,
                 colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer),
             )
-            .message(string.msg_sync_needed)
+            .message((message ?: getString(string.msg_sync_needed)).toString())
             .positiveActionText(string.btn_sync)
             .positiveActionTapListener {
               onConfirm()
               it.dismiss()
             }
-            .negativeActionText(string.btn_ignore_changes)
+            .negativeActionText(
+                (dismissText ?: getString(string.btn_ignore_changes)).toString())
             .negativeActionTapListener(Flashbar::dismiss)
             .build()
 
     this.syncNotificationFlashbar?.showOnUiThread()
+    return true
+  }
+
+  /** 当前项目路径：优先活跃会话，其次管理器记录的路径。 */
+  private fun currentProjectDirOrNull(): File? {
+    val manager = ProjectManagerImpl.getInstance()
+    return manager.activeSession()?.projectDir
+        ?: runCatching { manager.projectDirPath }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+  }
+
+  /**
+   * 核对是否需要提示用户同步，以便把构建产物迁移到应用私有存储（CoGo ADFA-4930）。
+   *
+   * @param afterInit 为 true 表示刚完成一次同步（此时提示条可无条件替换/清除）；
+   *   为 false 表示 onResume 重试（保留用户手动同步提示条的状态）。
+   */
+  private fun reconcileBuildOutputSyncOffer(afterInit: Boolean) {
+    editorActivityScope.launch {
+      val projectDir = currentProjectDirOrNull() ?: return@launch
+
+      // 多标签页下不能依赖活跃会话：按项目路径取它的 workspace（未打开时为 null）。
+      val workspace =
+          try {
+            ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
+          } catch (e: Exception) {
+            null
+          }
+      val modelRelocated =
+          BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace)
+      val pending =
+          BuildOutputLocation.syncPending(modelRelocated) &&
+              withContext(Dispatchers.IO) {
+                BuildOutputLocation.syncCanRelocate(
+                    BuildOutputLocation.treeFor(noBackupFilesDir, projectDir), projectDir)
+              }
+
+      withContext(Dispatchers.Main) {
+        if (!pending) {
+          if (
+              buildOutputSyncBanner != null &&
+                  buildOutputSyncBanner === syncNotificationFlashbar &&
+                  (afterInit || !editorViewModel.isSyncNeeded)
+          ) {
+            buildOutputSyncBanner?.dismiss()
+          }
+          buildOutputSyncBanner = null
+          buildOutputSyncOffered = false
+        } else if (!buildOutputSyncOffered) {
+          val shown =
+              notifySyncNeeded(
+                  onConfirm = ::syncForBuildOutput,
+                  message = getString(string.msg_sync_build_output_relocate),
+                  dismissText = getString(string.btn_not_now),
+              )
+          if (shown) {
+            buildOutputSyncOffered = true
+            buildOutputSyncBanner = syncNotificationFlashbar
+          } else {
+            // 被 guard 挡住：下次 onResume 重试
+            buildOutputSyncOffered = false
+          }
+        }
+      }
+    }
+  }
+
+  private fun syncForBuildOutput() {
+    initializeProject()
+  }
+
+  /** 构建产物已重定向后，一次性移除工程目录中的旧 build 产物。 */
+  private fun removeOldBuildOutput() {
+    editorActivityScope.launch {
+      val manager = ProjectManagerImpl.getInstance()
+      val projectDir = currentProjectDirOrNull() ?: return@launch
+      val workspace =
+          try {
+            manager.getWorkspaceFor(projectDir)
+          } catch (e: Exception) {
+            null
+          } ?: return@launch
+
+      if (
+          BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace) != true
+      ) {
+        return@launch
+      }
+
+      val projects = listOf(workspace.getRootProject()) + workspace.getSubProjects()
+      val removed =
+          withContext(Dispatchers.IO) {
+            OldBuildOutput.removeOnce(
+                BuildOutputLocation.treeFor(noBackupFilesDir, projectDir),
+                workspace.getRootProject().projectDir,
+                projects.map { it.projectDir },
+                projects.map { it.buildDir },
+            )
+          }
+      if (removed > 0) {
+        log.info("Removed {} old build output folder(s) from {}", removed, projectDir)
+        withContext(Dispatchers.Main) {
+          flashInfo(getString(string.msg_old_build_output_removed))
+        }
+      }
+    }
   }
 
   fun startServices() {
@@ -317,6 +551,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         val msg = getString(string.msg_build_variants_fetch_failed)
         flashError(msg)
         log.error(msg, error)
+        // 同步不会发起：丢弃挂起的深链文件请求，避免之后某次成功同步时误触发。
+        drainPendingFileRequestOnMain()
         return@executeAsyncProvideError
       }
 
@@ -370,16 +606,26 @@ fun initializeProject(buildVariants: Map<String, String>) {
     val projectDir = manager.projectDir
     if (!projectDir.exists()) {
       log.error("GradleProject directory does not exist. Cannot initialize project")
+      // 所有提前 return 都必须 drain 挂起的深链文件请求，否则会遗留到下一次成功同步时误触发。
+      drainPendingFileRequestOnMain()
       return
+    }
+
+    // 01 P1：编辑器开始打开项目时向插件回报。重复同步同一项目由 PluginWorkspaceEvents 去重；
+    // 正在销毁的实例不回报，避免迟到的初始化把已关闭的项目重新打开。
+    if (!isDestroying && !isFinishing) {
+      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.projectOpened(projectDir)
     }
 
     if (editorViewModel.isInitializing) {
       log.warn("Project initialization already in progress. Skipping duplicate request.")
+      drainPendingFileRequestOnMain()
       return
     }
 
     if (editorViewModel.isBuildInProgress) {
       log.warn("Build is already in progress. Cannot initialize project now.")
+      drainPendingFileRequestOnMain()
       return
     }
 
@@ -388,6 +634,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
 
     if (isFromSavedInstance && initialized && !shouldInitialize) {
       log.debug("Skipping init process because initialized && !wasInitializing")
+      drainPendingFileRequestOnMain()
       return
     }
 
@@ -396,6 +643,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (buildService == null) {
       log.error("No build service found. Cannot initialize project.")
+      drainPendingFileRequestOnMain()
       return
     }
 
@@ -436,6 +684,8 @@ fun initializeProject(buildVariants: Map<String, String>) {
         handled = true
         if (!isFinishing && !isDestroyed) {
           sendProjectInitRequest(manager, projectDir, buildVariants, initialized)
+        } else {
+          drainPendingFileRequestOnMain()
         }
       }
     }
@@ -461,6 +711,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (buildService == null) {
       log.error("No build service found. Cannot initialize project.")
+      drainPendingFileRequestOnMain()
       return
     }
 
@@ -554,6 +805,9 @@ fun initializeProject(buildVariants: Map<String, String>) {
     editorViewModel.isBoundToBuildSerice = true
     Lookup.getDefault().update(BuildService.KEY_BUILD_SERVICE, service)
     service.setEventListener(mBuildEventListener)
+    // 稳定观察者实例：已绑定服务被复用时本方法会再次执行，LiveData 对同一 owner 重复 add
+    // 同一个观察者不会重复通知。
+    service.internalBuildInProgress.observe(this, internalBuildObserver)
 
     if (!service.isToolingServerStarted()) {
       service.startToolingServer { pid ->
@@ -620,6 +874,12 @@ fun initializeProject(buildVariants: Map<String, String>) {
 
     if (isFromSavedInstance && manager.projectInitialized && result == manager.cachedInitResult) {
       log.debug("Not setting up project as this a configuration change")
+      // 配置变更重建不会走 postProjectInit：若挂有深链文件请求，这里补应用。
+      com.tom.rv2ide.tasks.runOnUiThread {
+        if (!isFinishing && !isDestroyed) {
+          (this as? EditorHandlerActivity)?.applyPendingDeepLinkFileRequestNow()
+        }
+      }
       return
     }
 
@@ -629,6 +889,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
         manager.sessionRegistry.find(java.io.File(projectPath))
             ?: run {
               log.warn("[ProjectTab] 项目会话已关闭，放弃同步结果：{}", projectPath)
+              drainPendingFileRequestOnMain()
               return
             }
     val projectProxy =
@@ -674,12 +935,18 @@ fun initializeProject(buildVariants: Map<String, String>) {
         // 不标记会让用户切回该项目时白跑一次完整的 Gradle 同步。
         targetSession.projectInitialized = true
 
+        // 同步成功：记录本次为「重定向同步」，下次构建才允许使用重定向后的 buildDir。
+        BuildOutputLocation.recordRelocatingSync(
+            BuildOutputLocation.treeFor(noBackupFilesDir, File(projectPath)))
+
         // setup 期间用户可能又切走了：此时不能再把 UI 状态写给当前活跃项目，
         // 也不能把 LSP 路由到这个已经不在前台的 workspace。
         val stillActive = manager.activeSession() === targetSession
         com.tom.rv2ide.tasks.runOnUiThread {
           if (stillActive) {
             postProjectInit(true, null)
+            reconcileBuildOutputSyncOffer(afterInit = true)
+            removeOldBuildOutput()
           }
           // 不在前台时**不动** isInitializing：那个标志属于当前显示的项目，
           // 此刻它可能正为自己的同步在转进度条。
@@ -848,6 +1115,175 @@ fun initializeProject(buildVariants: Map<String, String>) {
     }
 
     mFindInProjectDialog = null // Create the dialog again if needed
+
+    // 02 Quick Build：同步完成后预热依赖图并开始收集会话状态（门控关闭时不做任何事）。
+    observeQuickBuild()
+    // 02 Quick Build：同步完成后安排后台预构建（延迟过项目打开时的争用尖峰；应用变体选择
+    // 触发的重同步若会话已活跃则立即触发重配置）。
+    scheduleQuickBuildPrebuild()
+  }
+
+  /**
+   * 02 Quick Build：首次预热依赖图（IO 线程，构建读盘），并在会话活跃时把状态/消息/通知
+   * 接到编辑器状态栏、flashbar 与工具栏刷新。门控关闭时直接返回，不触碰任何 Quick Build 资产。
+   */
+  private fun observeQuickBuild() {
+    if (!QuickBuildGate.isEnabled()) return
+    quickBuildCollectorJob?.cancel()
+    quickBuildCollectorJob =
+        editorActivityScope.launch(Dispatchers.Main.immediate) {
+          val manager =
+              withContext(Dispatchers.IO) {
+                QuickBuildGraphWarmUp.INSTANCE.warmUp(this@ProjectHandlerActivity)
+              } ?: return@launch
+          // 02 Quick Build：把 Build Output 面板交给会话级叙述器（见 QuickBuildOutputNarrator），
+          // 用户切到 proxy app 期间产生的行也会保留到回到编辑器时补上。
+          com.tom.rv2ide.quickbuild.QuickBuildGraph.managerOrNull()?.narrator?.let(::bindQuickBuildOutput)
+          launch {
+            manager.status.collect { status ->
+              invalidateOptionsMenu()
+              showQuickBuildStatus(quickBuildStatusTracker.previous, status)
+              quickBuildStatusTracker.record(status)
+            }
+          }
+          launch {
+            manager.userMessages.collect { message ->
+              flashError(message.resolve(this@ProjectHandlerActivity))
+            }
+          }
+          launch {
+            manager.notices.collect { notice ->
+              when (notice) {
+                QuickBuildNotice.BUILD_CANCELLED ->
+                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_build_cancelled))
+                QuickBuildNotice.RELOAD_CRASHED ->
+                    flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_reload_crashed))
+                QuickBuildNotice.RELINK_STUCK ->
+                    flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_relink_stuck))
+                QuickBuildNotice.TEST_SOURCE_IGNORED ->
+                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_test_source_ignored))
+                QuickBuildNotice.STALE_COMPONENT_HELPERS ->
+                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_stale_component_helpers))
+                QuickBuildNotice.PROXY_APP_WONT_STAY_UP ->
+                    showProxyAppWontStayUpDialog()
+              }
+            }
+          }
+        }
+  }
+
+  /**
+   * 02 Quick Build：安排打开工程后的后台预构建（延迟过项目打开的争用尖峰）。
+   *
+   * <p>会话已活跃（如应用变体选择触发的重同步）时立即触发——延迟它会让活跃会话继续热更进
+   * 错误变体的 App。点击闪电按钮不经过这里：从 Idle 的点击直接 provisioning。
+   */
+  private fun scheduleQuickBuildPrebuild() {
+    if (!QuickBuildGate.isEnabled()) return
+    prebuildStagger.onProjectSynced(
+        sessionIsLive = {
+          val state = quickBuildSessionManager()?.state?.value
+          state != null && state !is QuickBuildSessionState.Idle
+        },
+        fire = {
+          // await 而非 sessionManagerOrNull：预热仍在进行时跳过的 fire 会让这次同步的预构建
+          // 静默丢失。stagger 在自己的 scope（编辑器 Activity）上跑，关闭项目会丢弃仍在等
+          // 预热的 fire；抛出的异常在那里被捕获，不会取消 scope。
+          QuickBuildGraphWarmUp.INSTANCE
+              .await()
+              ?.onProjectSynced(GradleQuickBuildProvisioner.selectedVariantName())
+        },
+    )
+  }
+
+  /**
+   * 02 Quick Build：把 Build Output 面板交给会话级叙述器（见 [QuickBuildOutputNarrator]），
+   * 并在 Activity 销毁时收回。
+   *
+   * <p>刻意不用 repeatOnLifecycle 收集器：Build Output 是日志，用户切到 proxy app 期间跑的
+   * 构建也必须出现在里面。unbind 与下次 bind 之间产生的行由叙述器暂存。
+   */
+  private fun bindQuickBuildOutput(narrator: QuickBuildOutputNarrator) {
+    if (quickBuildNarratorSink != null) return
+    val sink: (String) -> Unit = ::appendBuildOutput
+    quickBuildNarratorSink = sink
+    narrator.bind(sink)
+    lifecycle.addObserver(
+        object : DefaultLifecycleObserver {
+          override fun onDestroy(owner: LifecycleOwner) {
+            narrator.unbind(sink)
+            // 在 unbind 之后而不是和 onPause 里的 restartSession 并列：叙述器在自己的
+            // scope 上按序投递，先 reset 再 unbind 会清空一个空队列而面板还绑着，teardown
+            // 的行随后又排给下一个项目。只有项目真正关闭时才 reset——重建的 Activity
+            // 会重新 bind，并想要中间产生的行。
+            if (isDestroying) {
+              val closing = quickBuildSessionManager()
+              narrator.reset(untilQuiet = { closing?.awaitTeardown() })
+            }
+          }
+        },
+    )
+  }
+
+  /**
+   * 02 Quick Build：「App 起不来」通知的对话框（唯一的操作是重启会话）。
+   *
+   * <p>这是唯一用对话框而不是 flashbar 的通知：用户陷入闭环（保存帮不上、重开 App 也没用），
+   * 唯一出路埋在长按菜单里——flashbar 一闪而过会让用户卡死。
+   */
+  private fun showProxyAppWontStayUpDialog() {
+    if (isFinishing || isDestroyed) {
+      return
+    }
+    val shown =
+        newMaterialDialogBuilder(this)
+            .setTitle(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_title)
+            .setMessage(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_message)
+            .setPositiveButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_restart, null)
+            .setNegativeButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_dismiss) {
+                dialog,
+                _ ->
+              dialog.dismiss()
+            }
+            .show()
+    val restart =
+        QuickBuildWontStayUpRestart(
+            // 与工具栏按钮、Restart session 菜单项同一道门：标准 Gradle 构建占着槽位时
+            // 重启会拆掉热会话，随后的重配置又被 SlotBusy 拒绝，用户白白丢会话还被告知等待。
+            // 每次点击时实时读，因为对话框会比任何一次读数活得更久。
+            isBlockedByStandardBuild = { com.tom.rv2ide.actions.build.QuickBuildAction.isBlockedByStandardBuild() },
+            explainBlocked = {
+              flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_standard_build_in_progress))
+            },
+            restartAndReprovision = { quickBuildSessionManager()?.restartSessionAndReprovision() },
+            dismiss = shown::dismiss,
+        )
+    // 监听器设在按钮上而不是通过 setPositiveButton：Material 的监听器在按钮点击后先关闭对话框，
+    // 一次不能执行的点击必须让通知留在屏幕上等能执行的那次。
+    shown.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { restart.onTapped() }
+  }
+
+  private fun showQuickBuildStatus(previous: QuickBuildStatus?, status: QuickBuildStatus) {
+    when (val update = quickBuildStatusBarUpdate(previous, status)) {
+      is QuickBuildStatusBarUpdate.Show -> {
+        if (!update.onlyIfOwned || ownsQuickBuildStatus) {
+          setStatus(getString(update.text, *update.args.toTypedArray()))
+          ownsQuickBuildStatus = true
+        }
+      }
+      QuickBuildStatusBarUpdate.Clear -> {
+        if (ownsQuickBuildStatus) {
+          ownsQuickBuildStatus = false
+          setStatus("")
+        }
+      }
+      null -> {}
+    }
+    when (val flash = quickBuildFlashes.next(previous, status)) {
+      is QuickBuildFlash.Failure -> flashError(flash.text)
+      is QuickBuildFlash.Recovery -> flashSuccess(flash.text)
+      null -> {}
+    }
   }
 
   /**
@@ -1033,7 +1469,20 @@ fun initializeProject(buildVariants: Map<String, String>) {
     }
   }
 
+  /** 关闭项目确认框是否正在显示（深链并发守卫用）。 */
+  @Volatile
+  private var projectCloseInProgress = false
+
+  /** 供子类深链路由检查：关闭确认框显示期间拒绝新的项目切换。 */
+  internal val isProjectCloseDialogShowing: Boolean
+    get() = projectCloseInProgress
+
   private fun confirmProjectClose() {
+    if (projectCloseInProgress) {
+      flashError(getString(string.msg_project_close_in_progress))
+      return
+    }
+    projectCloseInProgress = true
     val builder = newMaterialDialogBuilder(this)
     builder.setTitle(string.title_confirm_project_close)
     builder.setMessage(string.msg_confirm_project_close)
@@ -1042,7 +1491,10 @@ fun initializeProject(buildVariants: Map<String, String>) {
       dialog.dismiss()
       closeProject(true)
     }
-    builder.show()
+    val dialog = builder.create()
+    // 任何关闭路径（按钮/返回/配置变更销毁）都清掉守卫，不能卡在 true。
+    dialog.setOnDismissListener { projectCloseInProgress = false }
+    dialog.show()
   }
 
   private fun initLspClient() {

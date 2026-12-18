@@ -16,7 +16,6 @@
  */
 
 
-import com.android.SdkConstants
 import com.tom.rv2ide.build.config.AGP_VERSION_MINIMUM
 import com.tom.rv2ide.build.config.BuildConfig
 import com.tom.rv2ide.build.config.ProjectConfig
@@ -69,11 +68,16 @@ tasks.create("generateBuildInfo") {
 
         "AGP_VERSION_MININUM" to AGP_VERSION_MINIMUM,
         "AGP_VERSION_LATEST" to libs.versions.agp.tooling.get(),
-        "AGP_VERSION_GRADLE_LATEST" to SdkConstants.GRADLE_LATEST_VERSION
+        "AGP_VERSION_GRADLE_LATEST" to BuildConfig.gradleDistributionVersion
       )
     )
   }
 }
 
 tasks.withType<JavaCompile> { dependsOn("generateBuildInfo") }
-tasks.withType<Jar> { dependsOn("generateBuildInfo") }
+tasks.withType<Jar> {
+  dependsOn("generateBuildInfo")
+  // 可复现 jar（07a P6 / ADR 0012）：固定时间戳与文件顺序，避免同一内容不同哈希。
+  isPreserveFileTimestamps = false
+  isReproducibleFileOrder = true
+}

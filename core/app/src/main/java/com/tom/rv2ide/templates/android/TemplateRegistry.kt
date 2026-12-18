@@ -66,10 +66,12 @@ object TemplateRegistry {
    *
    * <p>稳定排序：跨平台组内与其余组内都保持注册顺序。
    */
-  fun getAllTemplates(): List<Template> = sortForDisplay(templates)
+  fun getAllTemplates(): List<Template> =
+      sortForDisplay(templates + externalTemplates())
 
   fun getTemplateByName(displayName: String): Template? {
     return templates.find { it.displayName == displayName }
+        ?: externalTemplates().find { it.displayName == displayName }
   }
 
   /**
@@ -80,7 +82,17 @@ object TemplateRegistry {
    */
   fun getTemplateById(templateId: String): Template? {
     return templates.find { it.templateId == templateId }
+        ?: externalTemplates().find { it.templateId == templateId }
   }
+
+  /** 重新加载已安装的 `.cgt` 外部模板（导入/卸载后调用）。 */
+  fun reloadExternal() {
+    runCatching { com.tom.rv2ide.templates.ITemplateProvider.getInstance(true) }
+  }
+
+  private fun externalTemplates(): List<Template> =
+      runCatching { com.tom.rv2ide.templates.CgtTemplateAdapter.loadInstalled() }
+          .getOrDefault(emptyList())
 }
 
 /**

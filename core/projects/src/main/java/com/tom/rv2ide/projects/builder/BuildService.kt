@@ -50,6 +50,16 @@ interface BuildService {
   /** Whether a build is in progress or not. */
   val isBuildInProgress: Boolean
 
+  /**
+   * Whether a build the USER started is running.
+   *
+   * <p>The raw [isBuildInProgress] flag says the Gradle slot is busy, which also covers internal
+   * builds nobody asked for (Quick Build's proxy app build). Every UI decider reads this; every
+   * concurrency guard keeps reading the raw flag.
+   */
+  val isUserVisibleBuildInProgress: Boolean
+    get() = isBuildInProgress
+
   /** Returns `true` if and only if the tooling API server has been started, `false` otherwise. */
   fun isToolingServerStarted(): Boolean
 

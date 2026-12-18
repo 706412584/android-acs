@@ -39,7 +39,12 @@ interface TemplateRecipeResultWithData<D : TemplateData> : TemplateRecipeResult 
 }
 
 /** Result of recipe execution for a [ProjectTemplate]. */
-interface ProjectTemplateRecipeResult : TemplateRecipeResultWithData<ProjectTemplateData>
+interface ProjectTemplateRecipeResult : TemplateRecipeResultWithData<ProjectTemplateData> {
+
+  /** Whether the recipe finished with non-fatal warnings (or recoverable errors). */
+  val hasErrorsWarnings: Boolean
+    get() = false
+}
 
 /** Result of recipe execution for a [ModuleTemplate]. */
 interface ModuleTemplateRecipeResult : TemplateRecipeResultWithData<ModuleTemplateData>
@@ -78,15 +83,21 @@ typealias TemplateRecipeFinalizer = RecipeExecutor.() -> Unit
  *
  * @property name The name of the module.
  * @property projectDir The directory for the module.
- * @property language The source language for the module.
+ * @property language The source language for the module (nullable for zip templates that do not
+ *   expose a language option).
  * @property useKts Whether to use Kotlin DSL for Gradle build scripts.
+ * @property useNdk Whether the project/module uses the NDK.
+ * @property useToml Whether the project/module uses a version catalog (libs.versions.toml).
+ * @property initGit Whether a git repository should be initialized after project creation.
  */
 abstract class BaseTemplateData(
     val name: String,
     val projectDir: File,
-    val language: Language,
+    var language: Language?,
     val useKts: Boolean,
-    val useNdk: Boolean,
+    val useNdk: Boolean = false,
+    val useToml: Boolean = false,
+    val initGit: Boolean = false,
 ) : TemplateData() {
 
   /** Get the `build.gradle[.kts]` file for the project. */
@@ -151,7 +162,7 @@ data class ProjectVersionData(
  * @property buildTools The build tools version for modules.
  */
 data class ModuleVersionData(
-    val minSdk: Sdk,
+    val minSdk: Sdk?,
     val targetSdk: Sdk = TARGET_SDK_VERSION,
     val compileSdk: Sdk = COMPILE_SDK_VERSION,
     val javaSource: String = JAVA_SOURCE_VERSION,
@@ -182,10 +193,12 @@ class ProjectTemplateData(
     name: String,
     projectDir: File,
     val version: ProjectVersionData,
-    language: Language,
+    language: Language?,
     useKts: Boolean,
-    useNdk: Boolean,
-) : BaseTemplateData(name, projectDir, language, useKts, useNdk)
+    useNdk: Boolean = false,
+    useToml: Boolean = false,
+    initGit: Boolean = false,
+) : BaseTemplateData(name, projectDir, language, useKts, useNdk, useToml, initGit)
 
 /**
  * Data for creating module projects.
@@ -200,12 +213,14 @@ open class ModuleTemplateData(
     val packageName: String,
     projectDir: File,
     val type: ModuleType,
-    language: Language,
+    language: Language?,
     useKts: Boolean = true,
     useNdk: Boolean = false,
-    minSdk: Sdk,
+    minSdk: Sdk?,
     val versions: ModuleVersionData = ModuleVersionData(minSdk),
-) : BaseTemplateData(name, projectDir, language, useKts, useNdk) {
+    useToml: Boolean = false,
+    initGit: Boolean = false,
+) : BaseTemplateData(name, projectDir, language, useKts, useNdk, useToml, initGit) {
 
   private val srcDirs = mutableMapOf<SrcSet, File>()
 
@@ -221,16 +236,24 @@ open class ModuleTemplateData(
  *
  * @property templateName The name of the template.
  * @property thumb The thumbnail for the template.
+ * @property tooltipTag Optional tooltip tag associated with the template.
+ * @property templateNameStr The display name of the template (for templates loaded from `.cgt`).
+ * @property thumbData Raw thumbnail bytes (for templates loaded from `.cgt`).
+ * @property stableTemplateId Optional stable identifier; when absent a random UUID is generated.
  */
 open class Template<R : TemplateRecipeResult>(
     @StringRes open val templateName: Int,
     @DrawableRes open val thumb: Int,
     open val widgets: List<Widget<*>>,
     open val recipe: TemplateRecipe<R>,
+    open val tooltipTag: String? = null,
+    open val templateNameStr: String = "",
+    open val thumbData: ByteArray? = null,
+    private val stableTemplateId: String? = null,
 ) {
 
   /** The ID for this template. */
-  val templateId: String by lazy { UUID.randomUUID().toString() }
+  open val templateId: String by lazy { stableTemplateId ?: UUID.randomUUID().toString() }
 
   open val parameters: Collection<Parameter<*>>
     get() = widgets.filterIsInstance<ParameterWidget<*>>().map { it.parameter }
@@ -251,7 +274,21 @@ open class ProjectTemplate(
     @DrawableRes thumb: Int,
     widgets: List<Widget<*>>,
     recipe: TemplateRecipe<ProjectTemplateRecipeResult>,
-) : Template<ProjectTemplateRecipeResult>(templateName, thumb, widgets, recipe) {
+    tooltipTag: String? = null,
+    templateNameStr: String = "",
+    thumbData: ByteArray? = null,
+    templateId: String? = null,
+) :
+    Template<ProjectTemplateRecipeResult>(
+        templateName,
+        thumb,
+        widgets,
+        recipe,
+        tooltipTag,
+        templateNameStr,
+        thumbData,
+        templateId,
+    ) {
 
   override val parameters: Collection<Parameter<*>>
     get() =
@@ -318,6 +355,10 @@ abstract class TemplateBuilder<R : TemplateRecipeResult>(
     @DrawableRes open var thumb: Int? = null,
     open var widgets: List<Widget<*>>? = null,
     open var recipe: TemplateRecipe<R>? = null,
+    open var tooltipTag: String? = null,
+    open var templateNameStr: String? = null,
+    open var thumbData: ByteArray? = null,
+    open var templateId: String? = null,
 ) {
 
   /**

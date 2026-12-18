@@ -40,8 +40,14 @@ dependencies {
   implementation(projects.utilities.preferences)
   implementation(projects.utilities.shared)
 
+  implementation(projects.subprojects.pebble)
+  implementation(libs.google.gson)
+  implementation(libs.unbescape)
+
   implementation(libs.androidx.annotation)
   implementation(libs.androidx.core.ktx)
   implementation(libs.google.auto.service.annotations)
+
+  testImplementation(libs.tests.junit)
 
 }

@@ -54,6 +54,28 @@ class OutboundHeadersTest {
   }
 
   @Test
+  void extraHeadersReplaceDefaultsCaseInsensitively() {
+    // 只改大小写也必须替换而不是留下两个 User-Agent 键：
+    // HTTP 层按大小写不敏感合并，两个键会被 JDK 用 ", " 拼成一个无效 UA。
+    Map<String, String> out = new HashMap<>();
+    OutboundHeaders.apply(
+        out, config("DefaultUA", Collections.singletonMap("user-agent", "template-ua")));
+    assertEquals(1, out.size());
+    assertEquals("template-ua", out.get("user-agent"));
+  }
+
+  @Test
+  void extraHeadersTrimHeaderNamesAndSkipBlankOnes() {
+    Map<String, String> extra = new HashMap<>();
+    extra.put(" X-Key ", "v");
+    extra.put("   ", "ignored");
+    Map<String, String> out = new HashMap<>();
+    OutboundHeaders.apply(out, config("", extra));
+    assertEquals("v", out.get("X-Key"));
+    assertEquals(1, out.size());
+  }
+
+  @Test
   void jsonRoundTripCarriesHeaders() throws Exception {
     ModelConfig back =
         ModelConfig.fromJson(config("MyUA", Collections.singletonMap("X-A", "1")).toJson());

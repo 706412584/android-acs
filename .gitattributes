@@ -32,3 +32,6 @@ composite-builds/build-deps/sora-editor/LICENSE -text
 # apt 的 Release / Packages 索引里带各文件的校验和，换行被改写后校验和全部失配；
 # deb 是二进制。这些是分发产物而非编译输入，不能被 autocrlf 碰。
 apt/**          -text
+
+# 07b 阶段 5：git 钩子脚本必须 LF（Windows 上 core.autocrlf=true 会把它们转成 CRLF）
+.githooks/hook text eol=lf

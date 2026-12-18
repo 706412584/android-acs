@@ -40,11 +40,27 @@ import org.slf4j.LoggerFactory
  *
  * @author Akash Yadav
  */
-abstract class TreeSitterLanguage(
-    context: Context,
-    lang: TSLanguage,
+abstract class TreeSitterLanguage private constructor(
     private val langType: String,
+    specFactory: () -> TreeSitterLanguageSpec,
 ) : IDELanguage() {
+
+  /** 内置语言：语言规格从应用资产 `editor/treesitter/<langType>/` 下的 `.scm` 读取。 */
+  constructor(
+      context: Context,
+      lang: TSLanguage,
+      langType: String,
+  ) : this(
+      langType,
+      { getLanguageSpec(context, langType, lang, newLocalCaptureSpec(langType)) },
+  )
+
+  /** 插件语法（01 P1）：语言规格来自插件 APK 的查询资产，由调用方构造。 */
+  protected constructor(
+      langType: String,
+      @Suppress("UNUSED_PARAMETER") lang: TSLanguage,
+      spec: TreeSitterLanguageSpec,
+  ) : this(langType, { spec })
 
   private lateinit var tsTheme: TsTheme
   private lateinit var languageSpec: TreeSitterLanguageSpec
@@ -71,7 +87,7 @@ abstract class TreeSitterLanguage(
   }
 
   init {
-    this.languageSpec = getLanguageSpec(context, langType, lang, newLocalCaptureSpec(langType))
+    this.languageSpec = specFactory()
     this.tsTheme = TsTheme(languageSpec.spec.tsQuery)
   }
 

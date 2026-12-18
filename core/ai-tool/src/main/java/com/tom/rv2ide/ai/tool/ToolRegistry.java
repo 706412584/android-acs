@@ -149,6 +149,25 @@ public final class ToolRegistry {
   }
 
   /**
+   * 注销一个工具（按名字）。插件工具来源卸载时调用；不存在的名字忽略。
+   *
+   * @return 是否确实移除了一个已登记的工具
+   */
+  public boolean unregister(String name) {
+    if (name == null) {
+      return false;
+    }
+    lock.writeLock().lock();
+    try {
+      displayCategoryCache.remove(name);
+      activated.remove(name);
+      return tools.remove(name) != null;
+    } finally {
+      lock.writeLock().unlock();
+    }
+  }
+
+  /**
    * 按名字查找工具；不存在返回 null。
    *
    * <p>精确匹配优先；未命中时尝试别名归一（如模型发 `read` → {@code file_read}）。

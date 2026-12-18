@@ -2560,6 +2560,9 @@ public final class AgentOrchestrator {
       registry.register(new com.tom.rv2ide.ai.tool.ToolSearchTool(registry));
     }
 
+    // 插件工具来源（09 阶段 2）：把已注册的第三方工具按命名空间加入本次会话工具表。
+    com.tom.rv2ide.artificial.agent.plugins.PluginAiRuntime.registerToolsInto(registry);
+
     return registry;
   }
 
@@ -2874,6 +2877,19 @@ public final class AgentOrchestrator {
    * @return 面向用户的原因描述（不含服务商名前缀）
    */
   private static String diagnoseEndpointFailure(String providerId, String customBaseUrl) {
+    // 用户记录优先：多 key 后密钥状态在 providers.json 里，旧 API_KEY_LOOKUP 只看
+    // 旧偏好键，会给出「未配置密钥」的错误提示（实际是全部 key 被禁用等）。
+    ProviderConfig record = AgentModelConfigs.recordFor(providerId);
+    if (record != null) {
+      String recordBaseUrl = record.getBaseUrl();
+      if (recordBaseUrl.isEmpty() && (customBaseUrl == null || customBaseUrl.trim().isEmpty())) {
+        return "未配置端点地址（baseUrl），请在 AI 设置中填写。";
+      }
+      if (record.needsApiKey()) {
+        return "未配置有效的 API 密钥（或所有密钥均已禁用）。";
+      }
+      return "配置无法解析。";
+    }
     ProviderPresets.Preset preset = ProviderPresets.find(providerId);
     if (preset == null) {
       return "不在预设表中，无法识别。";
@@ -3211,9 +3227,25 @@ public final class AgentOrchestrator {
 
     // 主运行用主槽位：请求路径只带模型名、不带槽位，modelId 即当前主模型。
     // 显式传 SLOT_MAIN 才能把记录里声明的 [1m] 翻译成 contextSize，否则勾选不生效。
+    // 传 conversationId：请求头里的 $SESSION_ID（Codex 身份模板）按会话派生，
+    // 每个对话对网关都是独立的 Codex 会话。
     ModelConfig config =
         AgentModelConfigs.build(
-            endpoint, modelId, DEFAULT_TOOL_CALL_LIMIT, ProviderConfig.SLOT_MAIN);
+            endpoint,
+            modelId,
+            DEFAULT_TOOL_CALL_LIMIT,
+            ProviderConfig.SLOT_MAIN,
+            conversationId);
+
+    // 多 key 自动轮换（仅开关开启且至少 2 条可用 key）。返回 null 时以下全部走旧路径，
+    // 单 key 行为零变化。
+    com.tom.rv2ide.ai.protocol.KeyPool keyPool =
+        ProviderKeyPoolRegistry.poolFor(providerId, endpoint);
+    final com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource =
+        keyPool == null
+            ? null
+            : new com.tom.rv2ide.ai.protocol.KeyPoolAttemptConfigSource(
+                keyPool, endpoint.rotationStatusCodes);
 
     // 本次运行的 MCP 客户端列表：随本次运行建立、随本次运行释放。不能放 orchestrator
     // 共享字段——并发两个会话时，一个运行结束会把另一个仍在使用的长连接关掉。
@@ -3299,6 +3331,8 @@ public final class AgentOrchestrator {
                     redteamStore(),
                     new com.tom.rv2ide.artificial.agent.redteam.RedteamConfigImpl(appContext))
                 : null);
+    // 子代理与主代理共享同一个 key 池：父会话遇到失效 key 后，子代理不再重复撞它。
+    subAgentRunner.setAttemptConfigSource(attemptConfigSource);
     registry.register(new com.tom.rv2ide.ai.tool.AgentTool(subAgentRunner));
     // 多子 agent 依赖编排（同层并行、上游输出注入下游）。
     registry.register(new com.tom.rv2ide.ai.tool.AgentPipelineTool(subAgentRunner));
@@ -3629,7 +3663,14 @@ public final class AgentOrchestrator {
     // 入口处先做一次压缩：把"每次运行都要丢弃同一段早期历史"变成"只摘要一次并落盘"。
     // 这一步在循环之外，因为压缩结果需要持久化，而循环不接触存储。
     final List<ModelMessage> history = maybeCompact(
-        conversationId, persistingListener, entries, loadedHistory, config, overhead, runToken);
+        conversationId,
+        persistingListener,
+        entries,
+        loadedHistory,
+        config,
+        overhead,
+        runToken,
+        attemptConfigSource);
 
     toolContext.getExecutionScope().startRun();
     try {
@@ -3656,6 +3697,7 @@ public final class AgentOrchestrator {
           (runConfig, eventListener) -> {
                 AgentSession session = new AgentSession(modelClient, registry, executor);
                 session.setRefusalRetryEnabled(redteamRefusalRetry);
+                session.setAttemptConfigSource(attemptConfigSource);
                 // 登记运行中的 session,供「立即插入」投递(见 injectIntoRun)。
                 activeSessions.put(conversationId, session);
                 for (String mail : drainInboundMailbox(conversationId)) {
@@ -3684,7 +3726,10 @@ public final class AgentOrchestrator {
                       // mid-run 段是内存裁剪后的视图，与条目序号已无稳定对应，
                       // 落 CompactionEntry 反而会破坏 fold。
                       midRunCompactEnabled()
-                          ? segment -> ContextCompactor.compact(segment, buildSummarizer(runConfig, runToken))
+                          ? segment ->
+                              ContextCompactor.compact(
+                                  segment,
+                                  buildSummarizer(runConfig, runToken, attemptConfigSource))
                           : null,
                       initialMessagePending.getAndSet(false));
                 } finally {
@@ -3846,6 +3891,32 @@ public final class AgentOrchestrator {
   }
 
   /**
+   * 旁路请求（草稿优化等）使用的多 key 来源；未开启轮换时返回 null。
+   *
+   * <p>与主循环共享 ProviderKeyPoolRegistry，冷却状态同样生效。
+   */
+  com.tom.rv2ide.ai.protocol.AttemptConfigSource resolveCurrentAttemptConfigSource() {
+    try {
+      Agents agents = new Agents(appContext);
+      String providerId = agents.getProvider();
+      if (providerId == null || providerId.isEmpty()) {
+        return null;
+      }
+      AgentModelConfigs.ProviderEndpoint endpoint =
+          AgentModelConfigs.endpointFor(providerId, customBaseUrlFor(appContext, providerId));
+      com.tom.rv2ide.ai.protocol.KeyPool pool =
+          ProviderKeyPoolRegistry.poolFor(providerId, endpoint);
+      if (pool == null) {
+        return null;
+      }
+      return new com.tom.rv2ide.ai.protocol.KeyPoolAttemptConfigSource(
+          pool, endpoint.rotationStatusCodes);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
    * 若历史已超硬阈值，摘要最旧的一段并追加压缩条目。
    *
    * <p>摘要结果**必须落盘**：{@link ConversationHistory#fold} 靠 {@code CompactionEntry}
@@ -3861,7 +3932,8 @@ public final class AgentOrchestrator {
       List<ModelMessage> history,
       ModelConfig config,
       int overhead,
-      ModelCancellationToken cancellation) {
+      ModelCancellationToken cancellation,
+      com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource) {
     if (entries == null || entries.isEmpty() || history.isEmpty()) return history;
     TokenUsageTracker tracker =
         new TokenUsageTracker(ConversationCompaction.contextSizeOf(config));
@@ -3871,7 +3943,8 @@ public final class AgentOrchestrator {
     int budget = ConversationCompaction.historyBudget(config, overhead);
     if (ConversationCompaction.select(entries, budget).isEmpty()) return history;
     return ConversationCompaction.compact(conversationStore, conversationId,
-        entries, budget, CompactionStatus.Trigger.AUTO, buildSummarizer(config, cancellation),
+        entries, budget, CompactionStatus.Trigger.AUTO,
+        buildSummarizer(config, cancellation, attemptConfigSource),
         cancellation, persistingListener, deliveryLock);
   }
 
@@ -3917,6 +3990,13 @@ public final class AgentOrchestrator {
    */
   private ContextCompactor.Summarizer buildSummarizer(
       ModelConfig config, ModelCancellationToken cancellation) {
+    return buildSummarizer(config, cancellation, null);
+  }
+
+  private ContextCompactor.Summarizer buildSummarizer(
+      ModelConfig config,
+      ModelCancellationToken cancellation,
+      com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource) {
     if (config == null) {
       return null;
     }
@@ -3929,7 +4009,8 @@ public final class AgentOrchestrator {
           client.stream(summarizerConfig, messages, new com.tom.rv2ide.ai.protocol.ModelStreamCallback() {
             @Override public void onTextDelta(String delta) {}
             @Override public void onReasoningDelta(String delta) {}
-          }, cancellation);
+          }, cancellation, com.tom.rv2ide.ai.protocol.ModelRequestOptions.defaults(),
+              null, attemptConfigSource);
       return response == null ? null : response.getText();
     };
   }

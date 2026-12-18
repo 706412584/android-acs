@@ -22,8 +22,13 @@ import com.tom.rv2ide.desugaring.utils.JavaIOReplacements.applyJavaIOReplacement
 import com.tom.rv2ide.plugins.AndroidIDEAssetsPlugin
 import java.io.File
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -109,7 +114,8 @@ android {
     vectorDrawables.useSupportLibrary = true
     // 运行时下载源开关（见文件顶部 cnMirror 的说明）。
     // 消费点：AcsProvider / IdeSetupConfigurationFragment / DartSdkInstaller / TomIDEUpdater。
-    buildConfigField("boolean", "CN_MIRROR", cnMirror.toString())
+    // 07a P6：CN_MIRROR 改由 GenerateAppBuildConfigTask 生成（buildConfig 关闭），
+    // 不能再在此处 buildConfigField（AGP 会拒绝）。
   }
   
   experimentalProperties["android.experimental.enableGlobalSynthetics"] = true
@@ -196,6 +202,10 @@ android {
     // 依赖 android.util.Log 等框架 API 的类（AcsProvider 等）也要能跑 JVM 单测：
     // 默认 mock 会直接抛 RuntimeException；返回默认值让 Log.w/Log.e 变 no-op。
     unitTests.isReturnDefaultValues = true
+    // JUnit Platform：新测试走 JUnit 5（jupiter），存量 JUnit 4 测试由 vintage 引擎兼容。
+    unitTests.all {
+      it.useJUnitPlatform()
+    }
   }
 
   packaging {
@@ -203,6 +213,9 @@ android {
       pickFirsts += "kotlin/**.kotlin_builtins"
       pickFirsts += "THIRD-PARTY"
       pickFirsts += "LICENSE"
+      // mockk-android 传递的 JUnit 5.8.x 与 5.10.x 都带同名 notice（androidTest 打包冲突）。
+      pickFirsts += "META-INF/LICENSE-notice.md"
+      pickFirsts += "META-INF/LICENSE.md"
       // sshj 自带一份 sshj.properties，与本项目同名资源冲突（AGP 打包会直接报重复）。
       // 它只用于读取 sshj 版本号（DefaultConfig.readVersionFromProperties），缺失时
       // sshj 自行回退成 "unknown"，不影响任何功能。
@@ -380,6 +393,40 @@ abstract class SyncUbuntuServiceTemplateModulesTask : DefaultTask() {
   }
 }
 
+
+/**
+ * 02 Quick Build：把 runtime AAR 与 daemon zip 放进 APK 的 assets/data/common/。
+ *
+ * <p>运行时路径：`assets/data/common/quickbuild-runtime.aar` 与
+ * `assets/data/common/quickbuild-daemon.zip`（QuickBuildArtifactStager 按名读取）。
+ * daemon zip 是 `:quickbuild:daemon:stageDaemon` 的完整目录（daemon jar + 全部运行期依赖 +
+ * compose-compiler-plugin.jar）。
+ */
+abstract class StageQuickBuildAssetsTask : DefaultTask() {
+  @get:InputDirectory abstract val daemonDir: DirectoryProperty
+  @get:InputFile abstract val runtimeAar: RegularFileProperty
+  @get:InputFile abstract val pluginJar: RegularFileProperty
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun run() {
+    val out = File(outputDir.get().asFile, "data/common")
+    out.mkdirs()
+    runtimeAar.get().asFile.copyTo(File(out, "quickbuild-runtime.aar"), overwrite = true)
+    pluginJar.get().asFile.copyTo(File(out, "acs-quickbuild-plugin.jar"), overwrite = true)
+
+    val root = daemonDir.get().asFile
+    ZipOutputStream(File(out, "quickbuild-daemon.zip").outputStream().buffered()).use { zip ->
+      root.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(root).path }.forEach { file ->
+        val entryName = file.relativeTo(root).path.replace(File.separatorChar, '/')
+        zip.putNextEntry(ZipEntry(entryName))
+        file.inputStream().use { it.copyTo(zip) }
+        zip.closeEntry()
+      }
+    }
+  }
+}
+
 // 走 AGP 变体 API：生成目录必须由任务产出并登记到变体，才能正确接线。
 // 不要用 legacy sourceSets.srcDir 指向 build 下的目录——那会让 AGP 把它当成
 // 没有生产者的源目录（与产出它的任务形成环），导致变体装配失败、依赖整体丢失。
@@ -404,6 +451,31 @@ androidComponents {
         }
     variant.sources.assets?.addGeneratedSourceDirectory(
         syncTask, SyncUbuntuServiceTemplateModulesTask::outputDir)
+
+    // 02 Quick Build：runtime AAR + daemon zip（始终随包；运行时由 QuickBuildGate 控制是否
+    // 解压/使用，flag 关闭时不触碰任何 Quick Build 资产）。
+    val quickBuildDaemonProject = project(":quickbuild:daemon")
+    val quickBuildRuntimeProject = project(":quickbuild:runtime")
+    val quickBuildPluginProject = project(":tooling:plugin")
+    val quickBuildAssets =
+        tasks.register<StageQuickBuildAssetsTask>(
+            "stageQuickBuildAssets" + variant.name.replaceFirstChar { it.uppercase() }) {
+              daemonDir.set(quickBuildDaemonProject.layout.buildDirectory.dir("daemon"))
+              runtimeAar.set(
+                  quickBuildRuntimeProject.layout.buildDirectory.file(
+                      "outputs/aar/quickbuild-runtime-debug.aar"))
+              pluginJar.set(
+                  quickBuildPluginProject.layout.buildDirectory.file(
+                      "quickbuild-plugin/acs-quickbuild-plugin.jar"))
+              outputDir.set(layout.buildDirectory.dir("generated/quickBuildAssets/${variant.name}"))
+            }
+    quickBuildAssets.configure {
+      dependsOn(quickBuildDaemonProject.tasks.named("stageDaemon"))
+      dependsOn(quickBuildRuntimeProject.tasks.named("bundleDebugAar"))
+      dependsOn(quickBuildPluginProject.tasks.named("quickBuildPluginJar"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(
+        quickBuildAssets, StageQuickBuildAssetsTask::outputDir)
   }
 }
 
@@ -595,7 +667,12 @@ dependencies {
   implementation(projects.core.projectdata)
   implementation(projects.ideconfigurations)
   implementation(projects.core.actions)
+  implementation(projects.pluginManager)
   implementation(projects.core.common)
+  implementation(projects.core.documentation)
+  implementation(projects.core.idetooltips)
+  // 02 Quick Build：IDE 侧核心（协议/会话/部署/daemon 客户端）。
+  implementation(projects.quickbuild.core)
   implementation(projects.core.indexingApi)
   implementation(projects.core.indexingCore)
   implementation(projects.core.lspApi)
@@ -635,11 +712,30 @@ dependencies {
 
   // JVM unit tests for the pure-logic pieces of the AI assistant UI (streaming throttle,
   // code fence parser, provider config).
-  // Deliberately no Robolectric: the tested classes have no Android dependencies, and
-  // pulling in Robolectric would slow every test run for no gain.
+  // 存量测试不依赖 Android 框架；07b 阶段 1 起把 Robolectric 加入测试类路径，供需要
+  // Context/资源的测试按需使用（见 docs/testing.md）。
   //
   // org.json 在单测里要显式依赖：运行时它由 Android 框架提供，而 JVM 单测跑在桩实现上
   // （每个方法抛 "not mocked"）。ProviderConfig 的序列化要用真实实现才测得了。
   testImplementation(libs.tests.junit)
   testImplementation(libs.org.json)
+
+  // 07b 阶段 1 测试基座：JUnit 5（jupiter）+ vintage（存量 JUnit 4）+ Truth/MockK/Robolectric。
+  testImplementation(libs.tests.junit.jupiter)
+  testRuntimeOnly(libs.tests.junit.platformLauncher)
+  testRuntimeOnly(libs.tests.junit.vintageEngine)
+  testImplementation(libs.tests.google.truth)
+  testImplementation(libs.tests.mockk)
+  testImplementation(libs.tests.robolectric)
+  // 02 Quick Build：预构建 stagger / 内部构建括号等协程时序测试。
+  testImplementation(libs.tests.kotlinx.coroutines)
+
+  // 07b 阶段 3：StrictMode 白名单引擎的 androidTest（Violation 构造依赖 Android 运行时）。
+  androidTestImplementation(libs.tests.junit)
+  androidTestImplementation(libs.tests.androidx.junit)
+  androidTestImplementation(libs.tests.androidx.test.runner)
+  androidTestImplementation(libs.tests.androidx.test.core)
+  androidTestImplementation(libs.tests.google.truth)
+  androidTestImplementation(libs.tests.mockk.android)
+  androidTestImplementation(libs.common.kotlin.coroutines.android)
 }

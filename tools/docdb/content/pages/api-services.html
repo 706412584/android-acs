@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.services</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.services</h1>
+  <p>20 source file(s), 101 type(s), 275 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="capabilitystatus">
+    <h2>CapabilityStatus</h2>
+    <p class="api-source"><code>plugin-api/src/main/java/org/appdevforall/codeonthego/plugins/services/CapabilityStatus.java</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>public enum CapabilityStatus {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="debuggerendpoint">
+    <h2>DebuggerEndpoint</h2>
+    <p class="api-source"><code>plugin-api/src/main/java/org/appdevforall/codeonthego/plugins/services/DebuggerEndpoint.java</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>public final class DebuggerEndpoint {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>public DebuggerEndpoint(String applicationId, int port, String token, long updatedAtMillis) {</code></li>
+      <li><code>public String getApplicationId() {</code></li>
+      <li><code>public String getToken() {</code></li>
+      <li><code>public String toString() {</code></li>
+      <li><code>public boolean equals(Object other) {</code></li>
+      <li><code>public int getPort() {</code></li>
+      <li><code>public int hashCode() {</code></li>
+      <li><code>public long getUpdatedAtMillis() {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="debuggerendpointservice">
+    <h2>DebuggerEndpointService</h2>
+    <p class="api-source"><code>plugin-api/src/main/java/org/appdevforall/codeonthego/plugins/services/DebuggerEndpointService.java</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>public interface DebuggerEndpointService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>List&lt;DebuggerEndpoint&gt; getEndpoints() throws InterruptedException;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="llminferenceservice">
+    <h2>LlmInferenceService</h2>
+    <p class="api-source"><code>plugin-api/src/main/java/org/appdevforall/codeonthego/plugins/services/LlmInferenceService.java</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>public interface LlmInferenceService {</code></li>
+      <li><code>class ChatMessage {</code></li>
+      <li><code>class LlmConfig {</code></li>
+      <li><code>class LlmResponse {</code></li>
+      <li><code>class SystemPromptRequest {</code></li>
+      <li><code>class ToolCallRequest {</code></li>
+      <li><code>class ToolDefinition {</code></li>
+      <li><code>enum FailureKind {</code></li>
+      <li><code>interface ActiveModelReportingBackend extends LlmBackend {</code></li>
+      <li><code>interface BackendChangeListener {</code></li>
+      <li><code>interface CancellableBackend extends LlmBackend {</code></li>
+      <li><code>interface ConfigurableBackend extends LlmBackend {</code></li>
+      <li><code>interface ContextWindowReportingBackend extends LlmBackend {</code></li>
+      <li><code>interface EmbeddingBackend extends LlmBackend {</code></li>
+      <li><code>interface EmbeddingModelSelectable extends EmbeddingBackend {</code></li>
+      <li><code>interface ErrorCallback {</code></li>
+      <li><code>interface HistoryCapableBackend extends LlmBackend {</code></li>
+      <li><code>interface LlmBackend {</code></li>
+      <li><code>interface ReasoningCapableBackend extends LlmBackend {</code></li>
+      <li><code>interface ReasoningStreamCallback extends ToolStreamCallback {</code></li>
+      <li><code>interface StatusReportingBackend extends LlmBackend {</code></li>
+      <li><code>interface StreamCallback extends ErrorCallback {</code></li>
+      <li><code>interface ToolCallingBackend extends LlmBackend {</code></li>
+      <li><code>interface ToolStreamCallback extends ErrorCallback {</code></li>
+      <li><code>interface WebSearchBackend extends LlmBackend {</code></li>
+      <li><code>public enum Role {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>CapabilityStatus getStatus();</code></li>
+      <li><code>CompletableFuture&lt;List&lt;String&gt;&gt; listEmbeddingModels();</code></li>
+      <li><code>CompletableFuture&lt;List&lt;float[]&gt;&gt; embed(List&lt;String&gt; texts);</code></li>
+      <li><code>CompletableFuture&lt;LlmResponse&gt; generate(String prompt, LlmConfig config);</code></li>
+      <li><code>CompletableFuture&lt;LlmResponse&gt; generateCompletion(String prompt, LlmConfig config);</code></li>
+      <li><code>CompletableFuture&lt;LlmResponse&gt; generateWithHistory( List&lt;ChatMessage&gt; history, String prompt, LlmConfig config);</code></li>
+      <li><code>CompletableFuture&lt;LlmResponse&gt; generateWithHistory(List&lt;ChatMessage&gt; history, String prompt, LlmConfig config);</code></li>
+      <li><code>CompletableFuture&lt;float[]&gt; getEmbeddings(String text, String backendId);</code></li>
+      <li><code>List&lt;LlmBackend&gt; getAvailableBackends();</code></li>
+      <li><code>LlmBackend getBackend(String backendId);</code></li>
+      <li><code>String getActiveModelName();</code></li>
+      <li><code>String getEmbeddingModelId();</code></li>
+      <li><code>String getId();</code></li>
+      <li><code>String getName();</code></li>
+      <li><code>String getSettingsFragmentClassName();</code></li>
+      <li><code>String getStatusMessage();</code></li>
+      <li><code>boolean canSearchWeb();</code></li>
+      <li><code>boolean isAvailable();</code></li>
+      <li><code>boolean isBackendAvailable(String backendId);</code></li>
+      <li><code>default Float getDefaultTemperature() {</code></li>
+      <li><code>default String getPreferredBackendId() {</code></li>
+      <li><code>default String getSystemPrompt(SystemPromptRequest request) {</code></li>
+      <li><code>default void addBackendChangeListener(BackendChangeListener listener) {}</code></li>
+      <li><code>default void notifyBackendChanged(String backendId) {}</code></li>
+      <li><code>default void onError(String error, FailureKind kind) {</code></li>
+      <li><code>default void removeBackendChangeListener(BackendChangeListener listener) {}</code></li>
+      <li><code>int getContextWindowTokens();</code></li>
+      <li><code>int getEmbeddingDimensions();</code></li>
+      <li><code>public ChatMessage(Role role, String content) {</code></li>
+      <li><code>public List&lt;String&gt; stopSequences;</code></li>
+      <li><code>public LlmConfig(String backendId) {</code></li>
+      <li><code>public LlmResponse(boolean success, String text, String error, int tokensGenerated, long timeMs) {</code></li>
+      <li><code>public LlmResponse(boolean success, String text, String error, int tokensGenerated, long timeMs, FailureKind failureKind) {</code></li>
+      <li><code>public Map&lt;String, Object&gt; args;</code></li>
+      <li><code>public Map&lt;String, Object&gt; extraParams;</code></li>
+      <li><code>public Map&lt;String, Object&gt; parametersSchema;</code></li>
+      <li><code>public String backendId;</code></li>
+      <li><code>public String callId;</code></li>
+      <li><code>public String description;</code></li>
+      <li><code>public String modelName;</code></li>
+      <li><code>public String name;</code></li>
+      <li><code>public String name;</code></li>
+      <li><code>public String systemPrompt;</code></li>
+      <li><code>public SystemPromptRequest(List&lt;ToolDefinition&gt; tools, String toolCallSyntax, String exampleFilePath) {</code></li>
+      <li><code>public ToolCallRequest(String callId, String name, Map&lt;String, Object&gt; args) {</code></li>
+      <li><code>public ToolDefinition(String name, String description, Map&lt;String, Object&gt; parametersSchema) {</code></li>
+      <li><code>public final FailureKind failureKind;</code></li>
+      <li><code>public final List&lt;ToolDefinition&gt; tools;</code></li>
+      <li><code>public final Role role;</code></li>
+      <li><code>public final String content;</code></li>
+      <li><code>public final String error;</code></li>
+      <li><code>public final String exampleFilePath;</code></li>
+      <li><code>public final String text;</code></li>
+      <li><code>public final String toolCallId;</code></li>
+      <li><code>public final String toolCallSyntax;</code></li>
+      <li><code>public final String toolName;</code></li>
+      <li><code>public final boolean success;</code></li>
+      <li><code>public final int tokensGenerated;</code></li>
+      <li><code>public final long timeMs;</code></li>
+      <li><code>public float temperature = 0.7f;</code></li>
+      <li><code>public int maxTokens = 2048;</code></li>
+      <li><code>public static ChatMessage toolResult(String toolCallId, String toolName, String content) {</code></li>
+      <li><code>public static LlmResponse failure(String error) {</code></li>
+      <li><code>public static LlmResponse failure(String error, FailureKind kind) {</code></li>
+      <li><code>public static LlmResponse success(String text, int tokens, long timeMs) {</code></li>
+      <li><code>static List&lt;String&gt; requireValidBatch(List&lt;String&gt; texts) {</code></li>
+      <li><code>void cancelGeneration();</code></li>
+      <li><code>void cancelStreaming();</code></li>
+      <li><code>void generateStreaming(String prompt, LlmConfig config, StreamCallback callback);</code></li>
+      <li><code>void generateStreaming(String prompt, LlmConfig config, StreamCallback callback);</code></li>
+      <li><code>void generateStreamingWithHistory( List&lt;ChatMessage&gt; history, String prompt, LlmConfig config, StreamCallback callback);</code></li>
+      <li><code>void generateStreamingWithReasoning( String prompt, List&lt;ChatMessage&gt; history, LlmConfig config, List&lt;ToolDefinition&gt; tools, ReasoningStreamCallback callback);</code></li>
+      <li><code>void generateStreamingWithTools( String prompt, List&lt;ChatMessage&gt; history, LlmConfig config, List&lt;ToolDefinition&gt; tools, ToolStreamCallback callback);</code></li>
+      <li><code>void generateStreamingWithTools( String prompt, List&lt;ChatMessage&gt; history, LlmConfig config, List&lt;ToolDefinition&gt; tools, ToolStreamCallback callback);</code></li>
+      <li><code>void onBackendChanged(String backendId);</code></li>
+      <li><code>void onComplete(LlmResponse response);</code></li>
+      <li><code>void onComplete(LlmResponse response);</code></li>
+      <li><code>void onError(String error);</code></li>
+      <li><code>void onReasoningDelta(String delta);</code></li>
+      <li><code>void onToken(String token);</code></li>
+      <li><code>void onToken(String token);</code></li>
+      <li><code>void onToolCall(ToolCallRequest request);</code></li>
+      <li><code>void registerBackend(LlmBackend backend);</code></li>
+      <li><code>void setEmbeddingModelId(String modelId);</code></li>
+      <li><code>void unregisterBackend(String backendId);</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="toolsourceregistry">
+    <h2>ToolSourceRegistry</h2>
+    <p class="api-source"><code>plugin-api/src/main/java/org/appdevforall/codeonthego/plugins/services/ToolSourceRegistry.java</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>public interface ToolSourceRegistry {</code></li>
+      <li><code>interface GroupedToolSource extends ToolSource {</code></li>
+      <li><code>interface StatusReportingToolSource extends ToolSource {</code></li>
+      <li><code>interface ToolGroup {</code></li>
+      <li><code>interface ToolInvocation {</code></li>
+      <li><code>interface ToolOutcome {</code></li>
+      <li><code>interface ToolSource {</code></li>
+      <li><code>interface ToolSourceListener {</code></li>
+      <li><code>interface ToolSpec {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>CapabilityStatus getStatus();</code></li>
+      <li><code>CompletableFuture&lt;ToolOutcome&gt; invoke(ToolInvocation invocation);</code></li>
+      <li><code>List&lt;String&gt; getToolNames();</code></li>
+      <li><code>List&lt;ToolGroup&gt; getToolGroups();</code></li>
+      <li><code>List&lt;ToolSource&gt; getToolSources();</code></li>
+      <li><code>List&lt;ToolSpec&gt; listTools();</code></li>
+      <li><code>Map&lt;String, Object&gt; getArguments();</code></li>
+      <li><code>String getCallId();</code></li>
+      <li><code>String getDescription();</code></li>
+      <li><code>String getDisplayName();</code></li>
+      <li><code>String getDisplayName();</code></li>
+      <li><code>String getId();</code></li>
+      <li><code>String getName();</code></li>
+      <li><code>String getOutput();</code></li>
+      <li><code>String getProviderId();</code></li>
+      <li><code>String getStatusMessage();</code></li>
+      <li><code>String getToolName();</code></li>
+      <li><code>boolean isSuccess();</code></li>
+      <li><code>default CapabilityStatus getStatus() {</code></li>
+      <li><code>default Map&lt;String, Object&gt; getParametersSchema() {</code></li>
+      <li><code>default String getErrorMessage() {</code></li>
+      <li><code>default String getProjectRoot() {</code></li>
+      <li><code>default String getStatusMessage() {</code></li>
+      <li><code>default boolean isReadOnly() {</code></li>
+      <li><code>default boolean requiresApproval() {</code></li>
+      <li><code>default void addToolSourceListener(ToolSourceListener listener) {}</code></li>
+      <li><code>default void cancel(String callId) {}</code></li>
+      <li><code>default void notifyToolSourceStatusChanged(String providerId) {}</code></li>
+      <li><code>default void onToolSourceStatusChanged(String providerId) {</code></li>
+      <li><code>default void removeToolSourceListener(ToolSourceListener listener) {}</code></li>
+      <li><code>void notifyToolsChanged(String providerId);</code></li>
+      <li><code>void onToolSourcesChanged(String providerId);</code></li>
+      <li><code>void registerToolSource(ToolSource source);</code></li>
+      <li><code>void unregisterToolSource(ToolSource source);</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idearchiveservice">
+    <h2>IdeArchiveService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeArchiveService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeArchiveService {</code></li>
+      <li><code>data class Failure( val error: Throwable, ) : ExtractResult()</code></li>
+      <li><code>data class Success( val bytesWritten: Long, val filesExtracted: Int, ) : ExtractResult()</code></li>
+      <li><code>enum class ArchiveFormat {</code></li>
+      <li><code>sealed class ExtractResult {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun extract( source: InputStream, format: ArchiveFormat, destination: File, onProgress: ((bytesProcessed: Long, currentEntry: String?) -&gt; Unit)? = null, ): ExtractResult</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idecommandservice">
+    <h2>IdeCommandService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeCommandService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeCommandService {</code></li>
+      <li><code>interface CommandExecution {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun cancel()</code></li>
+      <li><code>fun cancelCommand(executionId: String): Boolean</code></li>
+      <li><code>fun executeCommand( spec: CommandSpec, timeoutMs: Long = 600_000, ): CommandExecution</code></li>
+      <li><code>fun getRunningCommandCount(): Int</code></li>
+      <li><code>fun isCommandRunning(executionId: String): Boolean</code></li>
+      <li><code>suspend fun await(): CommandResult</code></li>
+      <li><code>val executionId: String</code></li>
+      <li><code>val output: Flow&lt;CommandOutput&gt;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ideeditortabservice">
+    <h2>IdeEditorTabService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeEditorTabService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeEditorTabService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getAllPluginTabIds(): List&lt;String&gt;</code></li>
+      <li><code>fun isPluginTab(tabId: String): Boolean</code></li>
+      <li><code>fun isTabSystemAvailable(): Boolean</code></li>
+      <li><code>fun selectPluginTab(tabId: String): Boolean</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ideenvironmentservice">
+    <h2>IdeEnvironmentService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeEnvironmentService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeEnvironmentService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getAndroidHomeDirectory(): File</code></li>
+      <li><code>fun getIdeHomeDirectory(): File</code></li>
+      <li><code>fun getNdkDirectory(): File</code></li>
+      <li><code>fun getPluginDataDirectory(): File</code></li>
+      <li><code>fun getTmpDirectory(): File</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idefeatureflagservice">
+    <h2>IdeFeatureFlagService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeFeatureFlagService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeFeatureFlagService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun isExperimentsEnabled(): Boolean</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idelogservice">
+    <h2>IdeLogService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeLogService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeLogService {</code></li>
+      <li><code>data class LogEntry( val level: LogLevel?, val text: String, )</code></li>
+      <li><code>data class LogQuery</code></li>
+      <li><code>data class LogReadResult( val entries: List&lt;LogEntry&gt;, val truncated: Boolean, ) {</code></li>
+      <li><code>enum class LogLevel {</code></li>
+      <li><code>enum class LogSource {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>constructor( val levels: Set&lt;LogLevel&gt; = emptySet(), val text: String = "", val maxLines: Int = DEFAULT_MAX_LINES, ) {</code></li>
+      <li><code>fun readLogs( source: LogSource, query: LogQuery, ): LogReadResult</code></li>
+      <li><code>val EMPTY = LogReadResult(emptyList(), truncated = false)</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ideservices">
+    <h2>IdeServices</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>data class CursorPosition( val line: Int, val column: Int, val index: Int, )</code></li>
+      <li><code>data class Failed( val reason: String, ) : GradleTaskResult()</code></li>
+      <li><code>data class GradleTaskInfo( val path: String, val name: String, val projectPath: String, val group: String?, val description: String?, )</code></li>
+      <li><code>data class ModuleContext( val modulePath: String?, val variantName: String, val compileClasspaths: List&lt;File&gt;, val intermediateClasspaths: List&lt;File&gt;, val runtimeDexFiles: List&lt;File&gt;, val resourceApk: File?, val needsBuild: Boolean, )</code></li>
+      <li><code>data class Refused( val reason: String, ) : GradleTaskResult()</code></li>
+      <li><code>data class SelectionRange( val startLine: Int, val startColumn: Int, val endLine: Int, val endColumn: Int, )</code></li>
+      <li><code>data object Cancelled : GradleTaskResult()</code></li>
+      <li><code>data object Success : GradleTaskResult()</code></li>
+      <li><code>fun interface BuildAndLaunchCallback {</code></li>
+      <li><code>fun interface EditorContentChangeListener {</code></li>
+      <li><code>fun interface FileChangeListener {</code></li>
+      <li><code>fun interface FileSaveListener {</code></li>
+      <li><code>fun interface GradleSyncCallback {</code></li>
+      <li><code>interface BuildStatusListener {</code></li>
+      <li><code>interface IdeBuildService {</code></li>
+      <li><code>interface IdeEditorService {</code></li>
+      <li><code>interface IdeFileService {</code></li>
+      <li><code>interface IdeProjectManipulationService {</code></li>
+      <li><code>interface IdeProjectService {</code></li>
+      <li><code>interface IdeUIService {</code></li>
+      <li><code>interface ProjectLifecycleListener {</code></li>
+      <li><code>sealed class GradleTaskResult {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>const val ACTION_OPEN_PLUGIN_SCREEN = "org.appdevforall.codeonthego.plugins.OPEN_PLUGIN_SCREEN"</code></li>
+      <li><code>const val EXTRA_FRAGMENT_CLASS_NAME = "org.appdevforall.codeonthego.plugins.extra.FRAGMENT_CLASS_NAME"</code></li>
+      <li><code>const val EXTRA_PLUGIN_ID = "org.appdevforall.codeonthego.plugins.extra.PLUGIN_ID"</code></li>
+      <li><code>const val EXTRA_TITLE = "org.appdevforall.codeonthego.plugins.extra.TITLE"</code></li>
+      <li><code>fun addBuildStatusListener(callback: BuildStatusListener)</code></li>
+      <li><code>fun addContentChangeListener(listener: EditorContentChangeListener) {}</code></li>
+      <li><code>fun addDependency( dependencyString: String, buildFilePath: String, ): Boolean = false</code></li>
+      <li><code>fun addFileChangeListener(listener: FileChangeListener)</code></li>
+      <li><code>fun addFileSaveListener(listener: FileSaveListener) {}</code></li>
+      <li><code>fun addProjectLifecycleListener(listener: ProjectLifecycleListener) {}</code></li>
+      <li><code>fun addStringResource( name: String, value: String, ): Boolean = false</code></li>
+      <li><code>fun appendToFile( file: File, content: String, ): Boolean</code></li>
+      <li><code>fun appendToLine( file: File, line: Int, text: String, ): Boolean</code></li>
+      <li><code>fun cancelBuild(): CompletableFuture&lt;Boolean&gt; = CompletableFuture.completedFuture(false)</code></li>
+      <li><code>fun cancelQuickBuild(): CompletableFuture&lt;Boolean&gt; = CompletableFuture.completedFuture(false)</code></li>
+      <li><code>fun clearPeerCursors(file: File) {}</code></li>
+      <li><code>fun delete(file: File): Boolean</code></li>
+      <li><code>fun deleteFile(path: String): Boolean = false</code></li>
+      <li><code>fun deleteLine( file: File, line: Int, ): Boolean</code></li>
+      <li><code>fun dismissInlineSuggestion() {}</code></li>
+      <li><code>fun executeTasks( tasks: List&lt;String&gt;, arguments: List&lt;String&gt; = emptyList(), ): CompletableFuture&lt;GradleTaskResult&gt; =</code></li>
+      <li><code>fun executeTasks(vararg tasks: String): CompletableFuture&lt;Boolean&gt; = CompletableFuture.completedFuture(false)</code></li>
+      <li><code>fun getAllProjects(): List&lt;IProject&gt;</code></li>
+      <li><code>fun getBuildOutput(): String? = null</code></li>
+      <li><code>fun getCurrentActivity(): Activity?</code></li>
+      <li><code>fun getCurrentCursorPosition(): CursorPosition?</code></li>
+      <li><code>fun getCurrentFile(): File?</code></li>
+      <li><code>fun getCurrentFileContent(): String?</code></li>
+      <li><code>fun getCurrentLanguageId(): String?</code></li>
+      <li><code>fun getCurrentLineText(): String?</code></li>
+      <li><code>fun getCurrentProject(): IProject?</code></li>
+      <li><code>fun getCurrentSelection(): String?</code></li>
+      <li><code>fun getCurrentSelectionRange(): SelectionRange?</code></li>
+      <li><code>fun getFileContent(file: File): String?</code></li>
+      <li><code>fun getFileLanguageId(file: File): String?</code></li>
+      <li><code>fun getLineCount(file: File): Int</code></li>
+      <li><code>fun getLineText( file: File, lineNumber: Int, ): String?</code></li>
+      <li><code>fun getModifiedFiles(): List&lt;File&gt;</code></li>
+      <li><code>fun getModuleContext(filePath: String): ModuleContext? = null</code></li>
+      <li><code>fun getOpenFiles(): List&lt;File&gt;</code></li>
+      <li><code>fun getProjectByPath(path: File): IProject?</code></li>
+      <li><code>fun getQuickBuildAvailability(): QuickBuildAvailability =</code></li>
+      <li><code>fun getQuickBuildStatus(): QuickBuildState = QuickBuildState.UNAVAILABLE</code></li>
+      <li><code>fun getTasks(): List&lt;GradleTaskInfo&gt; = emptyList()</code></li>
+      <li><code>fun getWordAtCursor(): String?</code></li>
+      <li><code>fun hidePeerCursor( file: File, peerId: String, ): Boolean = false</code></li>
+      <li><code>fun insertAfterPattern( file: File, pattern: String, content: String, ): Boolean</code></li>
+      <li><code>fun insertLineBefore( file: File, line: Int, text: String, ): Boolean</code></li>
+      <li><code>fun insertTextAtCursor(text: String): Boolean</code></li>
+      <li><code>fun isBuildInProgress(): Boolean</code></li>
+      <li><code>fun isFileModified(file: File): Boolean</code></li>
+      <li><code>fun isFileOpen(file: File): Boolean</code></li>
+      <li><code>fun isToolingServerStarted(): Boolean</code></li>
+      <li><code>fun isUIAvailable(): Boolean</code></li>
+      <li><code>fun listFiles( dir: File?, recursive: Boolean = false, ): List&lt;File&gt;</code></li>
+      <li><code>fun onBuildFailed(error: String?)</code></li>
+      <li><code>fun onBuildFinished()</code></li>
+      <li><code>fun onBuildStarted()</code></li>
+      <li><code>fun onComplete( success: Boolean, message: String, )</code></li>
+      <li><code>fun onComplete( success: Boolean, output: String, )</code></li>
+      <li><code>fun onContentChanged( fileContent: String, cursorLine: Int, cursorColumn: Int, language: String, )</code></li>
+      <li><code>fun onFileChanged(file: File?)</code></li>
+      <li><code>fun onFileSaved(file: File)</code></li>
+      <li><code>fun onProjectClosed(projectDir: File)</code></li>
+      <li><code>fun onProjectOpened(projectDir: File)</code></li>
+      <li><code>fun openFile(file: File): Boolean</code></li>
+      <li><code>fun openFileAt( file: File, line: Int, column: Int, ): Boolean</code></li>
+      <li><code>fun openPluginScreen( pluginId: String, fragmentClassName: String, title: String? = null, ): Boolean = false</code></li>
+      <li><code>fun openProject(projectDir: File): Boolean = false</code></li>
+      <li><code>fun prependToLine( file: File, line: Int, text: String, ): Boolean</code></li>
+      <li><code>fun readFile(file: File): String?</code></li>
+      <li><code>fun refreshToolbarActions() {}</code></li>
+      <li><code>fun removeBuildStatusListener(callback: BuildStatusListener)</code></li>
+      <li><code>fun removeContentChangeListener(listener: EditorContentChangeListener) {}</code></li>
+      <li><code>fun removeFileChangeListener(listener: FileChangeListener)</code></li>
+      <li><code>fun removeFileSaveListener(listener: FileSaveListener) {}</code></li>
+      <li><code>fun removeProjectLifecycleListener(listener: ProjectLifecycleListener) {}</code></li>
+      <li><code>fun replaceInFile( file: File, oldText: String, newText: String, ): Boolean</code></li>
+      <li><code>fun replaceLine( file: File, line: Int, newText: String, ): Boolean</code></li>
+      <li><code>fun replaceRange( file: File, range: SelectionRange, newText: String, ): Boolean</code></li>
+      <li><code>fun replaceSelection(text: String): Boolean</code></li>
+      <li><code>fun runApp(callback: BuildAndLaunchCallback) {</code></li>
+      <li><code>fun saveCurrentFile(): Boolean</code></li>
+      <li><code>fun showInlineSuggestion(text: String) {}</code></li>
+      <li><code>fun showPeerCursor( file: File, line: Int, column: Int, peerId: String, peerName: String, peerColor: Int, ): Boolean = false</code></li>
+      <li><code>fun startQuickBuild(): CompletableFuture&lt;QuickBuildResult&gt; =</code></li>
+      <li><code>fun triggerGradleSync(callback: GradleSyncCallback) {</code></li>
+      <li><code>fun writeBinary( file: File, data: ByteArray, ): Boolean</code></li>
+      <li><code>fun writeFile( file: File, content: String, ): Boolean</code></li>
+      <li><code>fun writeStream( file: File, input: InputStream, ): Long</code></li>
+      <li><code>suspend fun saveFile(file: File): Boolean = false</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idesidebarservice">
+    <h2>IdeSidebarService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeSidebarService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeSidebarService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun canAddSidebarItems(count: Int): Boolean</code></li>
+      <li><code>fun getAvailableSidebarSlots(): Int</code></li>
+      <li><code>fun getCurrentSidebarItemCount(): Int</code></li>
+      <li><code>fun getDeclaredSidebarSlots(): Int</code></li>
+      <li><code>fun getMaxSidebarItems(): Int</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idesnippetservice">
+    <h2>IdeSnippetService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeSnippetService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeSnippetService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun refreshSnippets(pluginId: String)</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idetemplateservice">
+    <h2>IdeTemplateService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeTemplateService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeTemplateService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun createTemplateBuilder(name: String): CgtTemplateBuilder</code></li>
+      <li><code>fun getRegisteredTemplates(): List&lt;String&gt;</code></li>
+      <li><code>fun isTemplateRegistered(templateFileName: String): Boolean</code></li>
+      <li><code>fun registerTemplate(cgtFile: File): Boolean</code></li>
+      <li><code>fun reloadTemplates()</code></li>
+      <li><code>fun unregisterTemplate(templateFileName: String): Boolean</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ideterminalservice">
+    <h2>IdeTerminalService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeTerminalService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeTerminalService {</code></li>
+      <li><code>data class Completed( val exitCode: Int, val output: String, ) : TerminalCommandResult()</code></li>
+      <li><code>data class NotStarted( val reason: String, ) : TerminalCommandResult()</code></li>
+      <li><code>data class Running( val commandId: String, val sessionName: String, val output: String, ) : TerminalCommandResult()</code></li>
+      <li><code>sealed class TerminalCommandResult {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>const val DEFAULT_STOP_WAIT_MILLIS: Long = 5_000L</code></li>
+      <li><code>const val DEFAULT_WAIT_MILLIS: Long = 30_000L</code></li>
+      <li><code>suspend fun isTerminalReady(): Boolean</code></li>
+      <li><code>suspend fun readCommand(commandId: String): TerminalCommandResult?</code></li>
+      <li><code>suspend fun runInTerminal( command: String, workingDirectory: String? = null, waitMillis: Long = DEFAULT_WAIT_MILLIS, ): TerminalCommandResult</code></li>
+      <li><code>suspend fun stopCommand( commandId: String, waitMillis: Long = DEFAULT_STOP_WAIT_MILLIS, ): TerminalCommandResult?</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idethemeservice">
+    <h2>IdeThemeService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeThemeService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeThemeService {</code></li>
+      <li><code>interface ThemeChangeListener {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun addThemeChangeListener(listener: ThemeChangeListener)</code></li>
+      <li><code>fun isDarkMode(): Boolean</code></li>
+      <li><code>fun onThemeChanged(isDarkMode: Boolean)</code></li>
+      <li><code>fun removeThemeChangeListener(listener: ThemeChangeListener)</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="idetooltipservice">
+    <h2>IdeTooltipService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeTooltipService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeTooltipService {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun showTooltip( anchorView: View, category: String, tag: String, )</code></li>
+      <li><code>fun showTooltip( anchorView: View, tag: String, )</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="quickbuild">
+    <h2>QuickBuild</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/QuickBuild.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>data class AppNotRunning( val message: String, ) : QuickBuildResult()</code></li>
+      <li><code>data class Failed( val reason: String, val output: String?, ) : QuickBuildResult()</code></li>
+      <li><code>data class Refused( val reason: String, ) : QuickBuildResult()</code></li>
+      <li><code>data class Reloaded( val durationMillis: Long, val restarted: Boolean, ) : QuickBuildResult()</code></li>
+      <li><code>data class Unavailable( val reason: QuickBuildUnavailableReason, val message: String, ) : QuickBuildAvailability()</code></li>
+      <li><code>data object Available : QuickBuildAvailability()</code></li>
+      <li><code>data object Cancelled : QuickBuildResult()</code></li>
+      <li><code>data object Declined : QuickBuildResult()</code></li>
+      <li><code>data object UpToDate : QuickBuildResult()</code></li>
+      <li><code>enum class QuickBuildState {</code></li>
+      <li><code>enum class QuickBuildUnavailableReason {</code></li>
+      <li><code>sealed class QuickBuildAvailability {</code></li>
+      <li><code>sealed class QuickBuildResult {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="sharedservices">
+    <h2>SharedServices</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/SharedServices.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>object SharedServices {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun &lt;T&gt; get(serviceClass: Class&lt;T&gt;): T? = services[serviceClass] as? T</code></li>
+      <li><code>fun &lt;T&gt; register( serviceClass: Class&lt;T&gt;, implementation: T, ) {</code></li>
+      <li><code>fun &lt;T&gt; unregister(serviceClass: Class&lt;T&gt;) {</code></li>
+      <li><code>fun clear() {</code></li>
+      <li><code>inline fun &lt;reified T&gt; SharedServices.get(): T? = get(T::class.java)</code></li>
+      <li><code>inline fun &lt;reified T&gt; SharedServices.register(implementation: T) {</code></li>
+      <li><code>inline fun &lt;reified T&gt; SharedServices.unregister() {</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

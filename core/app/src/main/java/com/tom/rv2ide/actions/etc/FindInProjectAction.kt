@@ -37,7 +37,12 @@ class FindInProjectAction() : EditorActivityAction() {
     this.order = order
   }
 
-  override val id: String = "ide.editor.find.inProject"
+  override val id: String = ID
+
+  companion object {
+    /** 键位绑定引用的稳定 ID。 */
+    const val ID = "ide.editor.find.inProject"
+  }
 
   override fun prepare(data: ActionData) {
     super.prepare(data)

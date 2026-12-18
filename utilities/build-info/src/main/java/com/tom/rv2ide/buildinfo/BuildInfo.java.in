@@ -36,9 +36,16 @@ public class BuildInfo {
 
   public static final String MVN_GROUP_ID = "@@MVN_GROUP_ID@@";
 
-  public static final String VERSION_NAME = "@@VERSION_NAME@@";
-  public static final String VERSION_NAME_SIMPLE = "@@VERSION_NAME_SIMPLE@@";
-  public static final String VERSION_NAME_DOWNLOAD = "@@VERSION_NAME_DOWNLOAD@@";
+  // 易变构建元数据（07a P6 / 对应 CoGo ADR 0012）：用 volatileValue 包一层，使其初始化为
+  // 方法调用而非编译期常量——javac 不再写 ConstantValue，值离开 ABI；版本号变化不会
+  // 触发依赖本类的模块重编译/kapt 重跑。
+  public static final String VERSION_NAME = volatileValue("@@VERSION_NAME@@");
+  public static final String VERSION_NAME_SIMPLE = volatileValue("@@VERSION_NAME_SIMPLE@@");
+  public static final String VERSION_NAME_DOWNLOAD = volatileValue("@@VERSION_NAME_DOWNLOAD@@");
+
+  private static String volatileValue(String value) {
+    return value;
+  }
 
   // ------- SCM info --------------------
 

@@ -356,6 +356,18 @@ public final class ModelConfig {
                 userAgent, extraHeaders);
     }
 
+    /**
+     * 返回一个替换了 API key 的副本（多 key 轮换用）。
+     *
+     * <p>其余字段（协议、baseUrl、模型、上下文窗口、UA、额外头）原样保留——
+     * 换 key 只换鉴权凭据，不能顺带改变请求目标或模型。
+     */
+    public ModelConfig withApiKey(String nextApiKey) {
+        return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, nextApiKey, modelId,
+                toolCallLimit, compressionModelEnabled, compressionModelAuto, compressionModelId,
+                contextSize, groupId, slotRole, userAgent, extraHeaders);
+    }
+
     /** 返回一个更新了 contextSize 的副本。 */
     public ModelConfig withContextSize(int nextContextSize) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,

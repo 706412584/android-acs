@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.ai.ui</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.ai.ui</h1>
+  <p>2 source file(s), 5 type(s), 4 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="panestyling">
+    <h2>PaneStyling</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/ui/PaneStyling.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>data class ButtonColors( val content: Int, val ripple: Int, val container: Int? = null, val stroke: Int? = null, )</code></li>
+      <li><code>data class FieldColors( val stroke: Int, val error: Int, val hint: Int, val endIcon: Int, )</code></li>
+      <li><code>data class PaneStyle( val filledButton: ButtonColors, val outlinedButton: ButtonColors, val field: FieldColors, val divider: Int, val buttonStrokeWidth: Int, val cornerRadius: Int, val dividerThickness: Int, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun View.applyPaneStyling( style: PaneStyle, outlinedButtonIds: Set&lt;Int&gt;, ) {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="secretrevealcontroller">
+    <h2>SecretRevealController</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/ui/SecretRevealController.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class SecretRevealController( private val box: TextInputLayout, private val input: EditText, private val reveal: RevealToggle, private val hide: RevealToggle, private val onLegibleChanged: (legible: Boolean) -&gt; Unit, ) {</code></li>
+      <li><code>data class RevealToggle( val icon: Int, val description: Int, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun attach() {</code></li>
+      <li><code>fun mask() {</code></li>
+      <li><code>var isRevealed: Boolean = false</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

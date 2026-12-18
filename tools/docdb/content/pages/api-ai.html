@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.ai</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.ai</h1>
+  <p>1 source file(s), 1 type(s), 10 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="llmbackendregistration">
+    <h2>LlmBackendRegistration</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/LlmBackendRegistration.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class LlmBackendRegistration( private val context: PluginContext, private val preferences: () -&gt; SharedPreferences, private val watchedKeys: Set&lt;String&gt;, private val onSettingChanged: (key: String?) -&gt; Unit = {}, private val onRegistered: () -&gt; Unit = {}, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>const val AI_CORE_PLUGIN_ID = "org.appdevforall.codeonthego.plugins.aicore"</code></li>
+      <li><code>fun notifyBackendChanged() {</code></li>
+      <li><code>fun start(backend: LlmInferenceService.LlmBackend): Boolean {</code></li>
+      <li><code>fun stop() {</code></li>
+      <li><code>object : PluginLifecycleListener {</code></li>
+      <li><code>override fun onPluginActivated(pluginId: String) {</code></li>
+      <li><code>override fun onPluginDeactivated(pluginId: String) {</code></li>
+      <li><code>override fun onPluginUninstalled(pluginId: String) {</code></li>
+      <li><code>var isRegistered: Boolean = false</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

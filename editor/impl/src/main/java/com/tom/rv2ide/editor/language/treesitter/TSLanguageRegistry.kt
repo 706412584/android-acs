@@ -42,6 +42,27 @@ interface TSLanguageRegistry {
   fun <T : TreeSitterLanguage> register(fileType: String, factory: TreeSitterLanguage.Factory<T>)
 
   /**
+   * Registers [factory] for [fileType] only when no language is registered for it yet.
+   *
+   * @return `true` if [factory] was registered, `false` when [fileType] already has a factory.
+   */
+  fun <T : TreeSitterLanguage> registerIfNeeded(
+      fileType: String,
+      factory: TreeSitterLanguage.Factory<T>,
+  ): Boolean
+
+  /**
+   * Removes [factory] from [fileType], but only when it is the registered factory. A host language
+   * registered after a plugin, or another plugin's factory for the same extension, is left alone.
+   *
+   * @return `true` if [factory] was removed.
+   */
+  fun <T : TreeSitterLanguage> unregister(
+      fileType: String,
+      factory: TreeSitterLanguage.Factory<T>,
+  ): Boolean
+
+  /**
    * Checks whether a [TreeSitterLanguage] has been registered for the given [file type][fileType].
    *
    * @return `true` if a [TreeSitterLanguage] has been registered for [fileType], `false` otherwise.

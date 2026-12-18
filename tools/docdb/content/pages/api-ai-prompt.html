@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.ai.prompt</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.ai.prompt</h1>
+  <p>8 source file(s), 11 type(s), 27 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="promptconfigdocument">
+    <h2>PromptConfigDocument</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigDocument.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class PromptConfigDocument private constructor( val values: Map&lt;String, Any?&gt;, private val origins: Map&lt;String, String&gt;, val entryFile: String, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>fun &lt;T&gt; read(block: PromptConfigObject.() -&gt; T): T = PromptConfigObject(values, "", ::fileOf).read(block)</code></li>
+      <li><code>fun fileOf(key: String): String = origins[key] ?: entryFile</code></li>
+      <li><code>fun merge( entryFile: String, files: List&lt;Pair&lt;String, Map&lt;*, *&gt;&gt;&gt;, ): PromptConfigDocument {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="promptconfigexception">
+    <h2>PromptConfigException</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigException.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class PromptConfigException( message: String, cause: Throwable? = null, ) : IllegalArgumentException(message, cause)</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="promptconfigloader">
+    <h2>PromptConfigLoader</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigLoader.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>object PromptConfigLoader {</code></li>
+      <li><code>fun interface PromptConfigParser&lt;out T&gt; {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>const val FILE = "agent.yml"</code></li>
+      <li><code>fun parse(document: PromptConfigDocument): T</code></li>
+      <li><code>suspend fun &lt;T&gt; load( source: PromptConfigSource, parser: PromptConfigParser&lt;T&gt;, dispatcher: CoroutineDispatcher = Dispatchers.IO, ): T =</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="promptconfigobject">
+    <h2>PromptConfigObject</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigObject.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class PromptConfigObject internal constructor( private val map: Map&lt;*, *&gt;, private val path: String, private val fileOf: (String) -&gt; String, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun &lt;T&gt; read(block: PromptConfigObject.() -&gt; T): T {</code></li>
+      <li><code>fun int(key: String): Int = typed(key, "expected a whole number")</code></li>
+      <li><code>fun invalid( key: String, problem: String, ) = fail(key, at(key), problem)</code></li>
+      <li><code>fun labelOf(key: String) = "${fileOf(key)}: ${at(key)}"</code></li>
+      <li><code>fun obj(key: String): PromptConfigObject = asObject(value(key), key, at(key))</code></li>
+      <li><code>fun objectEntries(key: String): Map&lt;String, PromptConfigObject&gt; =</code></li>
+      <li><code>fun objects(key: String): List&lt;PromptConfigObject&gt; =</code></li>
+      <li><code>fun optionalTextEntries(key: String): Map&lt;String, PromptText&gt; {</code></li>
+      <li><code>fun text(key: String): PromptText = asText(value(key), key, at(key))</code></li>
+      <li><code>fun texts(key: String): List&lt;PromptText&gt; = nonEmptyList(key).mapIndexed { index, item -&gt; asText(item, key, "${at(key)}[$index]") }</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="promptconfigsource">
+    <h2>PromptConfigSource</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigSource.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>fun interface PromptConfigSource {</code></li>
+      <li><code>class AssetPromptConfigSource</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor( private val assets: AssetManager, private val root: String = DEFAULT_ROOT, ) : PromptConfigSource {</code></li>
+      <li><code>fun read(path: String): String</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="promptconfigstore">
+    <h2>PromptConfigStore</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptConfigStore.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class PromptConfigStore&lt;T&gt;( private val parser: PromptConfigParser&lt;T&gt;, ) : PromptConfigProvider&lt;T&gt; {</code></li>
+      <li><code>fun interface PromptConfigProvider&lt;out T&gt; {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun clear() {</code></li>
+      <li><code>fun configIfLoaded(): T? {</code></li>
+      <li><code>fun preload( scope: CoroutineScope, source: PromptConfigSource, ): Deferred&lt;T&gt; {</code></li>
+      <li><code>fun reload( source: PromptConfigSource, onLoaded: (T) -&gt; Unit, onFailed: (Throwable) -&gt; Unit, ): Deferred&lt;T&gt; {</code></li>
+      <li><code>override suspend fun config(): T {</code></li>
+      <li><code>suspend fun config(): T</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="prompttemplateengine">
+    <h2>PromptTemplateEngine</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptTemplateEngine.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>object PromptTemplateEngine {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>const val FIRST = "FIRST"</code></li>
+      <li><code>const val LAST = "LAST"</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="prompttext">
+    <h2>PromptText</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/ai/prompt/PromptText.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>data class PromptText( val template: String, val label: String, )</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

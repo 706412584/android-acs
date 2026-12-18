@@ -26,10 +26,11 @@ junit = "4.13.2"
 junit-jupiter = "5.10.2"
 kotlin = "2.3.21"
 kotlin-coroutines = "1.10.2"
-ksp = "2.3.13"
+ksp = "2.3.14"
 logback = "1.5.3"
 markwon = "4.6.2"
 simplemagic = "1.17"
+spotless = "8.8.0"
 # ML Kit 文字识别（bundled 中文：模型与推理库打进 APK，不依赖 GMS、运行时不下载）。
 mlkit-text-recognition = "16.0.1"
 okhttp = "4.12.0"
@@ -57,6 +58,8 @@ retrofit = "3.0.0"
 # Android 裁剪版 BC 的兼容坑，不要随手升。
 sshj = "0.38.0"
 tree-sitter = "1.0.1"
+# 04 文档库 Brotli 解码（Android 原生 libbrotli.so 见 core/documentation/src/main/jniLibs）
+brotli4j = "1.18.0"
 
 [libraries]
 aapt2-annotations = "com.android.tools:annotations:31.2.2"
@@ -82,6 +85,7 @@ androidide-ts-json = { module = "io.github.mohammed-baqer-null:tree-sitter-json"
 androidide-ts-kotlin = { module = "io.github.mohammed-baqer-null:tree-sitter-kotlin", version.ref = "tree-sitter" }
 androidide-ts-log = { module = "io.github.mohammed-baqer-null:tree-sitter-log", version.ref = "tree-sitter" }
 androidide-ts-xml = { module = "io.github.mohammed-baqer-null:tree-sitter-xml", version.ref = "tree-sitter" }
+brotli4j = { module = "com.aayushatharva.brotli4j:brotli4j", version.ref = "brotli4j" }
 androidx-animated_vectors = { module = "androidx.vectordrawable:vectordrawable-animated", version.ref = "androidx-vectordrawable" }
 # AndroidX
 androidx-annotation = "androidx.annotation:annotation:1.7.1"
@@ -231,13 +235,18 @@ tests-google-truth = "com.google.truth:truth:1.4.4"
 tests-junit = { module = "junit:junit", version.ref = "junit" }
 tests-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
 tests-junit-platformLauncher = { module = "org.junit.platform:junit-platform-launcher" }
+# JUnit 4 兼容引擎：让存量 JUnit 4 测试跑在 JUnit Platform（useJUnitPlatform）上。
+tests-junit-vintageEngine = { module = "org.junit.vintage:junit-vintage-engine", version.ref = "junit-jupiter" }
+tests-kotlinx-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlin-coroutines" }
 tests-mockito-kotlin = "org.mockito.kotlin:mockito-kotlin:5.2.1"
 tests-mockk = "io.mockk:mockk:1.13.10"
+tests-mockk-android = "io.mockk:mockk-android:1.13.10"
 tests-robolectric = "org.robolectric:robolectric:4.11.1"
 # Tooling
 tooling-builderModel = { module = "com.android.tools.build:builder-model", version.ref = "agp-tooling" }
 tooling-gradleApi = { module = "com.github.AndroidIDE-Rv2Official:tom-gradle-tooling-api", version.ref = "gradle-tooling" }
 tooling-slf4j = "org.slf4j:slf4j-api:2.0.12"
+unbescape = "org.unbescape:unbescape:1.1.6.RELEASE"
 xml-apis = "xml-apis:xml-apis:2.0.2"
 xml-jb-annotations = { module = "org.jetbrains:annotations", version.ref = "org-jetbrains" }
 xml-remark = "com.kotcrab.remark:remark:1.2.0"
@@ -266,5 +275,6 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 # AI 改完代码后「哪些分支没被测到」无从得知。kover 生成的 HTML 报告按类/分支标红。
 kover = "org.jetbrains.kotlinx.kover:0.9.11"
 protobuf = "com.google.protobuf:0.9.4"
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 test-retry = "org.gradle.test-retry:1.6.6"
 version-catalog-update = "nl.littlerobots.version-catalog-update:1.1.1"

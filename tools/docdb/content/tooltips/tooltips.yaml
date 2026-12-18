@@ -1,0 +1,38 @@
+# 核心 tooltip（Tier 1 summary / Tier 2 detail / Tier 3 buttons）。
+# category 与 IDE 控件上的 TooltipTag 对应；button uri 必须能在 Content.path 中找到。
+tooltips:
+  - category: ide
+    tag: main_build
+    summary: "Build and run the open project."
+    detail: "Runs the Gradle build, installs the APK on the device and launches the app. Build output is stored in the app's private storage for faster warm builds."
+    buttons:
+      - description: "Build and run"
+        uri: "i/build-run.html"
+  - category: ide
+    tag: main_sync
+    summary: "Sync the project with Gradle."
+    detail: "Re-reads Gradle files and refreshes the project model. Required after changing build scripts or dependencies."
+    buttons:
+      - description: "Build and run"
+        uri: "i/build-run.html"
+  - category: ide
+    tag: editor_terminal
+    summary: "Open the terminal."
+    detail: "The built-in terminal is backed by Termux and can run Gradle, shell tools and package managers."
+    buttons:
+      - description: "Terminal and Ubuntu"
+        uri: "i/terminal.html"
+  - category: ide
+    tag: ai_agent_input
+    summary: "Ask the AI Agent."
+    detail: "The agent reads, searches and edits the open project through a tool loop. Dangerous tools ask for confirmation."
+    buttons:
+      - description: "AI Agent"
+        uri: "i/ai-agent.html"
+  - category: ide
+    tag: help_home
+    summary: "Open offline help."
+    detail: "Help pages are served from the on-device documentation database; no network is required."
+    buttons:
+      - description: "Help home"
+        uri: "i/index.html"

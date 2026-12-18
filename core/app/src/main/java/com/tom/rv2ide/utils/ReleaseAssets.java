@@ -181,7 +181,11 @@ public final class ReleaseAssets {
   private static final long CONNECT_TIMEOUT_MS = 15_000L;
   private static final long READ_TIMEOUT_MS = 60_000L;
   private static final long PROGRESS_INTERVAL_MS = 300L;
-  private static final String USER_AGENT = "AndroidCodeStudio/" + BuildInfo.VERSION_NAME;
+
+  // 运行期拼接，避免把版本号内联进本类（07a P6 / ADR 0012：易变元数据不进入 ABI）。
+  private static String userAgent() {
+    return "AndroidCodeStudio/" + BuildInfo.VERSION_NAME;
+  }
 
   private static final Logger LOG = LoggerFactory.getLogger(ReleaseAssets.class);
   /** 同一个目标文件的并发请求只下载一次。 */
@@ -383,7 +387,7 @@ public final class ReleaseAssets {
     HttpURLConnection connection = (HttpURLConnection) url.openConnection();
     connection.setConnectTimeout((int) CONNECT_TIMEOUT_MS);
     connection.setReadTimeout((int) READ_TIMEOUT_MS);
-    connection.setRequestProperty("User-Agent", USER_AGENT);
+    connection.setRequestProperty("User-Agent", userAgent());
     try {
       int code = connection.getResponseCode();
       if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
@@ -516,7 +520,7 @@ public final class ReleaseAssets {
             .readTimeout(Math.min(readMs, remainingMs), java.util.concurrent.TimeUnit.MILLISECONDS)
             .callTimeout(remainingMs, java.util.concurrent.TimeUnit.MILLISECONDS).build();
         okhttp3.Call call = client.newCall(new okhttp3.Request.Builder().url(url)
-            .header("User-Agent", USER_AGENT).header("Accept-Encoding", "identity").build());
+            .header("User-Agent", userAgent()).header("Accept-Encoding", "identity").build());
         active = call;
         okhttp3.Response response = null;
         try {

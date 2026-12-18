@@ -50,6 +50,9 @@ public final class Environment {
     public static File PROJECTS_DIR;
     public static File REALM_DB_DIR;
 
+    /** 离线文档数据库（04 专题）：app 私有 databases/documentation.db。 */
+    public static File DOC_DB;
+
     /** Used by Java LSP until the project is initialized. */
     public static File ANDROID_JAR;
 
@@ -70,6 +73,13 @@ public final class Environment {
 
     public static File ACSIDE;
 
+    /** 外部模板目录（.cgt 安装位置）：filesDir/home/.androidide/templates。 */
+    public static File TEMPLATES_DIR;
+    /** 模板导入/下载临时目录：filesDir/template-staging。 */
+    public static File TEMPLATES_STAGING_DIR;
+    /** 远程模板目录缓存：filesDir/home/.androidide/template-cache。 */
+    public static File TEMPLATES_CACHE_DIR;
+
     public static void init(Context context) {
         ROOT = context.getFilesDir();
         PREFIX = mkdirIfNotExits(new File(ROOT, "usr"));
@@ -89,6 +99,10 @@ public final class Environment {
         AAPT2 = new File(ANDROIDIDE_HOME, "aapt2");
         ANDROIDIDE_UI = mkdirIfNotExits(new File(ANDROIDIDE_HOME, "ui"));
         REALM_DB_DIR = mkdirIfNotExits(new File(ROOT, "realm-dbs"));
+        DOC_DB = context.getDatabasePath("documentation.db");
+        TEMPLATES_DIR = mkdirIfNotExits(new File(ANDROIDIDE_HOME, "templates"));
+        TEMPLATES_STAGING_DIR = mkdirIfNotExits(new File(ROOT, "template-staging"));
+        TEMPLATES_CACHE_DIR = mkdirIfNotExits(new File(ANDROIDIDE_HOME, "template-cache"));
 
         INIT_SCRIPT = new File(mkdirIfNotExits(new File(ANDROIDIDE_HOME, "init")), "init.gradle");
         GRADLE_USER_HOME = new File(HOME, ".gradle");

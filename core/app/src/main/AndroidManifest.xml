@@ -89,8 +89,48 @@
       android:theme="@style/Theme.AndroidIDE" />
     <activity
       android:configChanges="orientation|screenSize"
+      android:exported="false"
       android:launchMode="singleTop"
       android:name=".activities.editor.EditorActivityKt" />
+
+    <!--
+      Deep Link 唯一导出蹦床（无 UI）。App Links：https://android-acs.dev/device/open/project/...
+      （www. 同义）+ acs://open/project/... 回退。
+      透明主题 + 不显示最近任务 + taskAffinity=""：taskAffinity 与 excludeFromRecents 必须成对
+      保留，否则冷启动时蹦床会成为任务根，整场 IDE 会话从最近任务消失。
+      acs 回退在 Android Uri 语义下 host=open、path=/project/...，故 pathPrefix 为 /project/。
+    -->
+    <activity
+      android:name=".activities.DeepLinkActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data
+          android:scheme="https"
+          android:host="android-acs.dev"
+          android:pathPrefix="/device/open/project/" />
+        <data
+          android:scheme="https"
+          android:host="www.android-acs.dev"
+          android:pathPrefix="/device/open/project/" />
+      </intent-filter>
+      <!-- 回退：无需域名验证；用于 adb/应用内 WebView/尚未发布 assetlinks 的阶段 -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data
+          android:scheme="acs"
+          android:host="open"
+          android:pathPrefix="/project/" />
+      </intent-filter>
+    </activity>
 
     <!--
       AI 助手真全屏宿主：独立窗口 + 隐藏系统栏（沉浸式）。
@@ -117,6 +157,15 @@
       android:theme="@style/Theme.AndroidIDE" />
 
     <activity android:name=".activities.PreferencesActivity" />
+    <activity
+      android:name=".activities.PluginManagerActivity"
+      android:exported="false" />
+    <activity
+      android:name=".activities.TemplateManagerActivity"
+      android:exported="false" />
+    <activity
+      android:name=".activities.HelpActivity"
+      android:exported="false" />
     <activity android:name=".activities.AboutActivity" />
     <activity
       android:name=".activities.BuildEnvironmentActivity"
@@ -322,5 +371,10 @@
     <meta-data
       android:name="android.app.themed_icon"
       android:value="true" />
+  
+    <!-- 02 Quick Build：安装裁决广播（不导出；与 Standard Run 的 InstallationResultReceiver 分开） -->
+    <receiver
+      android:name=".quickbuild.QuickBuildInstallReceiver"
+      android:exported="false" />
   </application>
 </manifest>

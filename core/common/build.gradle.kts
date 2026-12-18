@@ -25,6 +25,12 @@ plugins {
 
 android {
     namespace = "${BuildConfig.packageName}.common"
+    testOptions {
+        // JUnit Platform：新测试走 JUnit 5（jupiter），存量 JUnit 4 测试由 vintage 引擎兼容。
+        unitTests.all {
+            it.useJUnitPlatform()
+        }
+    }
 }
 
 dependencies {
@@ -56,4 +62,12 @@ dependencies {
     testImplementation(libs.tests.junit)
     // org.json 在运行时由 Android 框架提供；JVM 单测需要显式依赖（与 core/app 一致）。
     testImplementation(libs.org.json)
+
+    // 07b 阶段 1 测试基座：JUnit 5（jupiter）+ vintage（存量 JUnit 4）+ Truth/MockK/Robolectric。
+    testImplementation(libs.tests.junit.jupiter)
+    testRuntimeOnly(libs.tests.junit.platformLauncher)
+    testRuntimeOnly(libs.tests.junit.vintageEngine)
+    testImplementation(libs.tests.google.truth)
+    testImplementation(libs.tests.mockk)
+    testImplementation(libs.tests.robolectric)
 }

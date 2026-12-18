@@ -1725,7 +1725,15 @@ class FloatingAssistantView(
       try {
         val answer = withContext(Dispatchers.IO) {
           val config = orchestrator.resolveCurrentModelConfig() ?: return@withContext null
-          DraftPromptOptimizer.optimize(config, orchestrator.conversationStore, session, request.projection.prompt, request.token, reasoning)
+          DraftPromptOptimizer.optimize(
+              config,
+              orchestrator.conversationStore,
+              session,
+              request.projection.prompt,
+              request.token,
+              reasoning,
+              orchestrator.resolveCurrentAttemptConfigSource(),
+          )
         }
         if (bridge.rewriting !== request) return@launch
         if (answer == null) {
@@ -2765,6 +2773,24 @@ class FloatingAssistantView(
               event.retryDelayMs,
               event.retryReason,
           )
+        }
+      }
+      com.tom.rv2ide.ai.agent.AgentEvent.Type.KEY_SWITCHED -> {
+        // 换 key 会重发整轮请求：与 STREAM_RETRYING 一样丢弃部分输出，
+        // 只更新底部状态条，不往消息列表插卡（避免刷屏）。
+        if (displayedConversationId != conversationId) {
+          return
+        }
+        lifecycleScope.launch(Dispatchers.Main) {
+          if (displayedConversationId != conversationId) return@launch
+          ui.streamingMessageId?.let { adapter.remove(it) }
+          ui.streamingMessageId = null
+          ui.lastThinkingId?.let { adapter.remove(it) }
+          ui.lastThinkingId = null
+          ui.lastToolCardId = null
+          ui.streamedThisRun = false
+          throttle.reset()
+          showAction(event.message)
         }
       }
       com.tom.rv2ide.ai.agent.AgentEvent.Type.CONTEXT_COMPACTION -> {

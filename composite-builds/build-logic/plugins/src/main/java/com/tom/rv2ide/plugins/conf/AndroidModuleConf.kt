@@ -27,6 +27,7 @@ import com.android.build.api.variant.impl.getFilter
 import com.tom.rv2ide.build.config.BuildConfig
 import com.tom.rv2ide.build.config.projectVersionCode
 import com.tom.rv2ide.plugins.NoDesugarPlugin
+import com.tom.rv2ide.plugins.tasks.GenerateAppBuildConfigTask
 import com.tom.rv2ide.plugins.util.SdkUtils.getAndroidJar
 import org.gradle.api.Project
 import org.gradle.api.artifacts.MinimalExternalModuleDependency
@@ -132,6 +133,10 @@ fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModu
   // 必须按类型分别设。AGP 9 起 core library desugaring 强制要求 multidex，缺了会报
   // "In order to use core library desugaring, please enable multidex"。
   if (isAppModule) {
+    // 所有 application 模块统一让 .so 以 DEFLATE 压缩打包（安装时解压到 nativeLibraryDir，
+    // 约省 5.9MB；ADFA-2306/4729 的守护见 tools/verify-apk-packaging.py）。
+    // 只对 application 生效——library 模块上设置无效（见 assistant/termux 注释）。
+    android.packaging.jniLibs.useLegacyPackaging = true
     val app = extensions.getByType(ApplicationExtension::class.java)
     app.defaultConfig.apply {
       targetSdk = BuildConfig.targetSdk
@@ -152,9 +157,11 @@ fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModu
   configureCoreLibDesugaring(android, coreLibDesugDep)
 
   if (project.plugins.hasPlugin("com.tom.rv2ide.core-app")) {
-    // packagingOptions / splits 的 getter 在 CommonExtension 上也有（实测 9.2.0）。
-    android.packagingOptions.jniLibs.useLegacyPackaging = true
-
+    // 决策留档（07a P4 / 对应 CoGo ADR 0005）：ACS 保留 `splits.abi`，不迁 v7/v8 product
+    // flavors——没有 per-ABI 制品差异（无 ABI 专属依赖/资产），两个 ABI 共用同一
+    // versionCode（updater.json 单一 versionCode 模型）；改 flavors 会让变体矩阵翻倍、
+    // 破坏 assembleDebug/assembleRelease 任务名与现有发布脚本。若将来出现 per-ABI
+    // 差异再重新评估（届时需同步改 updater.json/CI）。
     android.splits.abi.apply {
       reset()
       isEnable = true
@@ -223,7 +230,33 @@ fun Project.configureAndroidModule(coreLibDesugDep: Provider<MinimalExternalModu
   android.testOptions.unitTests.isIncludeAndroidResources = true
 
   android.buildFeatures.viewBinding = true
-  android.buildFeatures.buildConfig = true
+  // :core:app 的 BuildConfig 由 GenerateAppBuildConfigTask 生成（不含 VERSION_CODE/VERSION_NAME，
+  // 07a P6 / ADFA-6954）；AGP 在 buildConfig 关闭时拒绝 buildConfigField，新字段加进任务的
+  // stringFields/booleanFields（如 CN_MIRROR）。其余模块保持 AGP 生成的 BuildConfig。
+  val generatesOwnBuildConfig = project.path == ":core:app"
+  android.buildFeatures.buildConfig = !generatesOwnBuildConfig
+  if (generatesOwnBuildConfig) {
+    project.registerAppBuildConfig()
+  }
+}
+
+private fun Project.registerAppBuildConfig() {
+  val cnMirror = providers.gradleProperty("cnMirror").orNull == "true"
+  extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variant ->
+    val task =
+        tasks.register(
+            "generate${variant.name.replaceFirstChar { it.uppercase() }}AppBuildConfig",
+            GenerateAppBuildConfigTask::class.java,
+        ) {
+          packageName.set(variant.namespace)
+          debuggable.set(variant.debuggable)
+          applicationId.set(variant.applicationId)
+          buildTypeName.set(variant.buildType)
+          flavorName.set(variant.flavorName.orEmpty())
+          booleanFields.set(mapOf("CN_MIRROR" to cnMirror))
+        }
+    variant.sources.java?.addGeneratedSourceDirectory(task, GenerateAppBuildConfigTask::outputDir)
+  }
 }
 
 private fun Project.configureCoreLibDesugaring(

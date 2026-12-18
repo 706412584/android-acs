@@ -51,8 +51,7 @@ class ProjectTemplateBuilder :
 
   @PublishedApi internal val modules = mutableListOf<ModuleTemplate>()
 
-  @PublishedApi
-  internal val defModule: ModuleTemplateData
+  val defModule: ModuleTemplateData
     get() = checkNotNull(_defModule) { "Module template data not set" }
 
   /**
@@ -188,6 +187,16 @@ class ProjectTemplateBuilder :
   }
 
   override fun buildInternal(): ProjectTemplate {
-    return ProjectTemplate(modules, templateName!!, thumb!!, widgets!!, recipe!!)
+    return ProjectTemplate(
+        modules,
+        templateName!!,
+        thumb!!,
+        widgets!!,
+        recipe!!,
+        tooltipTag,
+        templateNameStr ?: "",
+        thumbData,
+        templateId,
+    )
   }
 }

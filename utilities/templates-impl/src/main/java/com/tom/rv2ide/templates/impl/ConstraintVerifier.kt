@@ -17,6 +17,7 @@
 
 package com.tom.rv2ide.templates.impl
 
+import androidx.annotation.StringRes
 import com.tom.rv2ide.app.BaseApplication
 import com.tom.rv2ide.templates.ParameterConstraint
 import com.tom.rv2ide.templates.ParameterConstraint.CLASS
@@ -28,6 +29,7 @@ import com.tom.rv2ide.templates.ParameterConstraint.LAYOUT
 import com.tom.rv2ide.templates.ParameterConstraint.MODULE_NAME
 import com.tom.rv2ide.templates.ParameterConstraint.NONEMPTY
 import com.tom.rv2ide.templates.ParameterConstraint.PACKAGE
+import com.tom.rv2ide.templates.ParameterConstraint.UNIQUE
 import com.tom.rv2ide.templates.base.util.isValidModuleName
 import com.tom.rv2ide.templates.impl.R.string
 import com.tom.rv2ide.utils.AndroidUtils
@@ -46,21 +48,33 @@ object ConstraintVerifier {
    *
    * @see verify
    */
-  fun isValid(input: String, constraints: List<ParameterConstraint>): Boolean =
-      verify(input, constraints) == null
+  @JvmOverloads
+  fun isValid(
+      input: String,
+      constraints: List<ParameterConstraint>,
+      otherValues: Collection<String> = emptyList(),
+  ): Boolean = verify(input, constraints, otherValues) == null
 
   /**
    * Verify the input against the given constraints.
    *
    * @param input The input to verify.
    * @param constraints The constraints to verify against.
+   * @param otherValues Values already used elsewhere; [UNIQUE] checks the input against these.
+   *   When empty, [UNIQUE] is treated as satisfied (there is nothing to collide with).
    * @return The error message if the validation fails, `null` otherwise.
    */
-  fun verify(input: String, constraints: List<ParameterConstraint>): String? {
+  @JvmOverloads
+  fun verify(
+      input: String,
+      constraints: List<ParameterConstraint>,
+      otherValues: Collection<String> = emptyList(),
+  ): String? {
     var err: String?
     for (constraint in constraints) {
       err =
           when (constraint) {
+            UNIQUE -> checkUnique(input, otherValues)
             NONEMPTY -> checkNotEmpty(input)
             PACKAGE -> validatePackageName(input)
             CLASS -> validateClassName(input)
@@ -80,21 +94,38 @@ object ConstraintVerifier {
     return null
   }
 
+  private fun checkUnique(input: String, otherValues: Collection<String>): String? {
+    if (otherValues.any { it == input }) {
+      return message(string.msg_value_not_unique)
+    }
+    return null
+  }
+
+  private fun message(
+      @StringRes resId: Int,
+      vararg args: Any?,
+  ): String {
+    // BaseApplication is not initialized in pure-JVM unit tests; fall back to a stable message
+    // so validation logic remains testable without Android.
+    val app = BaseApplication.getBaseInstance() ?: return "res:$resId"
+    return if (args.isEmpty()) app.getString(resId) else app.getString(resId, *args)
+  }
+
   private fun validatePackageName(input: String): String? {
-    AndroidUtils.validatePackageName(input)?.let {
-      return it
+    if (BaseApplication.getBaseInstance() != null) {
+      AndroidUtils.validatePackageName(input)?.let { return it }
     }
 
     if (SourceVersion.isName(input)) {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(R.string.msg_package_is_not_valid)
+    return message(string.msg_package_is_not_valid)
   }
 
   private fun validateLayoutName(input: String): String? {
     if (input.isBlank()) {
-      return BaseApplication.getBaseInstance().getString(R.string.msg_value_empty)
+      return message(string.msg_value_empty)
     }
 
     // Allow only lowecase letters with digits and underscores
@@ -102,33 +133,29 @@ object ConstraintVerifier {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_invalid_layout_name)
+    return message(string.msg_invalid_layout_name)
   }
 
   private fun checkIsDirectory(input: String): String? {
-    checKFileExists(input)?.let {
-      return it
-    }
+    checKFileExists(input)?.let { return it }
 
     val file = File(input)
     if (file.isDirectory) {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_path_must_be_dir)
+    return message(string.msg_path_must_be_dir)
   }
 
   private fun checkIsFile(input: String): String? {
-    checKFileExists(input)?.let {
-      return it
-    }
+    checKFileExists(input)?.let { return it }
 
     val file = File(input)
     if (file.isFile) {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_path_must_be_file)
+    return message(string.msg_path_must_be_file)
   }
 
   private fun checKFileExists(input: String): String? {
@@ -137,7 +164,7 @@ object ConstraintVerifier {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_file_not_exist)
+    return message(string.msg_file_not_exist)
   }
 
   private fun checkNotEmpty(input: String): String? {
@@ -145,7 +172,7 @@ object ConstraintVerifier {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_value_empty)
+    return message(string.msg_value_empty)
   }
 
   private fun validateModuleName(input: String): String? {
@@ -153,7 +180,7 @@ object ConstraintVerifier {
       return null
     }
 
-    return BaseApplication.getBaseInstance().getString(string.msg_invalid_module_name)
+    return message(string.msg_invalid_module_name)
   }
 
   private fun validateClassName(name: String): String? {
@@ -167,7 +194,7 @@ object ConstraintVerifier {
       err = validatePackageName(pck)
     } else {
       if (!SourceVersion.isIdentifier(pck) || SourceVersion.isKeyword(pck)) {
-        err = BaseApplication.getBaseInstance().getString(string.msg_package_is_not_valid)
+        err = message(string.msg_package_is_not_valid)
       }
     }
 
@@ -180,7 +207,7 @@ object ConstraintVerifier {
 
   private fun validateSimpleName(name: String): String? {
     if (SourceVersion.isKeyword(name) || !SourceVersion.isIdentifier(name)) {
-      return BaseApplication.getBaseInstance().getString(string.msg_classname_with_keywords)
+      return message(string.msg_classname_with_keywords)
     }
     return null
   }

@@ -17,6 +17,7 @@
 
 package com.tom.rv2ide.gradle
 
+import com.android.build.api.variant.Variant
 import com.tom.rv2ide.buildinfo.BuildInfo
 import com.tom.rv2ide.tooling.api.LogSenderConfig._PROPERTY_IS_TEST_ENV
 import org.gradle.api.Project
@@ -49,3 +50,9 @@ fun Project.ideDependency(group: String, artifact: String): Dependency {
 fun DependencyHandler.ideDependency(group: String, artifact: String, testEnv: Boolean): Dependency {
   return create("io.github.mohammed-baqer-null:${artifact}:${depVersion(testEnv)}")
 }
+
+/**
+ * Quick Build task naming convention (ported from CodeOnTheGo): `<prefix><VariantName><suffix>`.
+ */
+fun Variant.generateTaskName(prefix: String, suffix: String = ""): String =
+    prefix + name.replaceFirstChar { it.uppercase() } + suffix

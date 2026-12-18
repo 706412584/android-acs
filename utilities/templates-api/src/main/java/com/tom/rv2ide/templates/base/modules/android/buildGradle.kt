@@ -108,7 +108,7 @@ private fun AndroidModuleTemplateBuilder.generateApplicationMk(jniDir: File) {
   val content =
       """
 APP_ABI := all
-APP_PLATFORM := android-${data.versions.minSdk.api}
+APP_PLATFORM := android-${data.versions.minSdk?.api ?: 21}
 APP_STL := c++_shared
 APP_CPPFLAGS += -std=c++17
     """
@@ -254,7 +254,7 @@ android {
     
     defaultConfig {
         applicationId = "${data.packageName}"
-        minSdk = ${data.versions.minSdk.api}
+        minSdk = ${data.versions.minSdk?.api ?: 21}
         targetSdk = ${data.versions.targetSdk.api}
         versionCode = 1
         versionName = "1.0"
@@ -323,7 +323,7 @@ android {
     
     defaultConfig {
         applicationId "${data.packageName}"
-        minSdk ${data.versions.minSdk.api}
+        minSdk ${data.versions.minSdk?.api ?: 21}
         targetSdk ${data.versions.targetSdk.api}
         versionCode 1
         versionName "1.0"

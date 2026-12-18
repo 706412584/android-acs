@@ -214,4 +214,20 @@ public final class ModelConfigTest {
     assertEquals("id1", c.getId());
     assertEquals("gpt-x", c.getModelId());
   }
+
+  @Test
+  public void withApiKeyOnlyReplacesCredential() {
+    ModelConfig c = base();
+    ModelConfig rotated = c.withApiKey("sk-next");
+    assertEquals("sk-next", rotated.getApiKey());
+    // 其余字段原样保留：换 key 不能顺带改变请求目标/模型/协议。
+    assertEquals(c.getId(), rotated.getId());
+    assertEquals(c.getBaseUrl(), rotated.getBaseUrl());
+    assertEquals(c.getModelId(), rotated.getModelId());
+    assertEquals(c.getProtocolType(), rotated.getProtocolType());
+    assertEquals(c.getContextSize(), rotated.getContextSize());
+    assertEquals(c.getUserAgent(), rotated.getUserAgent());
+    assertEquals(c.getExtraHeaders(), rotated.getExtraHeaders());
+    assertEquals("sk-x", c.getApiKey(), "原实例不可变");
+  }
 }

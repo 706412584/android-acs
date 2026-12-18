@@ -22,6 +22,7 @@
 package com.tom.rv2ide.ai.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tom.rv2ide.ai.tool.api.ToolCall;
@@ -130,5 +131,35 @@ public final class CodexResponsesProtocolTest {
     assertTrue(
         new ModelProtocolFactory().create(ModelProtocolType.CODEX_RESPONSES)
             instanceof CodexResponsesProtocol);
+  }
+
+  /** 用户配置的 UA / 额外请求头（含客户端身份模板）必须真正覆盖 Codex 协议默认头。 */
+  @Test
+  public void configuredHeadersOverrideCodexDefaultsOnTheWire() throws Exception {
+    ProtocolStreamHarness harness =
+        new ProtocolStreamHarness()
+            .replay(200, "application/json", "{\"output_text\":\"ok\",\"output\":[]}");
+    try {
+      java.util.Map<String, String> extra = new java.util.LinkedHashMap<>();
+      extra.put("User-Agent", "codex_cli_rs/0.174.0 (Windows 11; x86_64) xterm-256color");
+      extra.put("X-Codex-Beta-Features", "remote_compaction_v2");
+      extra.put("thread-id", "tid-1");
+      ModelConfig config =
+          ModelConfig.builder(
+                  "t", "t", ModelProtocolType.CODEX_RESPONSES, "codex", harness.baseUrl(), "sk-k", "gpt-5")
+              .extraHeaders(extra)
+              .build();
+      new CodexResponsesProtocol().complete(config, Collections.emptyList());
+      ProtocolStreamHarness.CapturedRequest request = harness.lastRequest();
+      assertNotNull(request);
+      assertEquals(
+          "codex_cli_rs/0.174.0 (Windows 11; x86_64) xterm-256color",
+          request.header("User-Agent"));
+      assertEquals("remote_compaction_v2", request.header("X-Codex-Beta-Features"));
+      assertEquals("tid-1", request.header("thread-id"));
+      assertEquals("Bearer sk-k", request.authorizationHeaders.get(0));
+    } finally {
+      harness.close();
+    }
   }
 }

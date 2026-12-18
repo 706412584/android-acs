@@ -1,0 +1,194 @@
+name: Checks
+
+# 07b 阶段 1：测试与检查门禁（只跑单测 + build-logic 测试 + 零测试守卫）。
+# 构建/发布仍由 asm_build.yml 负责，本 workflow 不改动其逻辑。
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Unit tests and build-logic checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'adopt'
+
+      # 复用 asm_build.yml 的 Android SDK 安装步骤：build-logic 的 SdkUtils 会按
+      # platforms/android-37.2/android.jar 直接拼路径，缺失即配置失败。
+      - name: Install required Android platforms and build-tools
+        run: |
+          set -e
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;35.0.0" "platform-tools"
+          ls "$ANDROID_HOME/platforms"
+
+      - name: Change Gradle wrapper permissions
+        run: chmod +x ./gradlew
+
+      # core/ai-tool/build.gradle.kts 用本机绝对路径声明 sqlite-jdbc（不入库）：
+      #   testRuntimeOnly(files("D:/android/libs/sqlite-jdbc-3.45.0.0.jar"))
+      # Linux runner 上 "D:/..." 按相对 core/ai-tool 的路径解析；把 jar 放到那里，
+      # 否则 RedteamSchemaTest 会因 sqlite-jdbc not on test classpath 失败。
+      - name: Provide sqlite-jdbc for core:ai-tool tests
+        run: |
+          set -e
+          dest="core/ai-tool/D:/android/libs"
+          mkdir -p "$dest"
+          curl -fsSL -o "$dest/sqlite-jdbc-3.45.0.0.jar" \
+            "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.45.0.0/sqlite-jdbc-3.45.0.0.jar"
+
+      - name: Restore cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-checks-v1-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-checks-
+
+      # 01 P4 兼容治理：plugin-api 公共 API 源码级快照（无二进制兼容校验插件时的替代）。
+      # 变更公共面需 `python3 tools/plugin-api-snapshot.py --update` 并在 PLUGIN_API_CHANGELOG.md 记录。
+      - name: Check plugin-api API snapshot
+        run: python3 tools/plugin-api-snapshot.py --check
+
+      # 06 阶段 4 / 01 P4：离线工具脚本自检（无需 Gradle / Android SDK）。
+      - name: Run Python tool self-tests
+        run: |
+          python3 -m unittest discover -s tools/cgt-export -p "test_*.py"
+          python3 -m unittest discover -s tools -p "test_plugin_sdk_package.py"
+
+      # 01 P4：plugin-builder 是独立的 included build（不在根工程任务图里），单跑其 JUnit5 测试。
+      - name: Run plugin-builder tests
+        run: ./gradlew -p plugin-api/plugin-builder test --no-daemon
+
+      # 一次 Gradle 调用跑完全部单测与 build-logic 测试，省掉重复的配置启动时间；
+      # --continue 保证一个任务失败后其余检查仍会跑完并全部报告。
+      - name: Run unit tests and build-logic tests
+        run: |
+          log="$RUNNER_TEMP/checks.log"
+          tasks=(
+            ":core:ai-tool-api:test"
+            ":core:ai-protocol:test"
+            ":core:ai-tool:test"
+            ":core:ai-agent:test"
+            ":assistant:engine:testDebugUnitTest"
+            ":tooling:impl:test"
+            ":core:common:testDebugUnitTest"
+            ":core:app:testDebugUnitTest"
+            ":plugin-api:testDebugUnitTest"
+            ":testing:common:test"
+            ":build-logic:plugins:test"
+            "spotlessCheck"
+          )
+          set +e
+          ./gradlew "${tasks[@]}" \
+            --continue --no-daemon --max-workers=2 \
+            "-Dorg.gradle.jvmargs=-Xmx3g -Dkotlin.daemon.jvm.options=-Xmx2g" 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            failed() { grep -Eq "(Execution failed for|found with the configuration of) task '$1'" "$log"; }
+            found=false
+            for task in "${tasks[@]}"; do
+              if failed "$task"; then
+                echo "::error::Task $task failed: see the failing tests in the Gradle output above."
+                found=true
+              fi
+            done
+            # 依赖模块的编译/配置失败也要点名，避免被误报成测试断言失败。
+            others=$(grep -oE "(Execution failed for|found with the configuration of) task '[^']*'" "$log" \
+              | sed -E "s/.*task '([^']*)'/\\1/" | sort -u || true)
+            if [ -n "$others" ]; then
+              while IFS= read -r task; do
+                case "$task" in
+                  :core:ai-tool-api:test | :core:ai-protocol:test | :core:ai-tool:test \
+                  | :core:ai-agent:test | :assistant:engine:testDebugUnitTest \
+                  | :tooling:impl:test | :core:common:testDebugUnitTest \
+                  | :core:app:testDebugUnitTest | :plugin-api:testDebugUnitTest \
+                  | :testing:common:test \
+                  | :build-logic:plugins:test) ;;
+                  *)
+                    echo "::error::Task '$task' failed. The Gradle output above says why."
+                    found=true
+                    ;;
+                esac
+              done <<< "$others"
+            fi
+            if [ "$found" = false ]; then
+              echo "::error::Gradle failed (exit $status) but named no failing task; it may have failed during configuration or run out of memory. See the Gradle output above."
+            fi
+            exit "$status"
+          fi
+
+      # 零测试守卫：解析 TEST-*.xml 统计 tests - skipped，任何模块为 0 都失败，
+      # 防止任务因依赖缺失/过滤错误而静默跑空。:core:app 等既有测试不在本守卫的
+      # 排除列表里；若将来出现已知失败，应显式记录在 docs/testing.md，不得静默跳过。
+      - name: Zero-test guard
+        run: |
+          set -e
+          check_dir() {
+            local dir="$1"
+            local name="$2"
+            local files=("$dir"/TEST-*.xml)
+            if [ ! -e "${files[0]}" ]; then
+              echo "::error::$name produced no test result XML under $dir"
+              return 1
+            fi
+            local count
+            count=$(cat "$dir"/TEST-*.xml \
+              | grep -o '<testsuite [^>]*' \
+              | awk '{ t = 0; k = 0; if (match($0, / tests="[0-9]+"/)) t = substr($0, RSTART + 8, RLENGTH - 9); if (match($0, / skipped="[0-9]+"/)) k = substr($0, RSTART + 10, RLENGTH - 11); s += t - k } END { print s + 0 }')
+            echo "$name tests run: $count"
+            if [ "$count" -eq 0 ]; then
+              echo "::error::$name ran no tests."
+              return 1
+            fi
+          }
+          status=0
+          check_dir composite-builds/build-logic/plugins/build/test-results/test "build-logic:plugins:test" || status=1
+          check_dir core/ai-tool-api/build/test-results/test "core:ai-tool-api:test" || status=1
+          check_dir core/ai-protocol/build/test-results/test "core:ai-protocol:test" || status=1
+          check_dir core/ai-tool/build/test-results/test "core:ai-tool:test" || status=1
+          check_dir core/ai-agent/build/test-results/test "core:ai-agent:test" || status=1
+          check_dir assistant/engine/build/test-results/testDebugUnitTest "assistant:engine:testDebugUnitTest" || status=1
+          check_dir tooling/impl/build/test-results/test "tooling:impl:test" || status=1
+          check_dir core/common/build/test-results/testDebugUnitTest "core:common:testDebugUnitTest" || status=1
+          check_dir core/app/build/test-results/testDebugUnitTest "core:app:testDebugUnitTest" || status=1
+          check_dir plugin-api/build/test-results/testDebugUnitTest "plugin-api:testDebugUnitTest" || status=1
+          check_dir testing/common/build/test-results/test "testing:common:test" || status=1
+          check_dir plugin-api/plugin-builder/build/test-results/test "plugin-builder:test" || status=1
+          exit "$status"
+
+      # 01 P2/P4 / 09 阶段 4：plugin-api 二进制 ABI 快照（javap -public -s，descriptor 级）。
+      # 变更公共面需 `python3 tools/plugin-api-abi-dump.py --update` 并在 PLUGIN_API_CHANGELOG.md 记录。
+      - name: Check plugin-api binary ABI snapshot
+        run: |
+          ./gradlew :plugin-api:bundleLibRuntimeToJarDebug --no-daemon
+          python3 tools/plugin-api-abi-dump.py --check \
+            --jar plugin-api/build/intermediates/runtime_library_classes_jar/debug/bundleLibRuntimeToJarDebug/classes.jar

@@ -1,0 +1,6 @@
+<nav>
+  <a href="index.html">Help home</a> |
+  <a href="build-run.html">Build and run</a> |
+  <a href="terminal.html">Terminal</a> |
+  <a href="ai-agent.html">AI Agent</a>
+</nav>

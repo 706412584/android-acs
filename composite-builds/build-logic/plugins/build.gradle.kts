@@ -44,6 +44,14 @@ dependencies {
   implementation(libs.common.antlr4)
   implementation(libs.google.gson)
   implementation(libs.google.java.format)
+
+  // build-logic 自测（07b 阶段 1）：纯 JUnit 4，测试任务由 CI 的 checks.yml 运行，
+  // 并有「零测试守卫」防止任务静默跑空。
+  testImplementation(libs.tests.junit)
+}
+
+tasks.withType<Test>().configureEach {
+  useJUnit()
 }
 
 gradlePlugin {

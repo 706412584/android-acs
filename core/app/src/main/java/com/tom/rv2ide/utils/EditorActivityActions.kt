@@ -22,6 +22,7 @@ import com.tom.rv2ide.actions.ActionItem.Location.EDITOR_FILE_TREE
 import com.tom.rv2ide.actions.ActionItem.Location.EDITOR_TOOLBAR
 import com.tom.rv2ide.actions.ActionsRegistry
 import com.tom.rv2ide.actions.build.CloudBuildAction
+import com.tom.rv2ide.actions.build.PluginBuildActionItem
 import com.tom.rv2ide.actions.build.ProjectSyncAction
 import com.tom.rv2ide.actions.build.QuickRunWithCancellationAction
 import com.tom.rv2ide.actions.build.SlimBuildAction
@@ -44,9 +45,11 @@ import com.tom.rv2ide.actions.etc.ReloadColorSchemesAction
 import com.tom.rv2ide.actions.file.CloseAllFilesAction
 import com.tom.rv2ide.actions.file.CloseFileAction
 import com.tom.rv2ide.actions.file.CloseOtherFilesAction
+import com.tom.rv2ide.actions.file.CreateLinkAction
 import com.tom.rv2ide.actions.file.FormatCodeAction
 import com.tom.rv2ide.actions.file.SaveFileAction
 import com.tom.rv2ide.actions.filetree.CopyPathAction
+import com.tom.rv2ide.actions.filetree.CreateFileLinkAction
 import com.tom.rv2ide.actions.filetree.DeleteAction
 import com.tom.rv2ide.actions.filetree.NewFileAction
 import com.tom.rv2ide.actions.filetree.NewFolderAction
@@ -76,6 +79,11 @@ class EditorActivityActions {
       registry.registerAction(UndoAction(context, order++))
       registry.registerAction(RedoAction(context, order++))
       registry.registerAction(QuickRunWithCancellationAction(context, order++))
+      // 02 Quick Build：闪电按钮（实验门控，默认关闭；关闭时不注册，工具栏不出现）。
+      if (com.tom.rv2ide.quickbuild.QuickBuildGate.isEnabled()) {
+        registry.registerAction(
+            com.tom.rv2ide.actions.build.QuickBuildAction(context, order++))
+      }
       registry.registerAction(ColorSchemeMenu(context, order++))
       
       registry.registerAction(RunTasksAction(context, order++))
@@ -94,6 +102,9 @@ class EditorActivityActions {
       registry.registerAction(LaunchAppAction(context, order++))
       registry.registerAction(IdeConfigurationsAction(context, order++))
 
+      // 01 P1：插件构建动作（BuildActionExtension / manifest build_actions）注册到工具栏。
+      order = registerPluginBuildActions(context, registry, order)
+
       // editor text actions
       registry.registerAction(ExtractAction(context, order++))
       registry.registerAction(ExpandSelectionAction(context, order++))
@@ -109,9 +120,11 @@ class EditorActivityActions {
       registry.registerAction(CloseFileAction(context, order++))
       registry.registerAction(CloseOtherFilesAction(context, order++))
       registry.registerAction(CloseAllFilesAction(context, order++))
+      registry.registerAction(CreateLinkAction(context, order++))
 
       // file tree actions
       registry.registerAction(CopyPathAction(context, order++))
+      registry.registerAction(CreateFileLinkAction(context, order++))
       registry.registerAction(DeleteAction(context, order++))
       registry.registerAction(NewFileAction(context, order++))
       registry.registerAction(NewFolderAction(context, order++))
@@ -128,6 +141,50 @@ class EditorActivityActions {
       val locations = arrayOf(EDITOR_TOOLBAR, EDITOR_FILE_TABS, EDITOR_FILE_TREE)
       val registry = ActionsRegistry.getInstance()
       locations.forEach(registry::clearActions)
+    }
+
+    /**
+     * 01 P1：只重建插件构建动作（`plugin.build.*`），供插件加载完成或插件状态变化后刷新工具栏，
+     * 不影响正在运行的内置动作。
+     */
+    @JvmStatic
+    fun refreshPluginBuildActions(context: Context) {
+      val registry = ActionsRegistry.getInstance()
+      registry.getActions(EDITOR_TOOLBAR).keys
+          .filter { it.startsWith(PLUGIN_BUILD_ACTION_PREFIX) }
+          .forEach { id -> registry.unregisterAction(id) }
+      val nextOrder =
+          registry.getActions(EDITOR_TOOLBAR).values.maxOfOrNull { it.order }?.plus(1) ?: 0
+      registerPluginBuildActions(context, registry, nextOrder)
+    }
+
+    private const val PLUGIN_BUILD_ACTION_PREFIX = "plugin.build."
+
+    /**
+     * 注册 `PluginBuildActionManager.getAllBuildActions()` 返回的插件构建动作；单个插件动作
+     * 注册失败只记日志，不影响其它动作。
+     */
+    @JvmStatic
+    private fun registerPluginBuildActions(
+        context: Context,
+        registry: ActionsRegistry,
+        startOrder: Int,
+    ): Int {
+      var order = startOrder
+      org.appdevforall.codeonthego.plugins.manager.build.PluginBuildActionManager
+          .getInstance()
+          .getAllBuildActions()
+          .forEach { registered ->
+            runCatching { registry.registerAction(PluginBuildActionItem(context, registered, order++)) }
+                .onFailure { e ->
+                  android.util.Log.w(
+                      "plugin_debug",
+                      "Failed to register build action: ${registered.action.id}",
+                      e,
+                  )
+                }
+          }
+      return order
     }
   }
 }

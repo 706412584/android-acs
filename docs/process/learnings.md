@@ -1,0 +1,41 @@
+# 经验条目（learnings）
+
+> 每条：反直觉事实 / 坑 + 证据 + 相关链接。详细操作规则见 `CLAUDE.md`。
+
+## 构建与环境
+
+- **Gradle 9.6.1 下 `generateGradleWrapper` 会在配置/任务期访问 `services.gradle.org` 校验发行版 URL**：联网构建可能因网络失败；`--offline` 时跳过校验。首次切换 KSP 等依赖需联网缓存一次，之后用 `--offline`。
+- **改 `composite-builds/build-logic` 会让全部 Android 模块重编译**（约 10 分钟）；尽量合并 build-logic 改动。
+- **AGP 9 删除了 CommonExtension 的 lambda DSL**：约定插件里用 getter/属性语法（见 `AndroidModuleConf.kt` 注释）。
+- **`external/logwire` 的 `compileSdk 36` / `languageVersion 2.1` 不能跟随主项目升级**（ADR 0005）。
+- **设备侧 `/sdcard` 是 FUSE，构建产物写共享存储慢**：重定向到 `noBackupFilesDir/gradle-build/`（ADFA-4930，见 `docs/cogo-port/07a-build-performance.md`）。
+- **Gradle daemon 常驻占内存**：编译后 `./gradlew --stop`；`KotlinCompileDaemon` 需单独结束。
+
+## 设备与验证
+
+- **设备上「回主屏」不容易**：ACS 恢复上次会话；先连按 3-4 次 `back` 退到桌面，再 force-stop + 冷启（`CLAUDE.md` 已知陷阱）。
+- **UI 验证先用 `android-ui-test` 技能**（uiautomator2，黑鲨 `9c18cb30`）；手写 `adb shell input tap` 坐标会点空或误触。
+- **`send_keys` 会把默认输入法切到 AdbKeyboard 且不切回**：用完 `ime set com.baidu.input_heisha/.ImeService` 恢复。
+- **功能验收以日志触发为准**：注入/开关类功能须看到实际日志；关闭也要证明不触发。
+- **不卸载设备上的 ACS**（丢 3.7G 数据）；覆盖安装前用 `apksigner verify --print-certs` 比对证书，不看 `dumpsys package` 内部哈希。
+- **不要 `pm clear`**：会抹掉整台测试机环境。
+
+## 仓库与检索
+
+- **`composite-builds/` 下 ~3814 个 vendored 文件也在 CodeGraph 索引里**：检索常见符号名时结果会被第三方源码淹没；带模块前缀或忽略该路径。
+- **CodeGraph 返回的源码视为已读**，不要重复 Read/ grep 复核。
+- **移植前先查现成实现**（`CLAUDE.md` 硬性要求）：曾因没检索而重复实现重试机制（`RetryBackoff` 已存在）。
+- **Gitee 令牌可被限定到单仓库**：范围外 API 返回 404（不是 403），网页仍 200；诊断：同 URL 带令牌 404、不带令牌 200。
+- **Gitee API 偶尔把资产大小报成 0**：以下载后 sha256 为准，不要据此判损坏。
+- **Gitee 原链接 302 跳到 `raw.giteeusercontent.com`**：curl 加 `-L` 或改用 contents API。
+
+## 发布
+
+- **发布更新文档 `whatsnew/<versionName>.md` 展示给用户**：只写 3–8 行条目清单（修复/新增），不写叙事、根因剖析、验证过程。
+- **组件源必须三源同步**（GitHub/Gitee/转发站）；资产名不可变；>100MB 按 95MB 分卷。
+- **热更新补丁已停发**：更新只分发完整 APK。
+
+## 测试
+
+- **`SlimBuildRequestTest.initScriptReadsOnlyPropertiesTheRequestProvides` 曾因 `acs.slim.abi` 只在 abis 非空时生成而失败**（既有问题，与本次改动无关）；修改 slim 逻辑时注意同步测试。
+- 测试基座与命令见 `docs/testing.md`。

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins</h1>
+  <p>2 source file(s), 9 type(s), 48 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="iplugin">
+    <h2>IPlugin</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/IPlugin.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IPlugin {</code></li>
+      <li><code>data class PluginInfo( val metadata: PluginMetadata, val isEnabled: Boolean, val isLoaded: Boolean, val loadError: String? = null, )</code></li>
+      <li><code>data class PluginMetadata</code></li>
+      <li><code>enum class PluginPermission( val key: String, val description: String, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor( val id: String, val name: String, val version: String, val description: String, val author: String, val minIdeVersion: String, val permissions: List&lt;String&gt; = emptyList(), val dependencies: List&lt;String&gt; = emptyList(), val iconDayPath: String? = null, val iconNightPath: String? = null, val vcsRevision: String? = null, val buildTimestamp: String? = null, ) : Parcelable</code></li>
+      <li><code>fun activate(): Boolean</code></li>
+      <li><code>fun deactivate(): Boolean</code></li>
+      <li><code>fun dispose()</code></li>
+      <li><code>fun initialize(context: PluginContext): Boolean</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="plugincontext">
+    <h2>PluginContext</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/PluginContext.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface PluginContext {</code></li>
+      <li><code>interface PluginLifecycleListener {</code></li>
+      <li><code>interface PluginLogger {</code></li>
+      <li><code>interface ResourceManager {</code></li>
+      <li><code>interface ServiceRegistry {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun &lt;T&gt; get(serviceClass: Class&lt;T&gt;): T?</code></li>
+      <li><code>fun &lt;T&gt; getAll(serviceClass: Class&lt;T&gt;): List&lt;T&gt;</code></li>
+      <li><code>fun &lt;T&gt; getPluginService( pluginId: String, serviceClass: Class&lt;T&gt;, ): T?</code></li>
+      <li><code>fun &lt;T&gt; register( serviceClass: Class&lt;T&gt;, implementation: T, )</code></li>
+      <li><code>fun &lt;T&gt; registerService( serviceClass: Class&lt;T&gt;, serviceImpl: T, )</code></li>
+      <li><code>fun &lt;T&gt; unregisterService(serviceClass: Class&lt;T&gt;)</code></li>
+      <li><code>fun addPluginLifecycleListener(listener: PluginLifecycleListener)</code></li>
+      <li><code>fun debug( message: String, error: Throwable, )</code></li>
+      <li><code>fun debug(message: String)</code></li>
+      <li><code>fun error( message: String, error: Throwable, )</code></li>
+      <li><code>fun error(message: String)</code></li>
+      <li><code>fun getAppFilesDir(): File</code></li>
+      <li><code>fun getAppSharedPreferences(prefsName: String): android.content.SharedPreferences?</code></li>
+      <li><code>fun getPluginDataDir(): File</code></li>
+      <li><code>fun getPluginDirectory(): File</code></li>
+      <li><code>fun getPluginFile(path: String): File</code></li>
+      <li><code>fun getPluginFilesDir(): File</code></li>
+      <li><code>fun getPluginResource(name: String): ByteArray?</code></li>
+      <li><code>fun getPluginSharedPreferences(prefsName: String): android.content.SharedPreferences</code></li>
+      <li><code>fun getPluginVersion(pluginId: String): String?</code></li>
+      <li><code>fun getProvidedServices(): List&lt;String&gt;</code></li>
+      <li><code>fun info( message: String, error: Throwable, )</code></li>
+      <li><code>fun info(message: String)</code></li>
+      <li><code>fun isPluginActive(pluginId: String): Boolean</code></li>
+      <li><code>fun onPluginActivated(pluginId: String)</code></li>
+      <li><code>fun onPluginDeactivated(pluginId: String)</code></li>
+      <li><code>fun onPluginUninstalled(pluginId: String)</code></li>
+      <li><code>fun openPluginAsset(path: String): InputStream?</code></li>
+      <li><code>fun openPluginResource(name: String): InputStream?</code></li>
+      <li><code>fun removePluginLifecycleListener(listener: PluginLifecycleListener)</code></li>
+      <li><code>fun unregister(serviceClass: Class&lt;*&gt;)</code></li>
+      <li><code>fun warn( message: String, error: Throwable, )</code></li>
+      <li><code>fun warn(message: String)</code></li>
+      <li><code>inline fun &lt;reified T&gt; ServiceRegistry.get(): T? = get(T::class.java)</code></li>
+      <li><code>inline fun &lt;reified T&gt; ServiceRegistry.getAll(): List&lt;T&gt; = getAll(T::class.java)</code></li>
+      <li><code>inline fun &lt;reified T&gt; ServiceRegistry.register(implementation: T) {</code></li>
+      <li><code>val androidContext: Context</code></li>
+      <li><code>val eventBus: Any</code></li>
+      <li><code>val logger: PluginLogger</code></li>
+      <li><code>val pluginId: String</code></li>
+      <li><code>val pluginId: String</code></li>
+      <li><code>val resources: ResourceManager</code></li>
+      <li><code>val services: ServiceRegistry</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

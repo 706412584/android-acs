@@ -21,6 +21,7 @@ import com.tom.rv2ide.lookup.Lookup
 import com.tom.rv2ide.projects.builder.BuildOutcome
 import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.projects.builder.BuildOutputBuffer
+import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.tooling.api.CrossPlatformProject
 import com.tom.rv2ide.tooling.api.ForwardingToolingApiClient
 import com.tom.rv2ide.tooling.api.IProject
@@ -36,6 +37,7 @@ import com.tom.rv2ide.tooling.api.messages.result.InitializeResult
 import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult
 import com.tom.rv2ide.tooling.api.models.ToolingServerMetadata
 import com.tom.rv2ide.tooling.events.ProgressEvent
+import java.io.File
 import java.io.InputStream
 import java.util.Objects
 import java.util.concurrent.CompletableFuture
@@ -59,7 +61,9 @@ import org.slf4j.LoggerFactory
  *
  * <p><b>硬边界</b>：本类**不得**触碰 `ProjectManagerImpl`、`ProjectInitializedEvent`
  * 或 LSP——那些是编辑器全局单例，后台项目不能污染它们。项目路径一律由构造参数显式
- * 传入。
+ * 传入。唯一例外是构建产物重定向（ADFA-4930）：`getBuildArguments()` 只读调用
+ * `ProjectManagerImpl.getWorkspaceFor(projectDir)` 查会话表，不写全局、不发事件、
+ * 不碰 LSP。
  *
  * <p>线程模型与原来的 Service 一致：tooling 回调来自 server 线程；`isBuildInProgress`
  * 与 `buildOutput` 的写入都在 `performBuildTasks` 的异步链上。
@@ -75,6 +79,13 @@ internal class ToolingConnection(
      * 取代理，后台连接发布会把它指向后台项目。这也符合本类的硬边界（后台不得污染全局）。
      */
     private val publishProjectProxy: Boolean = false,
+    /**
+     * 应用私有目录（`Context.noBackupFilesDir`），用于把工程的 `build/`、`.gradle/`、
+     * `.kotlin/` 重定向到 `noBackupFilesDir/gradle-build/<projectKey>/`（ADFA-4930）。
+     *
+     * <p>为 null 时不做任何重定向（保持旧行为）。
+     */
+    private val noBackupDir: File? = null,
 ) : BuildService, IToolingApiClient, ToolingServerRunner.Observer, AutoCloseable {
 
   companion object {
@@ -129,6 +140,24 @@ internal class ToolingConnection(
 
   /** 签名管理器的 init script 路径（assets/acs-signing）；null 表示不注入。 */
   @Volatile private var signingInitScriptPath: String? = null
+
+  /** 构建产物重定向的 init script 路径（assets/acs-build-output）；null 表示不注入。 */
+  @Volatile private var buildOutputInitScriptPath: String? = null
+
+  /**
+   * 当前是否处于同步（`initializeProject`）期间。
+   *
+   * <p>`getBuildArguments()` 据此决定用 `syncArgs`（同步总是尝试重定向）还是
+   * `gradleArgs`（构建只在 model 已重定向时才重定向）。每连接同一时刻只允许一次
+   * 同步/构建（见 `performBuildTasks` 的 busy 检查），无并发竞态。
+   */
+  @Volatile private var relocatingSync = false
+
+  /**
+   * 调用方（`executeTasks`）本次传入的参数，供 `getBuildArguments()` 检测 slim 冲突
+   * （`SlimBuildRequest` 自带 `--project-cache-dir` 与 `-Pacs.slim.request=`）。
+   */
+  @Volatile private var pendingTaskArguments: List<String> = emptyList()
 
   override fun recordRejectedBuildAttempt() {
     _lastBuildOutcome = BuildOutcome(false, System.currentTimeMillis())
@@ -307,6 +336,7 @@ internal class ToolingConnection(
             mirrorInitScriptPath,
             compatInitScriptPath,
             signingInitScriptPath,
+            buildOutputInitScriptPath,
         )
     for (initScript in initScripts) {
       args.add("--init-script")
@@ -329,7 +359,44 @@ internal class ToolingConnection(
     }
     if (prefs.isBuildCacheEnabled) args.add("--build-cache")
     if (prefs.isOfflineEnabled) args.add("--offline")
-    return CompletableFuture.completedFuture(args)
+
+    // 构建产物重定向（ADFA-4930）：把 build/、.gradle/、.kotlin/ 从 /sdcard(FUSE)
+    // 重定向到 app 私有目录。同步总是尝试重定向；构建只在 model 已重定向时才带参数，
+    // 否则旧工程会写错目录（IDE 读不到产物）。
+    val noBackup = noBackupDir
+    if (noBackup != null) {
+      val projectDir = File(projectPath)
+      val tree = BuildOutputLocation.treeFor(noBackup, projectDir)
+      val relocationArgs =
+          if (relocatingSync) {
+            BuildOutputLocation.syncArgs(tree, projectDir).also {
+              if (it.isEmpty()) {
+                log.warn(
+                    "Cannot write build output tree {}; syncing with output in project folder",
+                    tree,
+                )
+              }
+            }
+          } else {
+            // 只读会话表：不写全局、不发事件、不碰 LSP（见类注释的硬边界）。
+            val workspace =
+                try {
+                  ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
+                } catch (t: Throwable) {
+                  null
+                }
+            if (BuildOutputLocation.modelRelocated(noBackup, projectDir, workspace) == true) {
+              if (!BuildOutputLocation.prepare(tree, projectDir)) {
+                log.warn("Cannot write build output directory {}; Gradle will report it", tree)
+              }
+              BuildOutputLocation.gradleArgs(tree)
+            } else {
+              emptyList()
+            }
+          }
+      args.addAll(withoutSlimConflict(relocationArgs))
+    }
+    return CompletableFuture.completedFuture(BuildOutputLocation.withoutWatchConflict(args))
   }
 
   fun setLoggerInitScriptPath(path: String?) {
@@ -351,6 +418,11 @@ internal class ToolingConnection(
     signingInitScriptPath = path
   }
 
+  /** 设置构建产物重定向的 init script 路径；null 表示不注入。 */
+  fun setBuildOutputInitScriptPath(path: String?) {
+    buildOutputInitScriptPath = path
+  }
+
   override fun metadata(): CompletableFuture<ToolingServerMetadata> {
     checkServerStarted()
     return server!!.metadata()
@@ -367,7 +439,16 @@ internal class ToolingConnection(
         gradleDistribution = if (project.kind == CrossPlatformProject.Kind.ANDROID)
             params.gradleDistribution else com.tom.rv2ide.tooling.api.messages.GradleDistributionParams.WRAPPER,
     )
-    return performBuildTasks { server!!.initialize(effective) }
+    // 同步期间 getBuildArguments() 走 syncArgs（总是尝试重定向）；完成或失败后清零。
+    relocatingSync = true
+    val future =
+        try {
+          performBuildTasks { server!!.initialize(effective) }
+        } catch (error: Throwable) {
+          relocatingSync = false
+          throw error
+        }
+    return future.whenComplete { _, _ -> relocatingSync = false }
   }
 
   override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> =
@@ -392,15 +473,19 @@ internal class ToolingConnection(
 
     val message = TaskExecutionMessage(tasks, arguments)
     val startedAt = System.currentTimeMillis()
+    // 记下调用方参数，供 getBuildArguments() 检测 slim 冲突（--project-cache-dir）。
+    pendingTaskArguments = arguments
     val future = try {
       performBuildTasks { server!!.executeTasks(message) }
     } catch (error: Throwable) {
+      pendingTaskArguments = emptyList()
       registry?.releaseBuildPermit()
       recordRejectedBuildAttempt()
       return CompletableFuture.failedFuture(error)
     }
     return future
         .whenComplete { result, error ->
+          pendingTaskArguments = emptyList()
           val successful = error == null && result != null && result.isSuccessful
           _lastBuildOutcome = BuildOutcome(successful, startedAt)
           // 许可必须无条件释放：构建失败、取消、超时都要还回去，
@@ -434,6 +519,23 @@ internal class ToolingConnection(
   }
 
   // ---- 内部 ----
+
+  /**
+   * slim 请求（`SlimBuildRequest`）自带 `--project-cache-dir` 与 `-Pacs.slim.request=`；
+   * 与重定向参数里的 `--project-cache-dir` 重复会让 Gradle 报重复参数或破坏 slim 隔离。
+   * 检测到冲突时移除 `--project-cache-dir` 及其后紧跟的路径参数，保留
+   * `-Pacs.build.outputDir`、`-Pkotlin.project.persistent.dir` 与 `--no-watch-fs`。
+   */
+  private fun withoutSlimConflict(args: List<String>): List<String> {
+    if (args.isEmpty()) return args
+    val callerArgs = pendingTaskArguments
+    val hasSlimConflict =
+        callerArgs.any {
+          it == "--project-cache-dir" || it.startsWith("-Pacs.slim.request=")
+        }
+    if (!hasSlimConflict) return args
+    return BuildOutputLocation.withoutProjectCacheDir(args)
+  }
 
   private fun <T> performBuildTasks(dispatch: () -> CompletableFuture<T>): CompletableFuture<T> {
     // 先占用本连接再发 RPC，不能先发请求、随后才异步检查 busy，也不能吞掉异常。

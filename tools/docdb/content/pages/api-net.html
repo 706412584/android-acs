@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.net</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.net</h1>
+  <p>7 source file(s), 7 type(s), 12 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="domainname">
+    <h2>DomainName</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/DomainName.kt</code></p>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>override val text: String, ) : Host {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ipv4address">
+    <h2>Ipv4Address</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/Ipv4Address.kt</code></p>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>override val bytes: List&lt;Int&gt;, ) : IpAddress {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ipv6address">
+    <h2>Ipv6Address</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/Ipv6Address.kt</code></p>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>override val text: String, override val bytes: List&lt;Int&gt;, ) : IpAddress {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="networklocality">
+    <h2>NetworkLocality</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/NetworkLocality.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>enum class NetworkLocality {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="reservedblock">
+    <h2>ReservedBlock</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/ReservedBlock.kt</code></p>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>val locality: NetworkLocality, ) {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="serverurl">
+    <h2>ServerUrl</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/ServerUrl.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class ServerUrl internal constructor( val scheme: Scheme, private val address: Host, val port: Int?, ) {</code></li>
+      <li><code>enum class Scheme( val id: String, val isEncrypted: Boolean, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>fun parse(input: String?): ServerUrlParseResult = ServerUrlParser.parse(input)</code></li>
+      <li><code>override fun equals(other: Any?): Boolean = other is ServerUrl &amp;&amp; scheme == other.scheme &amp;&amp; host == other.host &amp;&amp; port == other.port</code></li>
+      <li><code>override fun hashCode(): Int = listOf(scheme, host, port).hashCode()</code></li>
+      <li><code>override fun toString(): String =</code></li>
+      <li><code>val host: String get() = address.text</code></li>
+      <li><code>val isCleartext: Boolean get() = !scheme.isEncrypted</code></li>
+      <li><code>val locality: NetworkLocality get() = address.locality</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="serverurlparseresult">
+    <h2>ServerUrlParseResult</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/net/ServerUrlParseResult.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>sealed interface ServerUrlParseResult {</code></li>
+      <li><code>data class Invalid( val reason: Reason, ) : ServerUrlParseResult {</code></li>
+      <li><code>data class Valid( val url: ServerUrl, ) : ServerUrlParseResult</code></li>
+      <li><code>enum class Reason {</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

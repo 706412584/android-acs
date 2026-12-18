@@ -37,37 +37,54 @@ import org.slf4j.LoggerFactory;
 
 public class EditorBottomSheetTabAdapter extends FragmentStateAdapter {
 
+  /** 底部面板 tab 位置常量（供 ShowBottomPanelCommand 映射 keymap 词汇）。 */
+  public static final int TAB_BUILD_OUTPUT = 0;
+
+  public static final int TAB_APPLICATION_LOGS = 1;
+  public static final int TAB_TERMINAL = 2;
+  public static final int TAB_IDE_LOGS = 3;
+  public static final int TAB_DIAGNOSTICS = 4;
+  public static final int TAB_SEARCH_RESULTS = 5;
+
   private static final Logger LOG = LoggerFactory.getLogger(EditorBottomSheetTabAdapter.class);
   private final List<Tab> fragments;
 
   public EditorBottomSheetTabAdapter(@NonNull FragmentActivity fragmentActivity) {
     super(fragmentActivity);
 
-    var index = -1;
     this.fragments = new ArrayList<>();
     this.fragments.add(
         new Tab(
             fragmentActivity.getString(R.string.build_output),
             BuildOutputFragment.class,
-            ++index));
+            TAB_BUILD_OUTPUT));
     this.fragments.add(
-        new Tab(fragmentActivity.getString(R.string.app_logs), AppLogFragment.class, ++index));
+        new Tab(
+            fragmentActivity.getString(R.string.app_logs),
+            AppLogFragment.class,
+            TAB_APPLICATION_LOGS));
 
     this.fragments.add(
-        new Tab(fragmentActivity.getString(R.string.title_terminal), TerminalFragment.class, ++index));
+        new Tab(
+            fragmentActivity.getString(R.string.title_terminal),
+            TerminalFragment.class,
+            TAB_TERMINAL));
 
     this.fragments.add(
-        new Tab(fragmentActivity.getString(R.string.ide_logs), IDELogFragment.class, ++index));
+        new Tab(
+            fragmentActivity.getString(R.string.ide_logs),
+            IDELogFragment.class,
+            TAB_IDE_LOGS));
     this.fragments.add(
         new Tab(
             fragmentActivity.getString(R.string.view_diags),
             DiagnosticsListFragment.class,
-            ++index));
+            TAB_DIAGNOSTICS));
     this.fragments.add(
         new Tab(
             fragmentActivity.getString(R.string.view_search_results),
             SearchResultFragment.class,
-            ++index));
+            TAB_SEARCH_RESULTS));
   }
 
   public Fragment getFragmentAtIndex(int index) {

@@ -1,0 +1,48 @@
+# plugin-api 发布与兼容治理清单（01 P4 / 09 阶段 4）
+
+> 契约文档：`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`PLUGIN_API_CHANGELOG.md`。
+> 工作流：`.github/workflows/release-plugin-api.yml`（手工触发，发布到 `plugin-api-latest`）。
+
+## 1. 发布资产（待构建/上传）
+
+| 资产 | 来源 | 说明 |
+|---|---|---|
+| `plugin-api.jar` | `:plugin-api:createPluginApiJar` | 插件编译期 API jar（`plugin-api-1.0.0.jar`） |
+| `gradle-plugin.jar` | `plugin-api/plugin-builder` 发布产物 | builder 实现 jar |
+| `plugin-maven-repo.zip` | `tools/plugin-sdk-package.py` | 离线 Maven 仓库（plugin-api POM/jar + builder marker/实现），固定 1980-02-01 时间戳 |
+| `checksums.txt` | workflow 生成 | 上述资产 SHA-256 校验和 |
+
+**三源同步（硬性）**：GitHub Release `plugin-api-latest` 与 Gitee 镜像仓库 Release **同名同内容**；
+GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽样下载校验 `checksums.txt` 与
+`plugin-api/api/plugin-api.api` 的 ABI 快照。
+
+> 当前状态：workflow/打包脚本/ABI 快照已就绪；**实际 Release 资产上传与三源同步待构建窗口/网络环境执行**。
+
+## 2. 兼容矩阵（发布前验证）
+
+- **API level / ABI**：`tools/plugin-api-snapshot.py --check`（源码面）+ `tools/plugin-api-abi-dump.py --check`
+  （`javap -public -s` descriptor 面）；两者均在 CI `checks.yml`。
+- **版本门禁**：`PluginCompatibility` 校验 `min_ide_version`/`max_ide_version`（忽略 `+` 构建元数据）；
+  `dependencies` 缺失阻止激活并在依赖补齐后重试。单测 `PluginCompatibilityTest`。
+- **R8 / release ABI keep**：发布前用 release 构建确认 `plugin-api` 公共类/方法未被裁剪（当前未配置
+  consumer rules；release 构建后以 `dexdump`/`javap` 抽查公共面）。**待 release 构建验证**。
+- **升级/降级**：同一 `.cgp` 在新旧宿主上分别安装；范围外应明确失败并显示原因（实机验收待设备归还）。
+
+## 3. 安全评审清单（发布前签字）
+
+- [ ] 插件权限表与 `PluginManager` 服务包装一致（`system.commands`、`debugger.endpoints`、
+      `filesystem.*`、`network.access`）；越权抛 `SecurityException`（`PluginServicePermissionMatrixTest` 覆盖构建/命令）。
+- [ ] 路径白名单（`PluginPathAllowlist` / `PluginWorkingDirectory`）拒绝 `..`、符号链接与项目根外路径。
+- [ ] 插件语言服务器：声明需 `system.commands`；空命令/非法环境变量在注册前拒绝；宿主高亮扩展名不可认领。
+- [ ] 插件 `.cgt` 模板：保留名 `core` 拒绝、归档校验（条目/大小/路径穿越）、`extensions.jar` 默认禁用。
+- [ ] 插件密钥使用独立 alias（`KeystoreSecretStore("acs_plugin_<id>_v1")`）；日志/异常不含明文密钥。
+- [ ] 插件网络 URL 走 `ServerUrl` 判定；公网明文默认拒绝（`ProviderUrlValidator`/`ProviderUrlPolicy`）。
+- [ ] 插件崩溃隔离：`PluginCrashTracker` / `recordPluginCrash`；搜索/动作回调异常不拖垮宿主。
+- [ ] 插件运行在宿主进程/UID（非安全沙箱）已在作者指南与设置页说明；仅安装可信 `.cgp`。
+
+## 4. 性能/崩溃基线（示例插件可用后补测）
+
+- 多插件启动：冷启动到 `Plugins loaded: N installed` 耗时、常驻内存（0 / 3 / 10 插件）。
+- 编辑器打开大文件（如 5k 行 Java）时插件语法/装饰/语言服务器对首帧与输入延迟的影响。
+- 插件搜索超时（5s）与语言服务器崩溃重启次数（≤3）日志基线；崩溃记录进入 `PluginCrashTracker`。
+- 基线结果记录在 `docs/cogo-port/01-09-06-03-04-nonui-verification.md` 的后续实测节。

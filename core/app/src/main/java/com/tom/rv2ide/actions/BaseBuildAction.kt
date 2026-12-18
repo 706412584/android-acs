@@ -40,6 +40,6 @@ abstract class BaseBuildAction : EditorActivityAction() {
       visible = true
     }
 
-    enabled = buildService?.let { !it.isBuildInProgress } == true
+    enabled = buildService?.let { !it.isUserVisibleBuildInProgress } == true
   }
 }

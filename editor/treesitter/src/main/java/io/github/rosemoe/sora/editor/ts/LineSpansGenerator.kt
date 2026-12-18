@@ -38,6 +38,7 @@
  */
 package io.github.rosemoe.sora.editor.ts
 
+import com.tom.rv2ide.editor.decoration.EditorDecorationRegistry
 import com.tom.rv2ide.treesitter.TSInputEdit
 import com.tom.rv2ide.treesitter.TSQueryCapture
 import com.tom.rv2ide.treesitter.TSQueryCursor
@@ -49,9 +50,13 @@ import io.github.rosemoe.sora.lang.styling.Span
 import io.github.rosemoe.sora.lang.styling.SpanFactory
 import io.github.rosemoe.sora.lang.styling.Spans
 import io.github.rosemoe.sora.lang.styling.TextStyle
+import io.github.rosemoe.sora.lang.styling.span.SpanConstColorResolver
+import io.github.rosemoe.sora.lang.styling.span.SpanExtAttrs
 import io.github.rosemoe.sora.text.CharPosition
 import io.github.rosemoe.sora.text.Content
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import java.util.TreeMap
+import org.appdevforall.codeonthego.plugins.extensions.DecorationSpan
 
 /**
  * Spans generator for tree-sitter. Results are cached.
@@ -73,6 +78,8 @@ class LineSpansGenerator(
   companion object {
 
     const val CACHE_THRESHOLD = 60
+
+    private const val TAG = "LineSpansGenerator"
   }
 
   private val caches = mutableListOf<SpanCache>()
@@ -185,7 +192,92 @@ class LineSpansGenerator(
     if (list.isEmpty()) {
       list.add(emptySpan(0))
     }
-    return list
+    return applyDecorations(list, startIndex, endIndex)
+  }
+
+  // ---------------------------------------------------------------------------
+  // 01 P2：插件编辑器装饰（EditorDecorationProvider）
+  //
+  // 基础 tree-sitter spans 生成后，把每个已注册 provider 对当前区间返回的前景色 span
+  // 叠加进来；只改前景色、保留底层样式（粗体等），并维持渲染器要求的严格递增、不重叠顺序。
+  // provider 在分析线程执行，拿到完整文档内容以便跨行计算上下文。
+  // ---------------------------------------------------------------------------
+
+  private fun applyDecorations(
+      list: MutableList<Span>,
+      startIndex: Int,
+      endIndex: Int,
+  ): MutableList<Span> {
+    val providers = EditorDecorationRegistry.providers()
+    if (providers.isEmpty() || endIndex <= startIndex) return list
+
+    val isDark = EditorDecorationRegistry.isDark
+    var decorations: ArrayList<DecorationSpan>? = null
+    for (provider in providers) {
+      val spans =
+          try {
+            provider.decorate(content, startIndex, endIndex, isDark)
+          } catch (t: Throwable) {
+            android.util.Log.e(TAG, "Editor decoration provider failed", t)
+            continue
+          }
+      if (spans.isEmpty()) continue
+      (decorations ?: ArrayList<DecorationSpan>().also { decorations = it }).addAll(spans)
+    }
+
+    val decos = decorations ?: return list
+    return mergeDecorations(list, startIndex, endIndex, decos)
+  }
+
+  /**
+   * 把叠加的只改前景色区间合并进 [list]。装饰偏移是绝对字符下标，裁剪到当前区间后换算为
+   * 行内列号；基础样式快照用于在装饰区间结束后恢复原样式。
+   */
+  private fun mergeDecorations(
+      list: MutableList<Span>,
+      startIndex: Int,
+      endIndex: Int,
+      decorations: List<DecorationSpan>,
+  ): MutableList<Span> {
+    val lineLen = endIndex - startIndex
+    val base = TreeMap<Int, Long>()
+    for (s in list) base.putIfAbsent(s.column, s.style)
+    val defaultStyle = TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)
+
+    fun baseStyleAt(col: Int): Long = base.floorEntry(col)?.value ?: defaultStyle
+
+    val result = TreeMap<Int, Span>()
+    for (s in list) result.putIfAbsent(s.column, s)
+
+    for (d in decorations) {
+      val s = (d.start - startIndex).coerceAtLeast(0)
+      val e = (d.end - startIndex).coerceAtMost(lineLen)
+      if (e <= s) continue
+
+      var coveredStart = false
+      for (col in result.subMap(s, true, e, false).keys.toList()) {
+        result[col] = coloredSpan(col, result[col]!!.style, d.argb)
+        if (col == s) coveredStart = true
+      }
+      if (!coveredStart) {
+        result[s] = coloredSpan(s, baseStyleAt(s), d.argb)
+      }
+      if (e < lineLen && !result.containsKey(e)) {
+        result[e] = SpanFactory.obtain(e, baseStyleAt(e))
+      }
+    }
+
+    return ArrayList(result.values)
+  }
+
+  private fun coloredSpan(
+      column: Int,
+      style: Long,
+      argb: Int,
+  ): Span {
+    val span = SpanFactory.obtain(column, style)
+    span.setSpanExt(SpanExtAttrs.EXT_COLOR_RESOLVER, SpanConstColorResolver(argb, 0))
+    return span
   }
 
   private fun createSpans(

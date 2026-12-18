@@ -31,8 +31,25 @@ dependencies {
     implementation(projects.tooling.pluginConfig)
     implementation(projects.utilities.buildInfo)
 
-    // AGP included in output JAR
-    implementation("com.android.tools.build:gradle:${AGP_VERSION_MINIMUM}")
+    // AGP 只在编译期需要：用户工程运行时由 Gradle/AGP 提供，不随插件 JAR 分发
+    // （避免把 AGP 及其传递依赖带进插件运行时/测试 classpath；07a P5 / CoGo 同做法）。
+    //
+    // 02 Quick Build：QuickBuildPlugin 用到 ScopedArtifacts / ApplicationVariantImpl 等
+    // AGP 9.2 API，因此编译面取仓库 AGP 版本；旧 AGP 工程不受影响——QuickBuildPlugin 只在
+    // `-Pacs.quickbuild.enabled=true` 时按类名反射 apply（见 AndroidIDEGradlePlugin）。
+    compileOnly(libs.android.gradle.plugin)
+
+    // ClassOpener（ACC_FINAL 清除）用到 ASM；与 daemon 的 FinalStripper 逐字节一致。
+    implementation(libs.asm)
+
+    testImplementation(gradleTestKit())
+    testImplementation(libs.tests.junit.jupiter)
+    testImplementation(libs.tests.google.truth)
+    testRuntimeOnly(libs.tests.junit.platformLauncher)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }
 
 gradlePlugin {
@@ -58,4 +75,24 @@ gradlePlugin {
 // Ensure normal JAR task runs
 tasks.named<Jar>("jar") {
     archiveBaseName.set("androidide-plugin")
+}
+
+/**
+ * 02 Quick Build：打进 APK assets 的 Quick Build Gradle 插件 fat jar（插件类 + 依赖，
+ * 含 ASM 与 plugin-config / build-info）。设备上由 Quick Build 专用 init script 加入
+ * root buildscript classpath，不依赖 Maven Central 的不可变 1.0.0 构件。
+ */
+val quickBuildPluginJar by tasks.registering(Jar::class) {
+    archiveBaseName.set("acs-quickbuild-plugin")
+    archiveVersion.set("")
+    destinationDirectory.set(layout.buildDirectory.dir("quickbuild-plugin"))
+    from(sourceSets.main.get().output)
+    from(provider {
+        configurations.runtimeClasspath.get().map { zipTree(it) }
+    })
+    // The runtime classpath holds project outputs (plugin-config, build-info): declare the
+    // producing tasks so Gradle does not flag an implicit dependency.
+    dependsOn(configurations.runtimeClasspath)
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }

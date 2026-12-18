@@ -72,6 +72,7 @@ class EditorPreferencesScreen(
     addPreference(EditorEditingOptions())
     addPreference(EditorLanguageOptions())
     addPreference(EditorMoreOptions())
+    addPreference(KeyboardShortcutsScreen())
   }
 }
 

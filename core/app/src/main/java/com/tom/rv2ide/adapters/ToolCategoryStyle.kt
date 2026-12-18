@@ -61,6 +61,7 @@ internal object ToolCategoryStyle {
         ToolDisplayCategory.AGENT_PIPELINE -> COLOR_AGENT
         ToolDisplayCategory.IMAGE_GENERATION -> COLOR_WRITE
         ToolDisplayCategory.PHONE_CONTROL -> COLOR_SHELL
+        ToolDisplayCategory.PLUGIN -> COLOR_AGENT
         ToolDisplayCategory.GENERIC -> COLOR_GENERIC
       }
 
@@ -77,6 +78,7 @@ internal object ToolCategoryStyle {
         ToolDisplayCategory.AGENT_PIPELINE -> R.drawable.ic_tool_agent
         ToolDisplayCategory.IMAGE_GENERATION -> R.drawable.ic_tool_write
         ToolDisplayCategory.PHONE_CONTROL -> R.drawable.ic_tool_shell
+        ToolDisplayCategory.PLUGIN -> R.drawable.ic_tool_agent
         ToolDisplayCategory.GENERIC -> R.drawable.ic_tool_generic
       }
 

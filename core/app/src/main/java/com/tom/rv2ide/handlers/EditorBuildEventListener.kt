@@ -110,6 +110,8 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
     recordBuildResult(success = true)
 
     activity.flashSuccess(R.string.build_status_sucess)
+    // 02 Quick Build：任何完成的 Gradle 构建都可能改写了 build/ 输出，让活跃会话刷新基线。
+    activity.onExternalGradleBuildFinished()
   }
 
   override fun onProgressEvent(event: ProgressEvent) {
@@ -130,6 +132,8 @@ class EditorBuildEventListener : GradleBuildService.EventListener {
     recordBuildResult(success = false)
 
     activity.flashError(R.string.build_status_failed)
+    // 02 Quick Build：失败的构建也可能改写了已编译模块的 build/ 输出——活跃会话同样要刷新基线。
+    activity.onExternalGradleBuildFinished()
   }
 
   /** 记录当前项目最近一次构建结果，供主页状态标签/圆点使用；取不到项目目录时忽略。 */

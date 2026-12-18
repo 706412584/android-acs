@@ -52,28 +52,27 @@ class LogSenderPlugin : Plugin<Project> {
       }
 
       (extensions.getByName("androidComponents") as ApplicationAndroidComponentsExtension).apply {
-        val debuggableBuilds = hashSetOf<String>()
+        // AGP 9 deprecates reading `variantBuilder.debuggable` in beforeVariants (other plugins
+        // can still flip it); read the finalized build-type DSL instead, like CoGo's plugin.
+        val debuggableBuildTypes = hashSetOf<String>()
 
-        beforeVariants { variantBuilder ->
-          logger.info(
-              "Variant :'${variantBuilder.name}' isDebuggable: ${variantBuilder.debuggable}"
-          )
-          if (variantBuilder.debuggable) {
-            debuggableBuilds.add(variantBuilder.name)
-          }
+        finalizeDsl { extension ->
+          extension.buildTypes
+              .filter { it.isDebuggable }
+              .mapTo(debuggableBuildTypes) { it.name }
         }
 
         onVariants { variant ->
           logger.info(
-              "Found ${debuggableBuilds.size} debuggable builds in project '${project.path}'" +
-                  ": $debuggableBuilds"
+              "Found ${debuggableBuildTypes.size} debuggable builds in project '${project.path}'" +
+                  ": $debuggableBuildTypes"
           )
 
-          if (debuggableBuilds.isEmpty()) {
+          if (debuggableBuildTypes.isEmpty()) {
             logger.warn("No debuggable builds found in project '${project.path}'")
           }
 
-          if (variant.name in debuggableBuilds) {
+          if (variant.buildType in debuggableBuildTypes) {
             variant.withRuntimeConfiguration {
               val logsenderDependency =
                   project.dependencies.ideDependency(

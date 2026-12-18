@@ -56,11 +56,11 @@ public final class ModelClient {
         if (config == null) {
             return false;
         }
-        return protocolFactory.create(config.getProtocolType()).supportsNativeTools(config);
+        return protocolFactory.create(config.getProtocolType(), config).supportsNativeTools(config);
     }
 
     public ModelCompletionResponse complete(ModelConfig config, List<ModelMessage> messages) throws ModelCompletionException {
-        ModelProtocol protocol = protocolFactory.create(config.getProtocolType());
+        ModelProtocol protocol = protocolFactory.create(config.getProtocolType(), config);
         return protocol.complete(config, messages);
     }
 
@@ -107,31 +107,119 @@ public final class ModelClient {
             ModelRequestOptions options,
             RetryListener retryListener
     ) throws ModelCompletionException {
+        return stream(config, messages, callback, cancellationToken, options, retryListener, null);
+    }
+
+    /**
+     * 带断流重试与多 key 轮换的流式请求。
+     *
+     * <p>{@code attemptConfigSource} 为空时与旧实现行为逐字节一致：每次重试复用同一个
+     * {@code ModelConfig}。非空时每次 attempt 从 source 取配置（可换 apiKey），
+     * key 轮换有独立预算（{@code maxSwitches}），不重置普通重试次数。
+     *
+     * <p><b>工具边界仍是最高否决</b>：{@code crossedToolBoundary()} 时绝不换 key 重发，
+     * 否则工具会被重复执行。
+     */
+    public ModelCompletionResponse stream(
+            ModelConfig config,
+            List<ModelMessage> messages,
+            ModelStreamCallback callback,
+            ModelCancellationToken cancellationToken,
+            ModelRequestOptions options,
+            RetryListener retryListener,
+            AttemptConfigSource attemptConfigSource
+    ) throws ModelCompletionException {
         RetryPolicy retryPolicy = new RetryPolicy();
         BackoffPolicy backoff = new BackoffPolicy();
+        int retryIndex = 0;
+        int switchCount = 0;
+        int maxSwitches = attemptConfigSource == null ? 0 : Math.max(0, attemptConfigSource.maxSwitches());
+        int totalAttempts = 0;
         ModelCompletionException last = null;
+        AttemptConfigSource.AttemptConfig attempt =
+                attemptConfigSource == null
+                        ? AttemptConfigSource.AttemptConfig.fixed(config)
+                        : attemptConfigSource.configForAttempt(config, 0);
 
-        for (int attempt = 0; attempt <= retryPolicy.maxRetries(); attempt++) {
+        while (true) {
             if (cancellationToken != null && cancellationToken.isCancelled()) {
                 throw new ModelCompletionException("请求已取消");
             }
+            // 普通重试与换 key 各自有预算；总请求数有硬上限，避免 key 多时爆炸。
+            if (totalAttempts > retryPolicy.maxRetries() + maxSwitches) {
+                throw allKeysExhausted(last, switchCount + 1);
+            }
+            totalAttempts++;
             try {
-                ModelProtocol protocol = protocolFactory.create(config.getProtocolType());
-                ModelRequestOptions compatibleOptions = ReasoningCompatibility.adapt(config, options);
-                return protocol.stream(config, messages, callback, cancellationToken, compatibleOptions);
+                ModelProtocol protocol = protocolFactory.create(attempt.config.getProtocolType(), attempt.config);
+                ModelRequestOptions compatibleOptions =
+                        ReasoningCompatibility.adapt(attempt.config, options);
+                ModelCompletionResponse response =
+                        protocol.stream(
+                                attempt.config, messages, callback, cancellationToken, compatibleOptions);
+                if (attemptConfigSource != null) {
+                    attemptConfigSource.onAttemptSucceeded(attempt);
+                }
+                return response;
             } catch (ModelCompletionException e) {
                 last = e;
-                if (!shouldRetryStream(e, retryPolicy, attempt)) {
+                // 正确性红线：越过工具边界绝不重发，即使还有备用 key。
+                if (e.crossedToolBoundary()) {
                     throw e;
                 }
-                long delayMs = backoff.delayMs(attempt + 1, e.retryAfterMs());
+                if (attemptConfigSource != null) {
+                    KeySwitchResult switchResult = attemptConfigSource.onAttemptFailed(attempt, e);
+                    if (switchResult.switched) {
+                        if (switchCount < maxSwitches) {
+                            switchCount++;
+                            if (retryListener != null) {
+                                retryListener.onKeySwitched(
+                                        switchCount,
+                                        maxSwitches,
+                                        switchResult.fromKeyLabel,
+                                        switchResult.toKeyLabel,
+                                        e);
+                            }
+                            attempt = attemptConfigSource.configForAttempt(config, totalAttempts);
+                            continue;
+                        }
+                        throw allKeysExhausted(e, switchCount + 1);
+                    }
+                    if (switchResult.exhausted) {
+                        throw allKeysExhausted(e, switchCount + 1);
+                    }
+                }
+                if (!shouldRetryStream(e, retryPolicy, retryIndex)) {
+                    throw e;
+                }
+                retryIndex++;
+                long delayMs = backoff.delayMs(retryIndex, e.retryAfterMs());
                 if (retryListener != null) {
-                    retryListener.onRetrying(attempt + 1, retryPolicy.maxRetries(), delayMs, e);
+                    retryListener.onRetrying(retryIndex, retryPolicy.maxRetries(), delayMs, e);
                 }
                 sleepQuietly(delayMs, cancellationToken);
             }
         }
-        throw last == null ? new ModelCompletionException("请求失败") : last;
+    }
+
+    /** 所有可用 key 都失败时的汇总异常（保留最后一错的诊断字段）。 */
+    private static ModelCompletionException allKeysExhausted(
+            ModelCompletionException last, int attemptedKeys) {
+        String detail = last == null ? "" : ": " + last.getMessage();
+        ModelCompletionException out =
+                new ModelCompletionException(
+                        "所有可用 API 密钥均失败（已尝试 " + attemptedKeys + " 个）" + detail, last);
+        if (last != null) {
+            out.withHttpStatus(last.httpStatus())
+                    .withKind(last.kind())
+                    .withRetryAfterMs(last.retryAfterMs())
+                    .withWatchdogFired(last.watchdogFired());
+            if (last.hasPartial()) {
+                out.withPartial(
+                        last.partialText(), last.partialReasoning(), last.crossedToolBoundary());
+            }
+        }
+        return out;
     }
 
     /**
@@ -184,5 +272,18 @@ public final class ModelClient {
     /** 重试通知。UI 据此丢弃本轮已渲染的部分输出。 */
     public interface RetryListener {
         void onRetrying(int attempt, int maxAttempts, long delayMs, ModelCompletionException cause);
+
+        /**
+         * 已切换到另一条 API key。
+         *
+         * <p>默认空实现保证旧的 lambda 监听器不破坏编译；新 UI 可覆写以显示
+         * 「已切换密钥」提示并丢弃失败尝试已渲染的内容。
+         */
+        default void onKeySwitched(
+                int switchIndex,
+                int maxSwitches,
+                String fromKeyLabel,
+                String toKeyLabel,
+                ModelCompletionException cause) {}
     }
 }

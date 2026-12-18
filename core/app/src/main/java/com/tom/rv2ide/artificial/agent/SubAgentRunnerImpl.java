@@ -108,6 +108,15 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
    */
   private final com.tom.rv2ide.ai.tool.ShellBackendRegistry shellBackends;
 
+  /** 多 key 轮换来源；null = 单 key。父子共享同一个 KeyPool（冷却/统计跨会话）。 */
+  private volatile com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource;
+
+  /** 注入多 key 轮换来源；在每次 run 创建 AgentSession 时传给子会话。 */
+  public void setAttemptConfigSource(
+      com.tom.rv2ide.ai.protocol.AttemptConfigSource source) {
+    this.attemptConfigSource = source;
+  }
+
   /**
    * 红队端口组：非空表示红队会话的子代理。
    *
@@ -343,8 +352,10 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
 
     // 子 agent 用自己那一档槽位的上下文声明（槽位由 AgentOrchestrator 按用户偏好传入，
     // 默认 SLOT_MAIN；副槽可把探索类子代理切到更便宜的模型）。
+    // 传子会话 id：Codex 身份模板的 $SESSION_ID 按子会话独立派生。
     ModelConfig config =
-        AgentModelConfigs.build(endpoint, modelId, SUB_AGENT_TOOL_CALL_LIMIT, slot);
+        AgentModelConfigs.build(
+            endpoint, modelId, SUB_AGENT_TOOL_CALL_LIMIT, slot, subConversationId);
 
     Mode mode = settings.allowsTool("file_write")
         && !ToolSettingsPort.PERMISSION_READONLY.equals(settings.getPermissionMode())
@@ -457,6 +468,7 @@ public final class SubAgentRunnerImpl implements SubAgentRunner {
                 new Object());
 
     AgentSession session = new AgentSession(modelClient, registry, executor);
+    session.setAttemptConfigSource(attemptConfigSource);
     // 登记注册表：让父 agent（或用户）能在它运行期间用 send_message 追加消息。
     // 必须**先登记再 run**：登记晚于首个请求会让「刚开始就发的消息」落进空窗。
     if (subAgentRegistry != null) {

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.extensions</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.extensions</h1>
+  <p>12 source file(s), 74 type(s), 76 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="buildactionextension">
+    <h2>BuildActionExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/BuildActionExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface BuildActionExtension : IPlugin {</code></li>
+      <li><code>data class Cancelled( val partialStdout: String, val partialStderr: String, ) : CommandResult()</code></li>
+      <li><code>data class ExitCode( val code: Int, ) : CommandOutput()</code></li>
+      <li><code>data class Failure( val exitCode: Int, val stdout: String, val stderr: String, val error: String?, val durationMs: Long, ) : CommandResult()</code></li>
+      <li><code>data class GradleTask( val taskPath: String, val arguments: List&lt;String&gt; = emptyList(), ) : CommandSpec()</code></li>
+      <li><code>data class PluginBuildAction( val id: String, val name: String, val description: String, val icon: Int? = null, val category: BuildActionCategory = BuildActionCategory.CUSTOM, val command: CommandSpec, val timeoutMs: Long = 600_000, )</code></li>
+      <li><code>data class ShellCommand( val executable: String, val arguments: List&lt;String&gt; = emptyList(), val workingDirectory: String? = null, val environment: Map&lt;String, String&gt; = emptyMap(), ) : CommandSpec()</code></li>
+      <li><code>data class StdErr( val line: String, ) : CommandOutput()</code></li>
+      <li><code>data class StdOut( val line: String, ) : CommandOutput()</code></li>
+      <li><code>data class Success( val exitCode: Int, val stdout: String, val stderr: String, val durationMs: Long, ) : CommandResult()</code></li>
+      <li><code>enum class BuildActionCategory { BUILD, TEST, DEPLOY, LINT, CUSTOM }</code></li>
+      <li><code>object ToolbarActionIds {</code></li>
+      <li><code>sealed class CommandOutput {</code></li>
+      <li><code>sealed class CommandResult {</code></li>
+      <li><code>sealed class CommandSpec {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>const val DEBUG = "ide.editor.build.debug"</code></li>
+      <li><code>const val DISCONNECT_LOG_SENDERS = "ide.editor.service.logreceiver.disconnectSenders"</code></li>
+      <li><code>const val FIND = "ide.editor.find"</code></li>
+      <li><code>const val FIND_IN_FILE = "ide.editor.find.inFile"</code></li>
+      <li><code>const val FIND_IN_PROJECT = "ide.editor.find.inProject"</code></li>
+      <li><code>const val GENERATE_XML = "ide.editor.generatexml"</code></li>
+      <li><code>const val LAUNCH_APP = "ide.editor.launchInstalledApp"</code></li>
+      <li><code>const val PREVIEW_LAYOUT = "ide.editor.previewLayout"</code></li>
+      <li><code>const val PROJECT_SYNC = "ide.editor.syncProject"</code></li>
+      <li><code>const val QUICK_RUN = "ide.editor.build.quickRun"</code></li>
+      <li><code>const val REDO = "ide.editor.code.text.redo"</code></li>
+      <li><code>const val RUN_TASKS = "ide.editor.build.runTasks"</code></li>
+      <li><code>const val SAVE = "ide.editor.files.saveAll"</code></li>
+      <li><code>const val UNDO = "ide.editor.code.text.undo"</code></li>
+      <li><code>fun getBuildActions(): List&lt;PluginBuildAction&gt;</code></li>
+      <li><code>fun onActionCompleted( actionId: String, result: CommandResult, ) {}</code></li>
+      <li><code>fun onActionStarted(actionId: String) {}</code></li>
+      <li><code>fun toolbarActionsToHide(): Set&lt;String&gt; = emptySet()</code></li>
+      <li><code>val ALL: Set&lt;String&gt; =</code></li>
+      <li><code>val BUILD_HIDEABLE: Set&lt;String&gt; =</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="documentationextension">
+    <h2>DocumentationExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/DocumentationExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface DocumentationExtension : IPlugin {</code></li>
+      <li><code>data class PluginTooltipButton( val description: String, val uri: String, val order: Int = 0, val directPath: Boolean = false, ) {</code></li>
+      <li><code>data class PluginTooltipEntry( val tag: String, val summary: String, val detail: String = "", val buttons: List&lt;PluginTooltipButton&gt; = emptyList(), )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor(description: String, uri: String, order: Int = 0) : this(description, uri, order, false)</code></li>
+      <li><code>fun getTier3DocsAssetPath(): String? = null</code></li>
+      <li><code>fun getTooltipCategory(): String</code></li>
+      <li><code>fun getTooltipEntries(): List&lt;PluginTooltipEntry&gt;</code></li>
+      <li><code>fun onDocumentationInstall(): Boolean = true</code></li>
+      <li><code>fun onDocumentationUninstall() {}</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="editordecorationprovider">
+    <h2>EditorDecorationProvider</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/EditorDecorationProvider.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface EditorDecorationProvider : IPlugin {</code></li>
+      <li><code>data class DecorationSpan( val start: Int, val end: Int, val argb: Int, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun decorate( text: CharSequence, start: Int, end: Int, isDark: Boolean, ): List&lt;DecorationSpan&gt;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="editorextension">
+    <h2>EditorExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/EditorExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface EditorExtension : IPlugin {</code></li>
+      <li><code>data class CodeAction( val title: String, val kind: CodeActionKind, val isPreferred: Boolean = false, val execute: () -&gt; Unit, )</code></li>
+      <li><code>data class CodeActionContext( val document: TextDocument, val range: TextRange, val diagnostics: List&lt;Diagnostic&gt;, )</code></li>
+      <li><code>data class CompletionContext( val document: TextDocument, val position: Position, val triggerCharacter: String?, )</code></li>
+      <li><code>data class CompletionItem( val label: String, val kind: CompletionItemKind, val detail: String? = null, val documentation: String? = null, val insertText: String? = null, )</code></li>
+      <li><code>data class Diagnostic( val range: TextRange, val message: String, val severity: DiagnosticSeverity, val code: String? = null, )</code></li>
+      <li><code>data class HighlightRegion( val start: Int, val end: Int, val type: HighlightType, )</code></li>
+      <li><code>data class HoverInfo( val contents: String, val range: TextRange? = null, )</code></li>
+      <li><code>data class Position( val line: Int, val character: Int, )</code></li>
+      <li><code>data class TextPosition( val line: Int, val column: Int, )</code></li>
+      <li><code>data class TextRange( val start: Position, val end: Position, )</code></li>
+      <li><code>enum class CodeActionKind {</code></li>
+      <li><code>enum class CompletionItemKind {</code></li>
+      <li><code>enum class DiagnosticSeverity {</code></li>
+      <li><code>enum class HighlightType {</code></li>
+      <li><code>interface SyntaxHighlighter {</code></li>
+      <li><code>interface TextDocument {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getLine(lineNumber: Int): String</code></li>
+      <li><code>fun highlight(text: String): List&lt;HighlightRegion&gt;</code></li>
+      <li><code>fun provideCodeActions(context: CodeActionContext): List&lt;CodeAction&gt;</code></li>
+      <li><code>fun provideCompletionItems(context: CompletionContext): List&lt;CompletionItem&gt;</code></li>
+      <li><code>fun provideHover(position: TextPosition): HoverInfo?</code></li>
+      <li><code>fun provideSyntaxHighlighting(): SyntaxHighlighter?</code></li>
+      <li><code>val lineCount: Int</code></li>
+      <li><code>val text: String</code></li>
+      <li><code>val uri: String</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="editortabextension">
+    <h2>EditorTabExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/EditorTabExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface EditorTabExtension : IPlugin {</code></li>
+      <li><code>data class EditorTabItem( val id: String, val title: String, val icon: Int? = null, val fragmentFactory: () -&gt; Fragment, val isCloseable: Boolean = true, val isPersistent: Boolean = false, val order: Int = 0, val isEnabled: Boolean = true, val isVisible: Boolean = true, val tooltip: String? = null, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun canCloseEditorTab(tabId: String): Boolean = true</code></li>
+      <li><code>fun getMainEditorTabs(): List&lt;EditorTabItem&gt; = emptyList()</code></li>
+      <li><code>fun onEditorTabClosed(tabId: String) {}</code></li>
+      <li><code>fun onEditorTabSelected( tabId: String, fragment: Fragment, ) {}</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="fileopenextension">
+    <h2>FileOpenExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/FileOpenExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface FileOpenExtension : IPlugin {</code></li>
+      <li><code>data class FileTabMenuItem( val id: String, val title: String, val icon: Int? = null, val isEnabled: Boolean = true, val isVisible: Boolean = true, val order: Int = 0, val tooltipTag: String? = null, val action: () -&gt; Unit, ) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor( id: String, title: String, icon: Int? = null, isEnabled: Boolean = true, isVisible: Boolean = true, order: Int = 0, action: () -&gt; Unit, ) : this(id, title, icon, isEnabled, isVisible, order, null, action)</code></li>
+      <li><code>fun canHandleFileOpen(file: File): Boolean = false</code></li>
+      <li><code>fun getFileTabMenuItems(file: File): List&lt;FileTabMenuItem&gt; = emptyList()</code></li>
+      <li><code>fun handleFileOpen(file: File): Boolean = false</code></li>
+      <li><code>fun onFileClosed(file: File) {}</code></li>
+      <li><code>fun onFileOpened(file: File) {}</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="languageextension">
+    <h2>LanguageExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/LanguageExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface LanguageExtension : IPlugin {</code></li>
+      <li><code>data class LanguageDefinition( val languageId: String, val fileExtensions: Set&lt;String&gt;, val grammar: TreeSitterGrammar? = null, val server: LanguageServerDefinition? = null, )</code></li>
+      <li><code>data class LanguageServerDefinition( val command: List&lt;String&gt;, val environment: Map&lt;String, String&gt; = emptyMap(), val initializationOptions: Map&lt;String, Any?&gt; = emptyMap(), )</code></li>
+      <li><code>data class TreeSitterGrammar( val name: String, val queriesAssetPath: String, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getLanguages(): List&lt;LanguageDefinition&gt;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="projectextension">
+    <h2>ProjectExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/ProjectExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface ProjectExtension : IPlugin {</code></li>
+      <li><code>data class BuildAction( val id: String, val name: String, val description: String, val icon: String? = null, val isAsync: Boolean = true, val execute: (project: IProject, params: Map&lt;String, Any&gt;) -&gt; BuildResult, )</code></li>
+      <li><code>data class BuildArtifact( val name: String, val path: File, val type: ArtifactType, )</code></li>
+      <li><code>data class BuildResult( val success: Boolean, val message: String? = null, val artifacts: List&lt;BuildArtifact&gt; = emptyList(), val duration: Long = 0, )</code></li>
+      <li><code>data class ProjectConfig( val name: String, val packageName: String, val targetDir: File, val minSdkVersion: Int, val targetSdkVersion: Int, val language: ProjectLanguage, val additionalOptions: Map&lt;String, Any&gt; = emptyMap(), )</code></li>
+      <li><code>data class ProjectTemplate( val id: String, val name: String, val description: String, val category: String, val icon: String? = null, val minApiLevel: Int? = null, val language: ProjectLanguage = ProjectLanguage.JAVA, )</code></li>
+      <li><code>data class SourceSet( val name: String, val srcDirs: List&lt;File&gt;, val resourceDirs: List&lt;File&gt;, )</code></li>
+      <li><code>enum class ArtifactType {</code></li>
+      <li><code>enum class ModuleType {</code></li>
+      <li><code>enum class ProjectLanguage {</code></li>
+      <li><code>enum class ProjectType {</code></li>
+      <li><code>interface IModule {</code></li>
+      <li><code>interface IProject {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun canHandle(project: IProject): Boolean</code></li>
+      <li><code>fun createProject( template: ProjectTemplate, config: ProjectConfig, ): Result&lt;IProject&gt;</code></li>
+      <li><code>fun getBuildActions(): List&lt;BuildAction&gt;</code></li>
+      <li><code>fun getBuildFiles(): List&lt;File&gt;</code></li>
+      <li><code>fun getModules(): List&lt;IModule&gt;</code></li>
+      <li><code>fun getProjectTemplates(): List&lt;ProjectTemplate&gt;</code></li>
+      <li><code>fun getSourceSets(): List&lt;SourceSet&gt;</code></li>
+      <li><code>val name: String</code></li>
+      <li><code>val name: String</code></li>
+      <li><code>val projectDir: File</code></li>
+      <li><code>val rootDir: File</code></li>
+      <li><code>val type: ModuleType</code></li>
+      <li><code>val type: ProjectType</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="projectsearchextension">
+    <h2>ProjectSearchExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/ProjectSearchExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface ProjectSearchExtension : IPlugin {</code></li>
+      <li><code>data class ProjectSearchRequest( val query: String, val roots: List&lt;File&gt;, val extensions: List&lt;String&gt; = emptyList(), )</code></li>
+      <li><code>data class ProjectSearchResult( val file: File, val linePreview: String, val matchText: String, val startLine: Int, val startColumn: Int, val endLine: Int, val endColumn: Int, val score: Float? = null, )</code></li>
+      <li><code>data class ProjectSearchSection( val title: String, val results: List&lt;ProjectSearchResult&gt;, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun searchProject(request: ProjectSearchRequest): CompletableFuture&lt;List&lt;ProjectSearchSection&gt;&gt;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="settingsextension">
+    <h2>SettingsExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/SettingsExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface SettingsExtension : IPlugin {</code></li>
+      <li><code>data class PluginSettingsEntry( val id: String, val title: String, val summary: String? = null, val fragmentClassName: String, val order: Int = 0, val isVisible: Boolean = true, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getSettingsEntries(): List&lt;PluginSettingsEntry&gt; = emptyList()</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="snippetextension">
+    <h2>SnippetExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/SnippetExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface SnippetExtension : IPlugin {</code></li>
+      <li><code>data class SnippetContribution( val language: String, val scope: String, val prefix: String, val description: String, val body: List&lt;String&gt;, )</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun getSnippetContributions(): List&lt;SnippetContribution&gt;</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="uiextension">
+    <h2>UIExtension</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/extensions/UIExtension.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface UIExtension : IPlugin {</code></li>
+      <li><code>data class ContextMenuContext( val file: java.io.File?, val selectedText: String?, val cursorPosition: Int?, val additionalData: Map&lt;String, Any&gt; = emptyMap(), )</code></li>
+      <li><code>data class FabAction( val id: String, val screenId: String, val icon: Int, val contentDescription: String, val isEnabled: Boolean = true, val isVisible: Boolean = true, val action: () -&gt; Unit, )</code></li>
+      <li><code>data class MenuItem</code></li>
+      <li><code>data class NavigationItem( val id: String, val title: String, val icon: Int? = null, val isEnabled: Boolean = true, val isVisible: Boolean = true, val group: String? = null, val order: Int = 0, val tooltipTag: String? = null, val action: () -&gt; Unit, ) {</code></li>
+      <li><code>data class TabItem( val id: String, val title: String, val fragmentFactory: () -&gt; Fragment, val isEnabled: Boolean = true, val isVisible: Boolean = true, val order: Int = 0, val tooltipTag: String? = null, ) {</code></li>
+      <li><code>data class ToolbarAction( val id: String, val title: String, val icon: Int? = null, val showAsAction: ShowAsAction = ShowAsAction.IF_ROOM, val isEnabled: Boolean = true, val isVisible: Boolean = true, val order: Int = 0, val action: () -&gt; Unit, ) {</code></li>
+      <li><code>enum class ShowAsAction {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>constructor( id: String, title: String, fragmentFactory: () -&gt; Fragment, isEnabled: Boolean = true, isVisible: Boolean = true, order: Int = 0, ) : this(id, title, fragmentFactory, isEnabled, isVisible, order, null)</code></li>
+      <li><code>constructor( id: String, title: String, icon: Int? = null, isEnabled: Boolean = true, isVisible: Boolean = true, group: String? = null, order: Int = 0, action: () -&gt; Unit, ) : this(id, title, icon, isEnabled, isVisible, group, order, null, action)</code></li>
+      <li><code>constructor( val id: String, val title: String, val isEnabled: Boolean = true, val isVisible: Boolean = true, val shortcut: String? = null, val subItems: List&lt;MenuItem&gt; = emptyList(), val action: () -&gt; Unit, val tooltipTag: String? = null, val icon: Int? = null, ) {</code></li>
+      <li><code>fun getContextMenuItems(context: ContextMenuContext): List&lt;MenuItem&gt; = emptyList()</code></li>
+      <li><code>fun getEditorTabs(): List&lt;TabItem&gt; = emptyList()</code></li>
+      <li><code>fun getFabActions(): List&lt;FabAction&gt; = emptyList()</code></li>
+      <li><code>fun getHiddenToolbarActionIds(): Set&lt;String&gt; = emptySet()</code></li>
+      <li><code>fun getMainMenuItems(): List&lt;MenuItem&gt; = emptyList()</code></li>
+      <li><code>fun getSideMenuItems(): List&lt;NavigationItem&gt; = emptyList()</code></li>
+      <li><code>fun getToolbarActions(): List&lt;ToolbarAction&gt; = emptyList()</code></li>
+      <li><code>var iconProvider: (() -&gt; Int?)? = null</code></li>
+      <li><code>var isEnabledProvider: (() -&gt; Boolean)? = null</code></li>
+      <li><code>var isVisibleProvider: (() -&gt; Boolean)? = null</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

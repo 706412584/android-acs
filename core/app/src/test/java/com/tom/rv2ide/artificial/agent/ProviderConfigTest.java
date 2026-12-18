@@ -22,6 +22,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.tom.rv2ide.ai.protocol.ModelProtocolType;
+import java.util.Arrays;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -167,5 +170,118 @@ public class ProviderConfigTest {
             "k",
             new String[] {"claude-sonnet-4-5"});
     assertEquals(ModelProtocolType.ANTHROPIC_MESSAGES, c.getProtocolType());
+  }
+
+  // ---- 多 key ----
+
+  @Test
+  public void legacyJsonMigratesToSingleKey() throws Exception {
+    // 旧版 providers.json 只有 apiKey：读取时必须无感迁移成一条 legacy key。
+    JSONObject json = new JSONObject();
+    json.put("id", "deepseek");
+    json.put("apiKey", "sk-old");
+    json.put("baseUrl", "https://api.example.com/v1");
+    json.put("slots", new JSONArray().put("deepseek-chat"));
+
+    ProviderConfig c = ProviderConfig.fromJson(json);
+    assertEquals("sk-old", c.getApiKey());
+    assertEquals(1, c.getApiKeys().size());
+    assertEquals(ProviderKey.LEGACY_ID, c.getApiKeys().get(0).getId());
+    assertFalse(c.isKeyRotationEnabled());
+    assertEquals(ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, c.getRotationStatusCodes());
+  }
+
+  @Test
+  public void keysRoundTripPreservesMultiKeyState() throws Exception {
+    List<ProviderKey> keys =
+        Arrays.asList(
+            new ProviderKey("k1", "sk-a", "工作号", true),
+            new ProviderKey("k2", "sk-b", "备用", true));
+    ProviderConfig original =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "k2", true, Arrays.asList(401, 429, 418), "", "", new String[] {"m"});
+
+    ProviderConfig restored = ProviderConfig.fromJson(new JSONObject(original.toJson().toString()));
+    assertEquals(2, restored.getApiKeys().size());
+    assertEquals("工作号", restored.getApiKeys().get(0).getLabel());
+    assertEquals("k2", restored.getActiveKeyId());
+    assertEquals("sk-b", restored.getApiKey());
+    assertTrue(restored.isKeyRotationEnabled());
+    assertEquals(Arrays.asList(401, 429, 418), restored.getRotationStatusCodes());
+  }
+
+  @Test
+  public void activeKeyFallsBackToFirstUsable() {
+    List<ProviderKey> keys =
+        Arrays.asList(
+            new ProviderKey("k1", "sk-a", "", false),
+            new ProviderKey("k2", "sk-b", "", true));
+    ProviderConfig c =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "missing", false, ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, "", "",
+            new String[] {"m"});
+    assertEquals("k2", c.getActiveKeyId());
+    assertEquals("sk-b", c.getApiKey());
+  }
+
+  @Test
+  public void allKeysDisabledYieldsEmptyApiKey() {
+    List<ProviderKey> keys =
+        Arrays.asList(
+            new ProviderKey("k1", "sk-a", "", false),
+            new ProviderKey("k2", "", "", true));
+    ProviderConfig c =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "k1", false, ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, "", "",
+            new String[] {"m"});
+    assertEquals("", c.getActiveKeyId());
+    assertEquals("", c.getApiKey());
+    assertTrue(c.needsApiKey());
+  }
+
+  @Test
+  public void withApiKeyPreservesOtherKeys() {
+    List<ProviderKey> keys =
+        Arrays.asList(
+            new ProviderKey("k1", "sk-a", "工作号", true),
+            new ProviderKey("k2", "sk-b", "备用", true));
+    ProviderConfig c =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "k1", false, ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, "", "",
+            new String[] {"m"});
+
+    ProviderConfig updated = c.withApiKey("sk-new");
+    assertEquals("sk-new", updated.getApiKey());
+    assertEquals(2, updated.getApiKeys().size());
+    assertEquals("sk-b", updated.getApiKeys().get(1).getValue());
+  }
+
+  @Test
+  public void invalidRotationStatusCodesFallBackToDefault() {
+    List<ProviderKey> keys = Arrays.asList(new ProviderKey("k1", "sk-a", "", true));
+    ProviderConfig c =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "k1", true, Arrays.asList(99, 600, -1), "", "", new String[] {"m"});
+    assertEquals(ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, c.getRotationStatusCodes());
+  }
+
+  @Test
+  public void toJsonKeepsLegacyApiKeyMirror() throws Exception {
+    List<ProviderKey> keys =
+        Arrays.asList(
+            new ProviderKey("k1", "sk-a", "", true),
+            new ProviderKey("k2", "sk-b", "", true));
+    ProviderConfig c =
+        new ProviderConfig(
+            "p", "P", ModelProtocolType.OPENAI_COMPATIBLE, "https://api.example.com/v1",
+            keys, "k2", false, ProviderConfig.DEFAULT_ROTATION_STATUS_CODES, "", "",
+            new String[] {"m"});
+    assertEquals("sk-b", c.toJson().optString("apiKey"));
+    assertEquals(2, c.toJson().getJSONArray("keys").length());
   }
 }

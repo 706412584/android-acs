@@ -70,6 +70,8 @@ public final class CodexResponsesProtocol extends AbstractHttpModelProtocol {
     try {
       JSONObject body = requestBuilder.buildCompleteBody(config, messages);
       HashMap<String, String> headers = requestBuilder.codexHeaders(config.getApiKey());
+      // 用户配置的 UA / 额外请求头（含客户端身份模板）覆盖协议默认头。
+      OutboundHeaders.apply(headers, config);
       raw = postJson(requestBuilder.responsesEndpoint(config.getBaseUrl()), body, headers);
       JSONObject response = new JSONObject(raw);
       StringBuilder text = new StringBuilder(response.optString("output_text"));
@@ -104,6 +106,8 @@ public final class CodexResponsesProtocol extends AbstractHttpModelProtocol {
       throw new ModelCompletionException("Codex request build failed: " + e.getMessage(), e);
     }
     HashMap<String, String> headers = requestBuilder.codexHeaders(config.getApiKey());
+    // 用户配置的 UA / 额外请求头（含客户端身份模板）覆盖协议默认头。
+    OutboundHeaders.apply(headers, config);
 
     StringBuilder text = new StringBuilder();
     StringBuilder reasoning = new StringBuilder();

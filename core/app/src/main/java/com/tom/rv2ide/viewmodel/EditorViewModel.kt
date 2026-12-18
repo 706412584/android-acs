@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 class EditorViewModel : ViewModel() {
 
   internal val _isBuildInProgress = MutableLiveData(false)
+  internal val _isInternalBuildInProgress = MutableLiveData(false)
   internal val _isInitializing = MutableLiveData(false)
   internal val _statusText = MutableLiveData<Pair<CharSequence, Int>>("" to CENTER)
 
@@ -107,6 +108,26 @@ class EditorViewModel : ViewModel() {
     set(value) {
       _isBuildInProgress.value = value
     }
+
+  /**
+   * 02 Quick Build 竞争门控：内部构建（用户未发起的 proxy app 构建）进行中。
+   *
+   * <p>与 [isBuildInProgress] 分开：进度条要显示「有构建在跑」，但 Run 按钮不能因此变成
+   * 「取消构建」——用户没法取消一个自己没发起的构建。
+   */
+  var isInternalBuildInProgress: Boolean
+    get() = _isInternalBuildInProgress.value ?: false
+    set(value) {
+      _isInternalBuildInProgress.value = value
+    }
+
+  /**
+   * 02 Quick Build：决定哪些结果值得弹 flashbar 的判定器。
+   *
+   * <p>放在 ViewModel 上而不是 Activity 字段：它保留的一次失败历史必须在配置变更（旋转）后
+   * 仍然有效，否则重建后的实例没见过失败，恢复提示会丢。
+   */
+  val quickBuildFlashes = com.tom.rv2ide.quickbuild.QuickBuildFlashes()
 
   var isInitializing: Boolean
     get() = _isInitializing.value ?: false

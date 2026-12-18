@@ -22,7 +22,7 @@
 package com.tom.rv2ide.ai.tool.api;
 
 public enum ToolDisplayCategory {
-    READ, WRITE, DELETE, SHELL, AGENT, AGENT_PIPELINE, TODO, IMAGE_GENERATION, PHONE_CONTROL, GENERIC;
+    READ, WRITE, DELETE, SHELL, AGENT, AGENT_PIPELINE, TODO, IMAGE_GENERATION, PHONE_CONTROL, PLUGIN, GENERIC;
 
     /**
      * Fallback category for dynamic tool name prefixes (phone_*, agentx_*, mcpx_*)

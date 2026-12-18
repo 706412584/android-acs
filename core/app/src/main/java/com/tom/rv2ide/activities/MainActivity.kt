@@ -17,16 +17,21 @@
 
 package com.tom.rv2ide.activities
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.Insets
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.isVisible
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -36,17 +41,36 @@ import com.google.android.material.transition.MaterialSharedAxis
 import com.tom.rv2ide.BuildConfig
 import com.tom.rv2ide.activities.editor.BaseEditorActivity
 import com.tom.rv2ide.activities.editor.EditorActivityKt
+import com.tom.rv2ide.actions.ActionData
+import com.tom.rv2ide.actions.commands.CommandContext
 import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
+import com.tom.rv2ide.commands.MainScreenController
 import com.tom.rv2ide.databinding.ActivityMainBinding
+import com.tom.rv2ide.deeplink.ConsumedRequests
+import com.tom.rv2ide.deeplink.DeepLinkMetrics
+import com.tom.rv2ide.deeplink.DeepLinkOutcome
+import com.tom.rv2ide.deeplink.DeepLinkProjectLookup
+import com.tom.rv2ide.deeplink.DeepLinkRequest
+import com.tom.rv2ide.deeplink.PendingFileRequest
+import com.tom.rv2ide.deeplink.getDeepLinkRequest
+import com.tom.rv2ide.deeplink.getParcelableArrayListCompat
+import com.tom.rv2ide.deeplink.projectsRoot
+import com.tom.rv2ide.deeplink.resolveDeepLinkProject
 import com.tom.rv2ide.preferences.internal.GeneralPreferences
 import com.tom.rv2ide.projects.IProjectManager
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.resources.R.string
+import com.tom.rv2ide.shortcuts.KeyDispatchRequest
+import com.tom.rv2ide.shortcuts.KeymapHolder
+import com.tom.rv2ide.shortcuts.ShortcutContext
+import com.tom.rv2ide.shortcuts.hasVisibleModal
+import com.tom.rv2ide.shortcuts.reloadKeymap
 import com.tom.rv2ide.templates.ITemplateProvider
 import com.tom.rv2ide.templates.preferences.WizardPreferences
 import com.tom.rv2ide.ui.themes.IDETheme
 import com.tom.rv2ide.ui.themes.IThemeManager
 import com.tom.rv2ide.utils.DialogUtils
+import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashInfo
 import com.tom.rv2ide.R
 import com.tom.rv2ide.viewmodel.MainViewModel
@@ -57,6 +81,9 @@ import com.tom.rv2ide.viewmodel.MainViewModel.Companion.SCREEN_TEMPLATE_LIST
 import com.tom.rv2ide.setup.updater.lsp.KotlinLspUpdater
 import com.tom.rv2ide.setup.updater.lsp.data.LSPProperties
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : EdgeToEdgeIDEActivity() {
 
@@ -64,6 +91,19 @@ class MainActivity : EdgeToEdgeIDEActivity() {
   private val viewModel by viewModels<MainViewModel>()
   private var defaultSoftInputMode = 0
   private var _binding: ActivityMainBinding? = null
+
+  /** 已处理的深链请求（抗进程死亡重投递），随 onSaveInstanceState 持久化。 */
+  private val consumedDeepLinkRequests = ConsumedRequests<DeepLinkRequest>()
+
+  /** 已记录为 consumed 但项目未解析成功的请求，允许回传时重试。 */
+  private val unresolvedDeepLinkRequests = ConsumedRequests<DeepLinkRequest>()
+
+  /** 最近一次深链请求，用于丢弃被后到请求取代的慢解析结果。 */
+  private var latestDeepLinkRequest: DeepLinkRequest? = null
+
+  private var activeOpenPermissionDialog: AlertDialog? = null
+  private var activeOpenPermissionDialogRequest: DeepLinkRequest? = null
+  private var activeOpenPermissionDialogIsDeepLink = false
 
   private val onBackPressedCallback =
       object : OnBackPressedCallback(true) {
@@ -127,11 +167,26 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     //
     // 有更新时由弹窗按钮驱动后续：点「下载」直接进下载，点「跳过」/「浏览器」
     // 或直接关闭则继续打开上次项目。检查失败或无更新时立即继续，不拖慢启动。
+    consumedDeepLinkRequests.restore(
+        savedInstanceState?.getParcelableArrayListCompat<DeepLinkRequest>(
+            KEY_CONSUMED_DEEP_LINK_REQUESTS))
+    unresolvedDeepLinkRequests.restore(
+        savedInstanceState?.getParcelableArrayListCompat<DeepLinkRequest>(
+            KEY_UNRESOLVED_DEEP_LINK_REQUESTS))
+    val launchDeepLink =
+        intent?.getDeepLinkRequest()?.takeUnless { it in consumedDeepLinkRequests }
+    if (launchDeepLink != null) {
+      // 深链是显式导航：阻止更新检查的延迟回调抢开上次项目。
+      viewModel.hasExplicitProjectNavigation = true
+    }
     tomIDEUpdater.checkForUpdates(
         onNoUpdate = {
           // 显式导航后不能再让更新检查的延迟回调抢开旧项目。
           if (!viewModel.hasExplicitProjectNavigation) openLastProject()
         })
+    if (launchDeepLink != null) {
+      handleDeepLinkRequest(launchDeepLink)
+    }
 
     viewModel.pendingProjectOpen.observe(this) { root ->
       if (root != null) {
@@ -165,7 +220,44 @@ class MainActivity : EdgeToEdgeIDEActivity() {
       updater.checkForUpdates(LSPProperties.kotlinLspVersion)
     }
 
+    reloadKeymap(KeymapHolder.store)
+  }
 
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val handled =
+        KeymapHolder.dispatcher.dispatch(
+            event,
+            KeyDispatchRequest(
+                screen = ShortcutContext.MAIN,
+                hasModal = hasVisibleModal(),
+                focusIsTextInput = currentFocus is EditText,
+            ),
+        ) {
+          CommandContext(
+              ActionData().apply { put(Context::class.java, this@MainActivity) },
+              listOfNotNull(mainScreenControllerOrNull()),
+          )
+        }
+    // 未命中任何命令时透传，不吞键。
+    return handled || super.dispatchKeyEvent(event)
+  }
+
+  /** 主屏可见时提供 [MainScreenController] 能力；其他页面不暴露，避免命令误触发。 */
+  private fun mainScreenControllerOrNull(): MainScreenController? {
+    val fragment =
+        supportFragmentManager.findFragmentById(R.id.main) as? com.tom.rv2ide.fragments.MainFragment
+    if (fragment == null || !fragment.isAdded || !fragment.isVisible) return null
+    return object : MainScreenController {
+      override fun createProject() = fragment.createProjectFromCommand()
+
+      override fun openProject() = fragment.openProjectFromCommand()
+
+      override fun cloneRepository() = fragment.cloneRepositoryFromCommand()
+
+      override fun openTerminal() = fragment.openTerminalFromCommand()
+
+      override fun openPreferences() = fragment.openPreferencesFromCommand()
+    }
   }
 
   override fun onResume() {
@@ -173,19 +265,37 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     // 临时让位由各页面/弹层配对管理，回前台不覆盖此前的展开状态。
     com.tom.rv2ide.services.AssistantOverlayService.restoreIfEnabled(this)
     if (viewModel.currentScreen.value == SCREEN_MAIN) bindHomeGreeting()
+    reloadKeymap(KeymapHolder.store)
   }
 
   /** 主页顶栏问候语按当前时段显示；回到前台时也刷新，避免跨时段后还停在旧问候。 */
   private fun bindHomeGreeting() {
     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    binding.homePageTitle.setText(
-        when (hour) {
-          in 5..10 -> R.string.acs_ui_home_greeting_morning
-          in 11..12 -> R.string.acs_ui_home_greeting_noon
-          in 13..17 -> R.string.acs_ui_home_greeting_afternoon
-          in 18..22 -> R.string.acs_ui_home_greeting_evening
-          else -> R.string.acs_ui_home_greeting_night
-        })
+    val greeting =
+        getString(
+            when (hour) {
+              in 5..10 -> R.string.acs_ui_home_greeting_morning
+              in 11..12 -> R.string.acs_ui_home_greeting_noon
+              in 13..17 -> R.string.acs_ui_home_greeting_afternoon
+              in 18..22 -> R.string.acs_ui_home_greeting_evening
+              else -> R.string.acs_ui_home_greeting_night
+            })
+    val experimentsOn = com.tom.rv2ide.utils.Experiments.enabled
+    binding.homePageTitle.text = if (experimentsOn) "$greeting." else greeting
+    binding.homePageTitle.setOnClickListener(if (experimentsOn) { _ -> showExperiments() } else null)
+  }
+
+  /** 实验开关开启时点标题显示实验清单（07b 阶段 2）。 */
+  private fun showExperiments() {
+    val entries = com.tom.rv2ide.utils.Experiment.entries
+    val items =
+        if (entries.isEmpty()) arrayOf("No experiments enabled")
+        else entries.map { "${it.label} (${it.tracking})" }.toTypedArray()
+    androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle(R.string.app_name)
+        .setItems(items, null)
+        .setPositiveButton(android.R.string.ok, null)
+        .show()
   }
 
   override fun onApplyWindowInsets(insets: androidx.core.view.WindowInsetsCompat) {
@@ -232,7 +342,9 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     if (screen == SCREEN_MAIN) bindHomeGreeting()
     // 主页按预览稿去掉顶栏分隔线，其他页面保留
     binding.appbarDivider.isVisible = screen != SCREEN_MAIN
-    binding.appToolBar.title = if (screen == SCREEN_MAIN) null else getString(R.string.app_name)
+    binding.appToolBar.title =
+        if (screen == SCREEN_MAIN) null
+        else getString(R.string.app_name) + if (com.tom.rv2ide.utils.Experiments.enabled) "." else ""
     systemBarInsets?.let(::onApplySystemBarInsets)
     val previous = viewModel.previousScreen
     if (previous != -1) {
@@ -336,16 +448,45 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     openProject(project)
   }
 
-  private fun askProjectOpenPermission(root: File) {
+  private fun askProjectOpenPermission(
+      root: File,
+      pendingFileRequest: PendingFileRequest? = null,
+      deepLinkRequest: DeepLinkRequest? = null,
+  ) {
+    val isDeepLink = deepLinkRequest != null
+    // 深链是用户刚点击的显式动作，可覆盖已有对话框；反之普通“自动打开上次项目”不能顶掉深链对话框。
+    if (!isDeepLink &&
+        activeOpenPermissionDialogIsDeepLink &&
+        activeOpenPermissionDialog?.isShowing == true) {
+      return
+    }
+    // 被取代的对话框也视为已回答：记录旧请求，避免重建后再次弹框。
+    if (activeOpenPermissionDialog?.isShowing == true) {
+      consumedDeepLinkRequests.add(activeOpenPermissionDialogRequest)
+    }
+    activeOpenPermissionDialog?.dismiss()
+    activeOpenPermissionDialogRequest = deepLinkRequest
+    activeOpenPermissionDialogIsDeepLink = isDeepLink
+
     val builder = DialogUtils.newMaterialDialogBuilder(this)
     builder.setTitle(string.title_confirm_open_project)
     builder.setMessage(getString(string.msg_confirm_open_project, root.absolutePath))
     builder.setCancelable(false)
-    builder.setPositiveButton(string.yes) { _, _ -> openProject(root) }
-    builder.setNegativeButton(string.no, null)
-    com.tom.rv2ide.services.AssistantOverlayService
-        .suppressWhileShown(builder.create(), this, "resume-project-confirm")
-        .show()
+    builder.setPositiveButton(string.yes) { _, _ ->
+      consumedDeepLinkRequests.add(deepLinkRequest)
+      if (deepLinkRequest != null) {
+        WizardPreferences.addRecentProject(this, root.absolutePath)
+      }
+      openProject(root, pendingFileRequest)
+    }
+    builder.setNegativeButton(string.no) { _, _ ->
+      // 拒绝也是对该请求的决定，记录后避免重建时再次弹出。
+      consumedDeepLinkRequests.add(deepLinkRequest)
+    }
+    activeOpenPermissionDialog =
+        com.tom.rv2ide.services.AssistantOverlayService
+            .suppressWhileShown(builder.create(), this, "resume-project-confirm")
+            .also { it.show() }
   }
 
   /**
@@ -359,8 +500,9 @@ class MainActivity : EdgeToEdgeIDEActivity() {
    * <p>两种情况都带 `EXTRA_PROJECT_PATH` 并加 `SINGLE_TOP`：编辑器 Activity 已存在时走
    * `onNewIntent` 原地切换，避免叠出第二个编辑器实例。
    */
-  internal fun openProject(root: File) {
+  internal fun openProject(root: File, pendingFileRequest: PendingFileRequest? = null) {
     viewModel.hasExplicitProjectNavigation = true
+    val previousProjectPath = runCatching { IProjectManager.getInstance().projectDirPath }.getOrNull()
     val manager = ProjectManagerImpl.getInstance()
     if (manager.isSessionOpen(root)) {
       manager.switchTo(root)
@@ -371,15 +513,99 @@ class MainActivity : EdgeToEdgeIDEActivity() {
     val intent =
         Intent(this, EditorActivityKt::class.java).apply {
           putExtra(BaseEditorActivity.EXTRA_PROJECT_PATH, root.absolutePath)
+          previousProjectPath?.let {
+            putExtra(DeepLinkRequest.EXTRA_PREVIOUS_PROJECT_PATH, it)
+          }
+          pendingFileRequest?.let { putExtra(PendingFileRequest.EXTRA_KEY, it) }
           addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
     startActivity(intent)
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val request = intent.getDeepLinkRequest() ?: return
+    val reforwarded =
+        intent.getBooleanExtra(DeepLinkRequest.EXTRA_REFORWARDED_DEEP_LINK, false)
+    // 仅对回传应用 consumed 门禁：新点击即使值相等也要处理；解析失败过的请求允许重试。
+    if (reforwarded &&
+        request in consumedDeepLinkRequests &&
+        request !in unresolvedDeepLinkRequests) {
+      return
+    }
+    handleDeepLinkRequest(request)
+  }
+
+  /** 把深链项目名解析为磁盘项目并打开；失败按确定性/非确定性分别记录。 */
+  private fun handleDeepLinkRequest(request: DeepLinkRequest) {
+    viewModel.hasExplicitProjectNavigation = true
+    unresolvedDeepLinkRequests.remove(request)
+    latestDeepLinkRequest = request
+    lifecycleScope.launch {
+      val lookup = withContext(Dispatchers.IO) {
+        resolveDeepLinkProject(projectsRoot(), request.projectName)
+      }
+      if (isFinishing || isDestroyed) return@launch
+      if (lookup !is DeepLinkProjectLookup.Found) {
+        when (lookup) {
+          is DeepLinkProjectLookup.NoProjectOpen -> {
+            flashError(getString(string.msg_deeplink_no_project_open))
+            DeepLinkMetrics.record(request, DeepLinkOutcome.NO_PROJECT_OPEN)
+          }
+          is DeepLinkProjectLookup.NotFound ->
+              DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_NOT_FOUND)
+          is DeepLinkProjectLookup.Unverifiable ->
+              DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_UNVERIFIABLE)
+          else -> {}
+        }
+        // 只有确定结果才记录 consumed；Unverifiable 不记录，允许重试。
+        if (lookup !is DeepLinkProjectLookup.Unverifiable && latestDeepLinkRequest === request) {
+          consumedDeepLinkRequests.add(request)
+          unresolvedDeepLinkRequests.add(request)
+        }
+        return@launch
+      }
+      if (latestDeepLinkRequest !== request) return@launch
+      handleOpenProject(lookup.projectDir, request.fileRequest, request)
+    }
+  }
+
+  private fun handleOpenProject(
+      root: File,
+      pendingFileRequest: PendingFileRequest?,
+      deepLinkRequest: DeepLinkRequest?,
+  ) {
+    if (GeneralPreferences.confirmProjectOpen) {
+      askProjectOpenPermission(root, pendingFileRequest, deepLinkRequest)
+      return
+    }
+    consumedDeepLinkRequests.add(deepLinkRequest)
+    if (deepLinkRequest != null) {
+      WizardPreferences.addRecentProject(this, root.absolutePath)
+    }
+    openProject(root, pendingFileRequest)
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putParcelableArrayList(
+        KEY_CONSUMED_DEEP_LINK_REQUESTS, consumedDeepLinkRequests.toSavedList())
+    outState.putParcelableArrayList(
+        KEY_UNRESOLVED_DEEP_LINK_REQUESTS, unresolvedDeepLinkRequests.toSavedList())
+  }
+
   override fun onDestroy() {
+    activeOpenPermissionDialog?.dismiss()
+    activeOpenPermissionDialog = null
     tomIDEUpdater.cancelDownload()
     ITemplateProvider.getInstance().release()
     super.onDestroy()
     _binding = null
+  }
+
+  private companion object {
+    private const val KEY_CONSUMED_DEEP_LINK_REQUESTS = "consumedDeepLinkRequests"
+    private const val KEY_UNRESOLVED_DEEP_LINK_REQUESTS = "unresolvedDeepLinkRequests"
   }
 }

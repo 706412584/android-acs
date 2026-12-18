@@ -1,0 +1,51 @@
+name: Stale Experiments Report
+
+# 07b 阶段 2：每晚检查 Experiment.kt 里的跟踪 issue 是否已关闭，只报告不失败。
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check each experiment's issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ENUM: core/common/src/main/java/com/tom/rv2ide/utils/Experiment.kt
+        run: |
+          set -e
+          if [ ! -f "$ENUM" ]; then
+            echo "Experiment.kt not found: $ENUM"
+            exit 0
+          fi
+          refs=$(grep -oE '"#[0-9]+"' "$ENUM" | tr -d '"#' | sort -u || true)
+          if [ -z "$refs" ]; then
+            echo "No experiments tracked." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          stale=0
+          for ref in $refs; do
+            state=$(gh api "repos/${{ github.repository }}/issues/$ref" --jq .state 2>/dev/null) || {
+              echo "::warning::Could not read issue #$ref"
+              continue
+            }
+            echo "#$ref: $state"
+            if [ "$state" = "closed" ]; then
+              stale=$((stale + 1))
+              entry=$(grep -E "\"#$ref\"" "$ENUM" | grep -oE '^[[:space:]]*[A-Z0-9_]+' | tr -d '[:space:]' | head -1)
+              echo "::warning::Experiment.${entry} (#$ref) is closed - graduate or remove it"
+              echo "- \`Experiment.${entry}\` - #$ref is closed" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ "$stale" -eq 0 ]; then
+            echo "No stale experiments." >> "$GITHUB_STEP_SUMMARY"
+          fi

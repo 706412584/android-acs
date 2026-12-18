@@ -45,4 +45,8 @@ dependencies {
     api(projects.core.common)
     api(projects.editor.api)
     api(projects.logging.logger)
+    // 01 P2：EditorDecorationProvider / DecorationSpan（只读契约类型，无 Android 运行时依赖）。
+    api(projects.pluginApi)
+
+    testImplementation(libs.tests.junit)
 }

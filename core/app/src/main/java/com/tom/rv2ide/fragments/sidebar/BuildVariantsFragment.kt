@@ -76,6 +76,10 @@ class BuildVariantsFragment :
       updateButtonStates(variantsViewModel.updatedBuildVariants)
     }
 
+    editorViewModel._isInternalBuildInProgress.observe(viewLifecycleOwner) {
+      updateButtonStates(variantsViewModel.updatedBuildVariants)
+    }
+
     editorViewModel._isInitializing.observe(viewLifecycleOwner) {
       updateButtonStates(variantsViewModel.updatedBuildVariants)
     }
@@ -230,7 +234,10 @@ class BuildVariantsFragment :
 
   private fun updateButtonStates(updatedVariants: MutableMap<String, BuildVariantInfo>?) {
     _binding?.apply {
-      val isBuilding = editorViewModel.let { it.isBuildInProgress || it.isInitializing }
+      val isBuilding =
+          editorViewModel.let {
+            it.isBuildInProgress || it.isInternalBuildInProgress || it.isInitializing
+          }
       val isEnabled = updatedVariants?.isNotEmpty() == true && !isBuilding
 
       apply.isEnabled = isEnabled

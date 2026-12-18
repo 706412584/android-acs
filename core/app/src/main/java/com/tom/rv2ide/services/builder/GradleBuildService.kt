@@ -24,6 +24,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.IBinder
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import com.blankj.utilcode.util.ResourceUtils
 import com.blankj.utilcode.util.ZipUtils
 import com.termux.shared.termux.shell.command.environment.TermuxShellEnvironment
@@ -113,12 +115,56 @@ class GradleBuildService :
     private val NOTIFICATION_ID = R.string.app_name
     private const val COMPAT_INIT_SCRIPT = "acs-compat/acs-compat.init.gradle"
     private const val SIGNING_INIT_SCRIPT = "acs-signing/acs-signing.init.gradle"
+    private const val BUILD_OUTPUT_INIT_SCRIPT =
+        "acs-build-output/acs-build-output.init.gradle"
+
+    /** 内部构建输出尾部保留的行数（Gradle 把原因放在输出末尾）。 */
+    private const val MAX_INTERNAL_OUTPUT_LINES = 200
   }
 
   // ---- BuildService 委托 ----
 
   override val isBuildInProgress: Boolean
     get() = connection?.isBuildInProgress == true
+
+  /**
+   * 02 Quick Build 竞争门控：内部构建（Quick Build 的 proxy app 构建）占用 Gradle 槽位时，
+   * 编辑器的构建 UI（Run 按钮、进度条、输出面板）不应把它当成用户自己的构建。
+   */
+  override val isUserVisibleBuildInProgress: Boolean
+    get() = isBuildInProgress && !internalBuild.isHeld
+
+  /** 内部构建输出捕获（Gradle 原因只存在于被抑制的输出里，失败时从这里取）。 */
+  private val internalBuildOutput = InternalBuildOutputCapture(MAX_INTERNAL_OUTPUT_LINES)
+
+  private val internalBuild =
+      InternalBuildBracket(
+          onFirstAcquire = { internalBuildOutput.clear() },
+          onHeldChanged = { held -> _internalBuildInProgress.postValue(held) },
+      )
+
+  private val _internalBuildInProgress = MutableLiveData(false)
+
+  /** 内部构建是否进行中（LiveData，供编辑器的构建 UI 显示“有构建在跑”但不提供取消）。 */
+  val internalBuildInProgress: LiveData<Boolean>
+    get() = _internalBuildInProgress
+
+  /** [internalBuildInProgress] 的同步读法。 */
+  val isInternalBuildInProgress: Boolean
+    get() = internalBuild.isHeld
+
+  /**
+   * 以内部构建身份运行 [block]：期间编辑器的构建监听器被抑制，输出行进
+   * [InternalBuildOutputCapture] 并转发给 [progressListener]；[block] 无论以何种方式退出
+   * 都会释放（见 [InternalBuildBracket]）。
+   */
+  suspend fun <T> withInternalBuild(
+      progressListener: ((String) -> Unit)? = null,
+      block: suspend () -> T,
+  ): T = internalBuild.hold(progressListener, block)
+
+  /** 取出并清空内部构建期间捕获的输出行（最旧在前）。 */
+  fun takeInternalBuildOutput(): List<String> = internalBuildOutput.drain()
 
   override val buildOutput: BuildOutputBuffer
     get() = requireConnection().buildOutput
@@ -216,9 +262,10 @@ class GradleBuildService :
   }
 
   /**
-   * 每次构建前同步四份 init script：logwire 注入 + Maven 镜像加速 + 构建兼容层 + 签名管理器。
+   * 每次构建前同步五份 init script：logwire 注入 + Maven 镜像加速 + 构建兼容层 + 签名管理器 +
+   * 构建产物重定向。
    *
-   * <p>四者用途无关、互不影响，因此**在同一个入口设置但各自独立**——
+   * <p>五者用途无关、互不影响，因此**在同一个入口设置但各自独立**——
    * 早先共用一个路径字段，导致「关掉 logwire → 镜像加速也失效」。
    *
    * <p>不缓存路径：logwire 脚本里嵌入了 logger-runtime.aar 的绝对路径，且
@@ -242,9 +289,10 @@ class GradleBuildService :
     // ---- Maven 镜像加速（与 logwire 无关）----
     conn.setMirrorInitScriptPath(createMirrorInitScript()?.absolutePath)
 
-    // ---- 构建兼容层与签名管理器（脚本始终注入；是否真的带签名由连接按「当前签名」决定）----
+    // ---- 构建兼容层、签名管理器与构建产物重定向（脚本始终注入；是否真的带签名/重定向由连接决定）----
     conn.setCompatInitScriptPath(releaseInitScript(COMPAT_INIT_SCRIPT)?.absolutePath)
     conn.setSigningInitScriptPath(releaseInitScript(SIGNING_INIT_SCRIPT)?.absolutePath)
+    conn.setBuildOutputInitScriptPath(releaseInitScript(BUILD_OUTPUT_INIT_SCRIPT)?.absolutePath)
   }
 
   /**
@@ -386,6 +434,7 @@ class GradleBuildService :
             // 后台连接不显示前台通知：多个项目同时构建时通知会互相覆盖。
             sink = null,
             clientFactory = { this },
+            noBackupDir = noBackupFilesDir,
         )
     // 后台连接同样要带两份 init script（logwire + 镜像加速）。
     syncInitScripts(conn)
@@ -457,6 +506,7 @@ class GradleBuildService :
             { this },
             // 编辑器连接负责发布项目代理：IProjectManager.setupProject() 的默认参数依赖它。
             publishProjectProxy = true,
+            noBackupDir = noBackupFilesDir,
         )
     // 连接新建时补上此前登记的监听器（见 setEventListener）。
     fresh.setEventListener(pendingEventListener)
@@ -727,19 +777,25 @@ class GradleBuildService :
           override fun prepareBuild(buildInfo: BuildInfo) {
             // 新一轮构建：清掉上一轮已提示过的架构签名（见 onOutput 里的接入说明）。
             nativeHintTracker.reset()
-            runOnUiThread { listener.prepareBuild(buildInfo) }
+            // 内部构建（Quick Build 的 proxy app 构建）不驱动编辑器的构建 UI：
+            // 首次构建提示、输出面板、Run 按钮的取消态都留给用户自己的构建。
+            val target = internalBuild.suppressWhileHeld(listener) ?: return
+            runOnUiThread { target.prepareBuild(buildInfo) }
           }
 
           override fun onBuildSuccessful(tasks: List<String?>) {
-            runOnUiThread { listener.onBuildSuccessful(tasks) }
+            val target = internalBuild.suppressWhileHeld(listener) ?: return
+            runOnUiThread { target.onBuildSuccessful(tasks) }
           }
 
           override fun onProgressEvent(event: ProgressEvent) {
-            runOnUiThread { listener.onProgressEvent(event) }
+            val target = internalBuild.suppressWhileHeld(listener) ?: return
+            runOnUiThread { target.onProgressEvent(event) }
           }
 
           override fun onBuildFailed(tasks: List<String?>) {
-            runOnUiThread { listener.onBuildFailed(tasks) }
+            val target = internalBuild.suppressWhileHeld(listener) ?: return
+            runOnUiThread { target.onBuildFailed(tasks) }
           }
 
           override fun onOutput(line: String?) {
@@ -752,7 +808,19 @@ class GradleBuildService :
             if (hint != null) {
               logOutput("⚠ $hint")
             }
-            runOnUiThread { listener.onOutput(line) }
+            val target = internalBuild.suppressWhileHeld(listener)
+            if (target == null) {
+              // 内部构建：行被捕获进尾部缓冲（失败时取原因），并转发给内部进度监听器。
+              line?.let {
+                internalBuildOutput.onLine(
+                    it,
+                    editorListener = null,
+                    progressListener = internalBuild.progressListener,
+                )
+              }
+              return
+            }
+            runOnUiThread { target.onOutput(line) }
           }
         }
   }

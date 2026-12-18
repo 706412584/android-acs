@@ -6,7 +6,7 @@
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  This program is distributed in the hope that it will be useful,
+ *  AndroidCodeStudio is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  *  GNU General Public License for more details.
@@ -19,6 +19,31 @@ package com.tom.rv2ide.artificial.agent.manage
 
 import com.tom.rv2ide.ai.protocol.ModelProtocolType
 import com.tom.rv2ide.artificial.agent.ProviderConfig
+import com.tom.rv2ide.artificial.agent.ProviderKey
+
+/** 多 key 弹窗的数据投影（列表顺序即 key 顺序）。 */
+data class ManageProviderKey(
+    val id: String,
+    val value: String,
+    val label: String = "",
+    val enabled: Boolean = true,
+) {
+  fun toProviderKey(): ProviderKey = ProviderKey(id, value, label, enabled)
+
+  companion object {
+    fun of(key: ProviderKey): ManageProviderKey =
+        ManageProviderKey(
+            id = key.getId(),
+            value = key.getValue(),
+            label = key.getLabel(),
+            enabled = key.isEnabled(),
+        )
+
+    /** 新建一条草稿（自动生成稳定 id）。 */
+    fun draft(value: String = "", label: String = ""): ManageProviderKey =
+        ManageProviderKey(id = ProviderKey.createId(), value = value, label = label, enabled = true)
+  }
+}
 
 /**
  * 服务商管理页的渲染层条目。
@@ -41,21 +66,37 @@ data class ManageProviderItem(
     val userAgent: String = "",
     /** 额外请求头原文（每行 Key: Value）。 */
     val extraHeaders: String = "",
+    /** 多 key 列表；空 = 只使用 [apiKey] 单 key。 */
+    val keys: List<ManageProviderKey> = emptyList(),
+    /** 主 key 的稳定 id；空 = 自动选第一个启用 key。 */
+    val activeKeyId: String = "",
+    /** 自动失败轮换开关；默认关闭，关闭时请求行为与单 key 完全一致。 */
+    val keyRotationEnabled: Boolean = false,
+    /** 触发自动换 key 的 HTTP 状态码。 */
+    val rotationStatusCodes: List<Int> = listOf(401, 403, 402, 429),
+    /** 轮换策略：sticky（主 key 优先）或 round_robin。 */
+    val rotationStrategy: String = ProviderConfig.ROTATION_STRATEGY_STICKY,
 ) {
   val mainModel: String get() = slots.firstOrNull().orEmpty()
 
   /** 回写成存储类型。id 为空表示新建（沿用原行为：新增时 id 取名称）。 */
-  fun toConfig(): ProviderConfig =
-      ProviderConfig(
-          id.ifEmpty { label },
-          label,
-          protocol,
-          baseUrl,
-          apiKey,
-          userAgent,
-          extraHeaders,
-          slots.toTypedArray(),
-      )
+  fun toConfig(): ProviderConfig {
+    val base =
+        ProviderConfig(
+            id.ifEmpty { label },
+            label,
+            protocol,
+            baseUrl,
+            apiKey,
+            userAgent,
+            extraHeaders,
+            slots.toTypedArray(),
+        )
+    val withKeys =
+        if (keys.isEmpty()) base
+        else base.withApiKeys(keys.map { it.toProviderKey() }, activeKeyId)
+    return withKeys.withKeyRotation(keyRotationEnabled, rotationStatusCodes, rotationStrategy)
+  }
 
   companion object {
     fun of(config: ProviderConfig): ManageProviderItem =
@@ -69,6 +110,11 @@ data class ManageProviderItem(
             usable = config.isUsable(),
             userAgent = config.getUserAgent(),
             extraHeaders = config.getExtraHeaders(),
+            keys = config.apiKeys.map { ManageProviderKey.of(it) },
+            activeKeyId = config.activeKeyId,
+            keyRotationEnabled = config.isKeyRotationEnabled,
+            rotationStatusCodes = config.rotationStatusCodes,
+            rotationStrategy = config.rotationStrategy,
         )
 
     /**
@@ -88,17 +134,27 @@ data class ManageProviderItem(
         protocol: ModelProtocolType = ModelProtocolType.OPENAI_COMPATIBLE,
         userAgent: String = "",
         extraHeaders: String = "",
+        keys: List<ManageProviderKey> = emptyList(),
+        activeKeyId: String = "",
+        keyRotationEnabled: Boolean = false,
+        rotationStatusCodes: List<Int> = listOf(401, 403, 402, 429),
+        rotationStrategy: String = ProviderConfig.ROTATION_STRATEGY_STICKY,
     ): ManageProviderItem =
         ManageProviderItem(
             id = id,
             label = label,
-            protocol = protocol,
             baseUrl = baseUrl,
             apiKey = apiKey,
             slots = slots,
+            protocol = protocol,
             usable = baseUrl.isNotBlank() && slots.firstOrNull().orEmpty().isNotBlank(),
             userAgent = userAgent,
             extraHeaders = extraHeaders,
+            keys = keys,
+            activeKeyId = activeKeyId,
+            keyRotationEnabled = keyRotationEnabled,
+            rotationStatusCodes = rotationStatusCodes,
+            rotationStrategy = rotationStrategy,
         )
   }
 }

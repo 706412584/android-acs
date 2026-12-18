@@ -366,6 +366,12 @@
               android:visibility="gone"
               android:text="@string/native_cmake_version_auto" />
           </LinearLayout>
+          <LinearLayout
+            android:id="@+id/templateParameters"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone" />
         </LinearLayout>
       </LinearLayout>
     </androidx.core.widget.NestedScrollView>

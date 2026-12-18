@@ -226,6 +226,11 @@ internal class WorkspaceViews(val context: Context) {
         popup.update(width, WRAP_CONTENT)
       }
       addView(expand, weight())
+      addView(action(R.string.ws_local_docs) {
+        popup.dismiss()
+        context.startActivity(android.content.Intent(context, com.tom.rv2ide.activities.HelpActivity::class.java)
+            .putExtra(com.tom.rv2ide.activities.HelpActivity.EXTRA_BUILD_GUIDE, true))
+      }, weight())
     })
     popup.showAsDropDown(anchor, 0, dp(4), Gravity.END)
   }

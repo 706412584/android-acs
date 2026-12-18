@@ -34,6 +34,7 @@ import com.tom.rv2ide.preferences.IPreferenceGroup
 import com.tom.rv2ide.preferences.IPreferenceScreen
 import com.tom.rv2ide.preferences.internal.BuildPreferences
 import com.tom.rv2ide.preferences.observers.LSPStateObserver
+import com.tom.rv2ide.preferences.keymapPanel
 
 class IDEPreferencesFragment : BasePreferenceFragment() {
 
@@ -76,7 +77,7 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
       container: ViewGroup?,
       savedInstanceState: Bundle?,
   ): View {
-    return super.onCreateView(inflater, container, savedInstanceState).apply {
+    val preferences = super.onCreateView(inflater, container, savedInstanceState).apply {
       setPadding(0, resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_sm), 0, 0)
       val side = if (isCompactSettings) colors.dp(17) else 0
       listView?.apply {
@@ -84,6 +85,11 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
         setPadding(side, 0, side, resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_lg))
       }
       setDivider(null)
+    }
+    if (children.none { it.key == "idepref_keymap_open_file" }) return preferences
+    return android.widget.FrameLayout(requireContext()).apply {
+      addView(preferences.apply { visibility = View.GONE })
+      addView(keymapPanel())
     }
   }
 

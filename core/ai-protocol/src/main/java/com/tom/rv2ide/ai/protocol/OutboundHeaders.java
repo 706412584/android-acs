@@ -17,6 +17,8 @@
 
 package com.tom.rv2ide.ai.protocol;
 
+import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -25,6 +27,10 @@ import java.util.Map;
  * <p>为什么需要：一些中转/网关会校验固定 UA（或要求带特定头）。协议层原本只设鉴权头，
  * UA 走运行时默认，无法通过配置改变。这里统一注入，且在协议各自的鉴权头构造之后调用，
  * 使 {@link ModelConfig#getExtraHeaders()} 里的同名键可以覆盖默认（含 UA）。
+ *
+ * <p>同名头按大小写不敏感替换（与 HTTP header 折叠规则一致）：否则 map 里会同时留下
+ * {@code User-Agent} 与 {@code user-agent}，JDK 会把两个值用逗号拼起来发出去，
+ * 既不是用户想要的值，也过不了只认特定 UA 的网关。
  */
 public final class OutboundHeaders {
 
@@ -41,12 +47,27 @@ public final class OutboundHeaders {
             headers.put("User-Agent", userAgent);
         }
         for (Map.Entry<String, String> entry : config.getExtraHeaders().entrySet()) {
-            String key = entry.getKey();
-            if (key == null || key.trim().isEmpty()) {
+            String rawKey = entry.getKey();
+            String key = rawKey == null ? "" : rawKey.trim();
+            if (key.isEmpty()) {
                 continue;
             }
-            headers.put(key.trim(), entry.getValue() == null ? "" : entry.getValue());
+            putReplacingCaseInsensitive(
+                    headers, key, entry.getValue() == null ? "" : entry.getValue());
         }
+    }
+
+    private static void putReplacingCaseInsensitive(
+            Map<String, String> headers, String key, String value) {
+        String lower = key.toLowerCase(Locale.ROOT);
+        Iterator<String> existingKeys = headers.keySet().iterator();
+        while (existingKeys.hasNext()) {
+            String existing = existingKeys.next();
+            if (existing != null && existing.toLowerCase(Locale.ROOT).equals(lower)) {
+                existingKeys.remove();
+            }
+        }
+        headers.put(key, value);
     }
 
     private static boolean containsIgnoreCase(Map<String, String> headers, String key) {

@@ -47,6 +47,7 @@ class EditorSearchLayout(context: Context, val editor: IDEEditor) : FrameLayout(
   private val findInFileBinding: LayoutFindInFileBinding
   private val optionsMenu: PopupMenu
   private var searchVisibilityListener: ((Boolean) -> Unit)? = null
+  private var optionsMenuShowing = false
 
   private var isSearching = false
 
@@ -87,7 +88,12 @@ class EditorSearchLayout(context: Context, val editor: IDEEditor) : FrameLayout(
     }
 
     findInFileBinding.root.visibility = View.GONE
-    findInFileBinding.moreOptions.setOnClickListener { optionsMenu.show() }
+    // PopupMenu 不暴露 isShowing，这里自行记录显示状态，供 Esc 关闭链判断。
+    optionsMenu.setOnDismissListener { optionsMenuShowing = false }
+    findInFileBinding.moreOptions.setOnClickListener {
+      optionsMenuShowing = true
+      optionsMenu.show()
+    }
 
     addView(
         findInFileBinding.root,
@@ -109,6 +115,24 @@ class EditorSearchLayout(context: Context, val editor: IDEEditor) : FrameLayout(
     if (!wasVisible) {
       searchVisibilityListener?.invoke(true)
     }
+  }
+
+  /** find-in-file 搜索栏当前是否可见。 */
+  val isSearchActive: Boolean
+    get() = findInFileBinding.root.visibility == View.VISIBLE
+
+  /** find-in-file 的选项弹窗是否正在显示。 */
+  val isOptionsMenuShowing: Boolean
+    get() = optionsMenuShowing
+
+  /** 关闭 find-in-file 搜索栏（复用关闭按钮的处理路径）。 */
+  fun endSearch() {
+    onSearchActionClick(findInFileBinding.close)
+  }
+
+  /** 关闭 find-in-file 的选项弹窗。 */
+  fun dismissOptionsMenu() {
+    optionsMenu.dismiss()
   }
 
   private fun onSearchActionClick(v: View) {

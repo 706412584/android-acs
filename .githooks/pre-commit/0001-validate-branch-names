@@ -1,0 +1,8 @@
+#!/bin/sh
+# pre-commit：可选分支检查（07b 阶段 5）。禁止直接提交到 main（发布分支）；dev/特性分支允许。
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+if [ "$branch" = "main" ]; then
+  echo "拒绝直接提交到 main：请在 dev 或特性分支提交（CONTRIBUTING.md）。"
+  exit 1
+fi
+exit 0

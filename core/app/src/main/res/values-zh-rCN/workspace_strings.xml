@@ -69,6 +69,13 @@
   <string name="ws_user_agent_hint">留空使用默认值，例如 curl/8.0</string>
   <string name="ws_extra_headers">额外请求头（可选）</string>
   <string name="ws_headers_hint">每行一条，格式为 Key: Value</string>
+  <string name="ws_client_identity">客户端身份</string>
+  <string name="ws_client_identity_custom">自定义</string>
+  <string name="ws_client_identity_claude">Claude Code CLI</string>
+  <string name="ws_client_identity_codex">Codex CLI</string>
+  <string name="ws_client_identity_opencode">OpenCode CLI</string>
+  <string name="ws_client_identity_stale">请求头由旧版本模板（%1$s）生成，重新选择模板即可更新。</string>
+  <string name="ws_client_identity_rotate">轮换 session ID</string>
   <string name="ws_invalid_url">请输入带主机名的有效 HTTP 或 HTTPS 地址。</string>
   <string name="ws_keys_search">搜索命令或组合键</string>
   <string name="ws_editor">编辑器</string>

@@ -200,6 +200,18 @@ public class BaseApplication extends Application {
   }
 
   public void openDocs() {
+    // 04 Phase 1：离线文档库可用时优先打开应用内帮助页。
+    if (Environment.DOC_DB != null && Environment.DOC_DB.isFile()) {
+      try {
+        Intent local = new Intent();
+        local.setClassName(getPackageName(), "com.tom.rv2ide.activities.HelpActivity");
+        local.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(local);
+        return;
+      } catch (Throwable ignored) {
+        // fall through to external docs
+      }
+    }
     openUrl(DOCS_URL);
   }
 

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Plugin API: org.appdevforall.codeonthego.plugins.base</title>
+</head>
+<body>
+  <h1>Plugin API: org.appdevforall.codeonthego.plugins.base</h1>
+  <p>4 source file(s), 4 type(s), 20 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+  <section class="api-file" id="internalpluginapi">
+    <h2>InternalPluginApi</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/base/InternalPluginApi.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>annotation class InternalPluginApi</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="pluginfragment">
+    <h2>PluginFragment</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/base/PluginFragment.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>object PluginFragmentHelper {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun clearAllContexts() {</code></li>
+      <li><code>fun getCurrentActivityContext(pluginId: String): Context? =</code></li>
+      <li><code>fun getCurrentActivityTheme(pluginId: String): Resources.Theme? =</code></li>
+      <li><code>fun getPluginContext(pluginId: String): Context? {</code></li>
+      <li><code>fun getPluginInflater(pluginId: String, defaultInflater: LayoutInflater): LayoutInflater {</code></li>
+      <li><code>fun getServiceRegistry(pluginId: String): ServiceRegistry? {</code></li>
+      <li><code>fun registerPluginContext(pluginId: String, context: Context, isLegacy: Boolean = false) {</code></li>
+      <li><code>fun registerServiceRegistry(pluginId: String, registry: ServiceRegistry) {</code></li>
+      <li><code>fun unregisterPluginContext(pluginId: String) {</code></li>
+      <li><code>val contextRef: WeakReference&lt;Context&gt;, val themeRef: WeakReference&lt;Resources.Theme&gt;</code></li>
+      <li><code>var onPluginInflationError: ((pluginId: String, error: Throwable) -&gt; Unit)? = null</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="pluginwindows">
+    <h2>PluginWindows</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/base/PluginWindows.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>object PluginWindows {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>fun dismissOverlayDialogsFor(context: Context) {</code></li>
+      <li><code>fun prepareDialog(dialog: Dialog): Boolean {</code></li>
+      <li><code>fun showDialog(dialog: Dialog): Boolean {</code></li>
+      <li><code>fun showToast( context: Context, text: CharSequence, duration: Int = Toast.LENGTH_SHORT, ) {</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="safepluginlayoutinflater">
+    <h2>SafePluginLayoutInflater</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/base/SafePluginLayoutInflater.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>class SafePluginLayoutInflater private constructor( original: LayoutInflater, context: Context, private val pluginId: String, ) : LayoutInflater(original, context) {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>fun wrap( inflater: LayoutInflater, pluginId: String, ): SafePluginLayoutInflater = SafePluginLayoutInflater(inflater, inflater.context, pluginId)</code></li>
+      <li><code>override fun cloneInContext(newContext: Context): LayoutInflater = SafePluginLayoutInflater(this, newContext, pluginId)</code></li>
+      <li><code>override fun inflate( resource: Int, root: ViewGroup?, attachToRoot: Boolean, ): View =</code></li>
+      <li><code>override fun onCreateView( name: String, attrs: AttributeSet, ): View {</code></li>
+    </ul>
+  </section>
+  <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
+</body>
+</html>

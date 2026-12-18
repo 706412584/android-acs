@@ -18,13 +18,23 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_alignParentStart="true"
-      android:layout_toStartOf="@id/projectSettings"
+      android:layout_toStartOf="@id/file_search_close"
       android:layout_marginEnd="@dimen/acs_ui_space_sm"
       android:layout_centerVertical="true"
       android:maxLines="1"
       android:ellipsize="end"
       android:text="@string/msg_file_tree"
       android:textAppearance="@style/acs_ui_text_section" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/file_search_close"
+      style="@style/acs_ui_icon_button"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_centerVertical="true"
+      android:layout_toStartOf="@id/projectSettings"
+      android:contentDescription="@string/command_find_files"
+      app:icon="@drawable/ic_search" />
 
     <com.google.android.material.button.MaterialButton
       android:id="@+id/folderBrowser"
@@ -53,6 +63,59 @@
     android:layout_height="match_parent"
     android:layout_below="@id/header"
     android:fillViewport="true" />
+
+  <LinearLayout
+    android:id="@+id/file_search_bar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_below="@id/header"
+    android:layout_marginTop="@dimen/acs_ui_space_sm"
+    android:orientation="vertical"
+    android:visibility="gone">
+    <com.google.android.material.textfield.TextInputLayout
+      android:id="@+id/file_search_box"
+      style="@style/acs_ui_input"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      app:hintEnabled="false"
+      app:startIconDrawable="@drawable/ic_search"
+      app:endIconMode="clear_text">
+      <com.google.android.material.textfield.TextInputEditText
+        android:id="@+id/file_search_input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/command_find_files"
+        android:imeOptions="actionSearch"
+        android:inputType="text|textNoSuggestions"
+        android:singleLine="true" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <TextView
+      android:id="@+id/file_search_count"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:paddingVertical="12dp"
+      android:textSize="13sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+  <com.google.android.material.button.MaterialButton
+    android:id="@+id/search_contents"
+    style="@style/Widget.Material3.Button.TextButton"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_alignParentBottom="true"
+    android:text="@string/menu_find_project"
+    android:visibility="gone"
+    app:icon="@drawable/ic_search" />
+
+  <ListView
+    android:id="@+id/file_search_results"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_below="@id/file_search_bar"
+    android:layout_above="@id/search_contents"
+    android:divider="@null"
+    android:visibility="gone" />
 
   <ProgressBar
     android:id="@+id/loading"

@@ -19,6 +19,7 @@ package com.tom.rv2ide.artificial.agent
 
 import com.tom.rv2ide.ai.protocol.ModelProtocolType
 import com.tom.rv2ide.ai.protocol.SimpleHttpClient
+import com.tom.rv2ide.buildinfo.BuildInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -120,23 +121,37 @@ object ModelCatalogFetcher {
       }
       // 出站 UA / 额外请求头：全局默认 + 服务商覆盖。让「拉取模型」与真实模型请求用同一套头，
       // 也方便真机通过这个请求核对出站头是否生效。
+      // 与模型请求共用同一套解析：$SESSION_ID（Codex 身份模板）用一次性 probe 会话 id
+      // 替换（探测不属于任何对话，但也不能把字面占位符发给网关），凭据/分帧保留头被过滤。
       val ua =
           if (config.getUserAgent().isNotBlank()) config.getUserAgent()
           else ProviderConfigStore.globalUserAgent()
+      val baseHeaders = LinkedHashMap<String, String>()
       if (ua.isNotBlank()) {
-        request.headers["User-Agent"] = ua
+        baseHeaders["User-Agent"] = ua
       }
-      val extraHeaders = LinkedHashMap<String, String>()
-      extraHeaders.putAll(ProviderConfig.parseExtraHeaders(ProviderConfigStore.globalExtraHeaders()))
-      extraHeaders.putAll(ProviderConfig.parseExtraHeaders(config.getExtraHeaders()))
-      for ((key, value) in extraHeaders) {
+      val mergedHeaders =
+          ClientIdentityTemplates.mergeHeaderMaps(
+              ClientIdentityTemplates.mergeHeaderMaps(
+                  baseHeaders,
+                  ProviderConfig.parseExtraHeaders(ProviderConfigStore.globalExtraHeaders()),
+              ),
+              ProviderConfig.parseExtraHeaders(config.getExtraHeaders()),
+          )
+      val resolvedHeaders =
+          ClientIdentityTemplates.resolveHeaders(
+              mergedHeaders,
+              ClientIdentityTemplates.probeSessionId(),
+              BuildInfo.VERSION_NAME_SIMPLE,
+          )
+      for ((key, value) in resolvedHeaders) {
         request.headers[key] = value
       }
       com.tom.rv2ide.ai.tool.api.ErrorLog.record(
           "http_out",
           "拉取模型出站头",
           null,
-          "User-Agent=" + ua.ifBlank { "(runtime default)" } + "; extras=" + extraHeaders.keys,
+          "User-Agent=" + ua.ifBlank { "(runtime default)" } + "; extras=" + resolvedHeaders.keys,
       )
       val response = SimpleHttpClient.execute(request)
       // 非 2xx 直接当失败：401 会返回一个 JSON 错误对象，硬解析会得到空列表，

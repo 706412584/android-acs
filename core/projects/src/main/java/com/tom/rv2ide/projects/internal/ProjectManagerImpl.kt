@@ -404,6 +404,17 @@ class ProjectManagerImpl(
     onUpdated(buildVariants)
   }
 
+  /**
+   * 02 Quick Build：资源文件变更触发的 generateSources 入口。
+   *
+   * <p>Quick Build 会话活跃时由 app 层（`QuickBuildGraph`）替换为
+   * `GenerateSourcesDeferral.notifyResourceSaved`，把构建推迟到热重载管线空闲后合并执行，
+   * 避免与 live reload 争 CPU / Gradle 槽位；图未构建（或 Quick Build 关闭）时保持默认的直接
+   * 执行。移植自 CodeOnTheGo `ProjectManagerImpl.resourceChangeBuild`。
+   */
+  @JvmField
+  var resourceChangeBuild: () -> Unit = { generateSources() }
+
   private fun generateSourcesIfNecessary(event: FileEvent) {
     val builder = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) ?: return
     val file = event.file
@@ -411,7 +422,7 @@ class ProjectManagerImpl(
       return
     }
 
-    generateSources(builder)
+    resourceChangeBuild()
   }
 
   @Suppress("unused")

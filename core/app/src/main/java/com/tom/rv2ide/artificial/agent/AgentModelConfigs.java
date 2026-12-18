@@ -20,6 +20,7 @@ package com.tom.rv2ide.artificial.agent;
 import com.tom.rv2ide.ai.protocol.ModelConfig;
 import com.tom.rv2ide.ai.protocol.ModelProtocolType;
 import com.tom.rv2ide.artificial.secrets.ApiKey;
+import com.tom.rv2ide.buildinfo.BuildInfo;
 
 /**
  * 把 IDE 里配置的服务商与密钥，转成协议层需要的 {@link ModelConfig}。
@@ -42,14 +43,46 @@ public final class AgentModelConfigs {
     public final ModelProtocolType protocolType;
     public final String baseUrl;
     public final String apiKey;
+    /** 多 key 列表（预设兜底路径为空）；仅用于构造 KeyPool。 */
+    public final java.util.List<ProviderKey> apiKeys;
+    public final String activeKeyId;
+    public final boolean keyRotationEnabled;
+    public final java.util.List<Integer> rotationStatusCodes;
+    public final String rotationStrategy;
 
     public ProviderEndpoint(
         String id, String label, ModelProtocolType protocolType, String baseUrl, String apiKey) {
+      this(id, label, protocolType, baseUrl, apiKey,
+          java.util.Collections.emptyList(), "", false,
+          ProviderConfig.DEFAULT_ROTATION_STATUS_CODES,
+          ProviderConfig.ROTATION_STRATEGY_STICKY);
+    }
+
+    public ProviderEndpoint(
+        String id,
+        String label,
+        ModelProtocolType protocolType,
+        String baseUrl,
+        String apiKey,
+        java.util.List<ProviderKey> apiKeys,
+        String activeKeyId,
+        boolean keyRotationEnabled,
+        java.util.List<Integer> rotationStatusCodes,
+        String rotationStrategy) {
       this.id = id;
       this.label = label;
       this.protocolType = protocolType;
       this.baseUrl = baseUrl;
       this.apiKey = apiKey;
+      this.apiKeys = apiKeys == null ? java.util.Collections.emptyList() : apiKeys;
+      this.activeKeyId = activeKeyId == null ? "" : activeKeyId;
+      this.keyRotationEnabled = keyRotationEnabled;
+      this.rotationStatusCodes =
+          rotationStatusCodes == null || rotationStatusCodes.isEmpty()
+              ? ProviderConfig.DEFAULT_ROTATION_STATUS_CODES
+              : rotationStatusCodes;
+      this.rotationStrategy =
+          rotationStrategy == null ? ProviderConfig.ROTATION_STRATEGY_STICKY : rotationStrategy;
     }
   }
 
@@ -114,7 +147,49 @@ public final class AgentModelConfigs {
     }
 
     return new ProviderEndpoint(
-        record.getId(), record.getLabel(), record.getProtocolType(), baseUrl, apiKey);
+        record.getId(),
+        record.getLabel(),
+        record.getProtocolType(),
+        baseUrl,
+        apiKey,
+        record.getApiKeys(),
+        record.getActiveKeyId(),
+        record.isKeyRotationEnabled(),
+        record.getRotationStatusCodes(),
+        record.getRotationStrategy());
+  }
+
+  /**
+   * 由端点构造多 key 池；只有「开关开启且至少 2 条可用 key」才返回非 null。
+   *
+   * <p>这是「不影响现有单 key」的硬边界：返回 null 时 Orchestrator 不注入
+   * AttemptConfigSource，ModelClient 走旧路径，行为与改造前一致。
+   */
+  public static com.tom.rv2ide.ai.protocol.KeyPool keyPoolFor(ProviderEndpoint endpoint) {
+    if (endpoint == null || !endpoint.keyRotationEnabled || endpoint.apiKeys == null) {
+      return null;
+    }
+    java.util.List<com.tom.rv2ide.ai.protocol.KeyPool.Entry> entries = new java.util.ArrayList<>();
+    int usable = 0;
+    int index = 0;
+    for (ProviderKey key : endpoint.apiKeys) {
+      if (key.isUsable()) {
+        usable++;
+      }
+      index++;
+      String label = key.getLabel().isEmpty() ? "Key " + index : key.getLabel();
+      entries.add(
+          new com.tom.rv2ide.ai.protocol.KeyPool.Entry(
+              key.getId(), label, key.getValue(), key.isEnabled()));
+    }
+    if (usable < 2) {
+      return null;
+    }
+    com.tom.rv2ide.ai.protocol.KeyPool.Strategy strategy =
+        ProviderConfig.ROTATION_STRATEGY_ROUND_ROBIN.equals(endpoint.rotationStrategy)
+            ? com.tom.rv2ide.ai.protocol.KeyPool.Strategy.ROUND_ROBIN
+            : com.tom.rv2ide.ai.protocol.KeyPool.Strategy.STICKY_ORDER;
+    return new com.tom.rv2ide.ai.protocol.KeyPool(entries, endpoint.activeKeyId, strategy);
   }
 
   /**
@@ -267,6 +342,20 @@ public final class AgentModelConfigs {
    */
   public static ModelConfig build(
       ProviderEndpoint endpoint, String modelId, int toolCallLimit, String slot) {
+    return build(endpoint, modelId, toolCallLimit, slot, "");
+  }
+
+  /**
+   * 同 {@link #build(ProviderEndpoint, String, int, String)}，但显式传入会话 id。
+   *
+   * <p>{@code headerSessionId} 用于解析请求头里的 {@code $SESSION_ID} 占位符（Codex 客户端
+   * 身份模板的四条 id 行）：主对话传当前 conversationId，每个对话因此有独立的 Codex
+   * 会话 id；未传时（标题刷新、草稿优化、压缩等旁路请求）自动生成一次性 id，避免把字面
+   * 占位符发给网关或丢掉整个 session-id 头。
+   */
+  public static ModelConfig build(
+      ProviderEndpoint endpoint, String modelId, int toolCallLimit, String slot,
+      String headerSessionId) {
     if (endpoint == null) {
       throw new IllegalArgumentException("endpoint 不能为空");
     }
@@ -276,17 +365,25 @@ public final class AgentModelConfigs {
     //    会让比对必然失败，声明的窗口静默退回默认值（勾了 1M 却不生效）。
     String apiModelId = ContextSizeParser.stripSuffix(modelId == null ? "" : modelId);
     ProviderConfig record = recordFor(endpoint.id);
-    // 全局默认头打底，服务商单独设置的覆盖同名键。
-    java.util.LinkedHashMap<String, String> extraHeaders = new java.util.LinkedHashMap<>();
+    // 全局默认头打底，服务商单独设置的覆盖同名键（大小写不敏感，避免大小写不同留两行）。
+    java.util.Map<String, String> extraHeaders = new java.util.LinkedHashMap<>();
     try {
-      extraHeaders.putAll(
-          ProviderConfig.parseExtraHeaders(ProviderConfigStore.globalExtraHeaders()));
+      extraHeaders =
+          ClientIdentityTemplates.mergeHeaderMaps(
+              extraHeaders,
+              ProviderConfig.parseExtraHeaders(ProviderConfigStore.globalExtraHeaders()));
     } catch (Throwable ignored) {
       // 全局头读不出来不影响请求。
     }
     if (record != null) {
-      extraHeaders.putAll(ProviderConfig.parseExtraHeaders(record.getExtraHeaders()));
+      extraHeaders =
+          ClientIdentityTemplates.mergeHeaderMaps(
+              extraHeaders, ProviderConfig.parseExtraHeaders(record.getExtraHeaders()));
     }
+    // 解析 $SESSION_ID / $VERSION 占位符并过滤凭据/分帧保留头；请求头文本仍原样保存在
+    // ProviderConfig 里，只有出站这一份被解析成实际值。
+    java.util.Map<String, String> resolvedHeaders =
+        resolveOutboundHeaders(extraHeaders, headerSessionId);
     ModelConfig.Builder builder =
         ModelConfig.builder(
                 endpoint.id,
@@ -298,9 +395,25 @@ public final class AgentModelConfigs {
                 apiModelId)
             .toolCallLimit(toolCallLimit)
             .userAgent(resolveUserAgent(record))
-            .extraHeaders(extraHeaders);
+            .extraHeaders(resolvedHeaders);
     applyContextSize(builder, record, slot, apiModelId);
     return builder.build();
+  }
+
+  /**
+   * 把合并后的原始额外请求头解析成出站头映射（包级可见便于单测）。
+   *
+   * <p>未传会话 id 时生成一次性 id，保证 Codex 模板的 session-id/thread-id 等行都能落到
+   * 上游请求里，而不是留下字面 {@code $SESSION_ID}。
+   */
+  static java.util.Map<String, String> resolveOutboundHeaders(
+      java.util.Map<String, String> rawHeaders, String headerSessionId) {
+    String sessionId = headerSessionId == null ? "" : headerSessionId.trim();
+    if (sessionId.isEmpty()) {
+      sessionId = ClientIdentityTemplates.newSessionId();
+    }
+    return ClientIdentityTemplates.resolveHeaders(
+        rawHeaders, sessionId, BuildInfo.VERSION_NAME_SIMPLE);
   }
 
   /** 出站 UA：服务商单独设置优先，否则用全局默认（都为空则运行时默认）。 */

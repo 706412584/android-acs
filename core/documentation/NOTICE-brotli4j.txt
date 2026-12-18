@@ -1,0 +1,9 @@
+Brotli4j (com.aayushatharva.brotli4j:brotli4j:1.18.0) — Apache License 2.0
+  https://github.com/hyperxpro/Brotli4j
+
+Brotli decoder (libbrotli.so, arm64-v8a / armeabi-v7a) — MIT License
+  https://github.com/google/brotli
+
+The prebuilt Android native libraries under src/main/jniLibs/ are the same
+versions bundled by CodeOnTheGo (AndroidIDE-ACS upstream) for its documentation
+database decoder.
