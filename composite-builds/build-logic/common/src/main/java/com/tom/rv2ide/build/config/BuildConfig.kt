@@ -71,6 +71,14 @@ object BuildConfig {
 
   const val ndkVersion = "26.1.10909125"
 
+  /**
+   * 随仓库分发的 Gradle 发行版版本（与 `gradle/wrapper/gradle-wrapper.properties` 保持一致）。
+   *
+   * <p>用于 `BuildInfo.AGP_VERSION_GRADLE_LATEST`：AGP 在低于其期望的 Gradle 发行版上拒绝配置，
+   * 陈旧副本会让 TestKit/用户工程诊断误报（07a P5 / CoGo build-info 注释）。
+   */
+  const val gradleDistributionVersion = "9.6.1"
+
   /** The source and target Java compatibility. */
   val javaVersion = JavaVersion.VERSION_11
 }

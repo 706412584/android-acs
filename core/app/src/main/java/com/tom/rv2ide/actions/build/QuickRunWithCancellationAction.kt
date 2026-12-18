@@ -486,6 +486,6 @@ class QuickRunWithCancellationAction(context: Context, override val order: Int) 
     val context = getActivity()
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     return context?.editorViewModel?.let { it.isInitializing || it.isBuildInProgress } == true ||
-        buildService?.isBuildInProgress == true
+        buildService?.isUserVisibleBuildInProgress == true
   }
 }

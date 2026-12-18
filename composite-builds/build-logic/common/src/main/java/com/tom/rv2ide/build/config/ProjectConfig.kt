@@ -120,8 +120,9 @@ private fun Project.readUpdaterJsonVersionCode(): Int? {
  */
 val Project.downloadVersion: String
   get() {
-      // sometimes, when working locally, Gradle fails to download the latest snapshot version
-      // this may cause issues while initializing the project in AndroidIDE
-      return VersionUtils.getLatestSnapshotVersion("gradle-plugin")
+      // 07a P6：不再在配置/任务期访问网络（原先 VersionUtils.getLatestSnapshotVersion 会在
+      // generateBuildInfo 的 doLast 与 AndroidIDEAssetsPlugin 配置期发 HTTP 请求，离线构建
+      // 失败且使构建不可复现）。Artifact 最新版本当前为 1.0.0；可用环境变量覆盖。
+      return System.getenv("ACS_GRADLE_PLUGIN_VERSION")?.takeIf { it.isNotBlank() } ?: "1.0.0"
   }
   
