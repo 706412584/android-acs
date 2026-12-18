@@ -48,6 +48,11 @@ class PreferencesActivity : EdgeToEdgeIDEActivity() {
     super.onCreate(savedInstanceState)
     com.tom.rv2ide.services.AssistantOverlayService.suppressWhileStarted(this, "preferences")
 
+    val colors = com.tom.rv2ide.ui.WorkspaceStyle(this)
+    binding.root.setBackgroundColor(colors.page)
+    binding.appbar.setBackgroundColor(colors.page)
+    binding.toolbar.setBackgroundColor(colors.page)
+    binding.toolbar.setTitleTextColor(colors.ink)
     setSupportActionBar(binding.toolbar)
     supportActionBar!!.setTitle(R.string.ide_preferences)
     supportActionBar!!.setDisplayHomeAsUpEnabled(true)

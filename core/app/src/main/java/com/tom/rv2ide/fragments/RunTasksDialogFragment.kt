@@ -31,6 +31,9 @@ import androidx.core.view.WindowInsetsCompat.Type.statusBars
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import androidx.core.view.updatePadding
+import androidx.core.view.isVisible
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.tom.rv2ide.ui.WorkspaceViews
 import androidx.fragment.app.viewModels
 import androidx.transition.TransitionManager
 import com.blankj.utilcode.util.ThreadUtils
@@ -94,17 +97,14 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
                   view.updateLayoutParams<MarginLayoutParams> {
                     updateMargins(top = margins.top + top)
                   }
-                  run.tasks.apply {
-                    updatePadding(bottom = bottom)
-                    clipToPadding = false
-                    clipChildren = false
-                  }
+                  binding.root.updatePadding(bottom = bottom)
                 }
               }
             }
           }
         }
-    dialog.behavior.peekHeight = (getWindowHeight() * 0.7).toInt()
+    dialog.behavior.maxHeight = (getWindowHeight() * 0.85).toInt()
+    dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
     return dialog
   }
 
@@ -120,6 +120,34 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
 
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
+    with(WorkspaceViews(requireContext())) {
+      binding.root.background = style.shape(style.page, 26, bottom = false)
+      binding.taskHeader.addView(row(getString(string.ws_tasks), projectDirOrNull()?.name.orEmpty(),
+          R.drawable.ic_run_tasks, end = icon(R.drawable.ic_close, android.R.string.cancel) { dismiss() }) {}.apply {
+        background = null
+        isClickable = false
+        setPadding(0, dp(10), 0, dp(10))
+      })
+      style.field(run.searchInput)
+      style.button(binding.exec)
+      style.button(binding.confirm.cancel, style.low, style.ink)
+      style.button(binding.confirm.taskBackend, style.tint, style.hot)
+      binding.confirm.title.setTextColor(style.ink)
+      binding.confirm.msg.apply {
+        background = style.shape(style.card)
+        setTextColor(style.ink)
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+      }
+      binding.selectedCount.setTextColor(style.ink)
+      binding.runHint.setTextColor(style.muted)
+      run.clearSelection.setTextColor(style.hot)
+    }
+    run.clearSelection.setOnClickListener {
+      viewModel.tasks.forEach { it.isChecked = false }
+      viewModel.selected.toList().forEach(viewModel::deselect)
+      run.tasks.adapter?.notifyDataSetChanged()
+      updateSelection()
+    }
     binding.confirm.taskBackend.setOnClickListener { showTaskBackendChooser() }
     refreshTaskBackendButton()
     viewModel.observeDisplayedChild(viewLifecycleOwner) {
@@ -127,6 +155,11 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
           MaterialSharedAxis(MaterialSharedAxis.X, it > this.binding.flipper.displayedChild)
       TransitionManager.beginDelayedTransition(this.binding.root, transition)
       this.binding.flipper.displayedChild = it
+      binding.footer.isVisible = it == CHILD_TASKS || it == CHILD_CONFIRMATION
+      binding.runHint.isVisible = it == CHILD_TASKS
+      binding.exec.setText(if (it == CHILD_CONFIRMATION) string.run else string.ws_check_run)
+      binding.exec.setIconResource(if (it == CHILD_CONFIRMATION) R.drawable.ic_run else com.tom.rv2ide.R.drawable.workspace_forward)
+      updateSelection()
     }
 
     viewModel.observeQuery(viewLifecycleOwner) {
@@ -193,20 +226,27 @@ class RunTasksDialogFragment : BottomSheetDialogFragment() {
           .flatMap<GradleProject, GradleTask> { it.tasks }
           .map<GradleTask, Checkable<GradleTask>> { Checkable<GradleTask>(false, it) }
     }) { tasks ->
+      if (this.view !== view) return@executeAsync
       viewModel.tasks = tasks ?: emptyList()
+      val paths = viewModel.tasks.mapTo(mutableSetOf()) { it.data.path }
+      (viewModel.selected - paths).forEach(viewModel::deselect)
+      viewModel.tasks.forEach { it.isChecked = it.data.path in viewModel.selected }
       viewModel.displayedChild =
           if (viewModel.tasks.isNotEmpty()) CHILD_TASKS else CHILD_PROJECT_NOT_INITIALIZED
 
-      val onCheckChanged = { item: Checkable<GradleTask> ->
-        if (item.isChecked) {
-          viewModel.select(item.data.path)
-        } else {
-          viewModel.deselect(item.data.path)
-        }
+      val adapter = RunTasksListAdapter(viewModel.tasks) { item ->
+        if (item.isChecked) viewModel.select(item.data.path) else viewModel.deselect(item.data.path)
+        updateSelection()
       }
-
-      run.tasks.adapter = RunTasksListAdapter(viewModel.tasks, onCheckChanged)
+      run.tasks.adapter = adapter
+      if (viewModel.query.isNotEmpty()) adapter.filter(viewModel.query)
     }
+  }
+
+  private fun updateSelection() {
+    binding.selectedCount.text = getString(string.ws_selected, viewModel.selected.size)
+    binding.exec.isEnabled = viewModel.selected.isNotEmpty()
+    run.clearSelection.isEnabled = binding.exec.isEnabled
   }
 
   private fun getWindowHeight(): Int {

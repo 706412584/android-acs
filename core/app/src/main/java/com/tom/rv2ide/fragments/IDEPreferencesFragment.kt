@@ -32,6 +32,7 @@ import com.google.android.material.transition.MaterialSharedAxis
 import com.tom.rv2ide.preferences.IPreference
 import com.tom.rv2ide.preferences.IPreferenceGroup
 import com.tom.rv2ide.preferences.IPreferenceScreen
+import com.tom.rv2ide.preferences.internal.BuildPreferences
 import com.tom.rv2ide.preferences.observers.LSPStateObserver
 
 class IDEPreferencesFragment : BasePreferenceFragment() {
@@ -40,6 +41,7 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
   private val expandedGroups = mutableSetOf<String>()
   private val collapsibleEntries = mutableMapOf<String, List<androidx.preference.Preference>>()
   private var settingsQuery = ""
+  private val colors by lazy { com.tom.rv2ide.ui.WorkspaceStyle(requireContext()) }
   private val isRootSettings get() = children.any { it.key == "idepref_settings_search" }
   private val isAssistantSettings get() = children.any { it.key == "idepref_assistant_current_model" }
   private val isBuildSettings get() = children.any { it.key == "idepref_build_tools" }
@@ -76,17 +78,12 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
   ): View {
     return super.onCreateView(inflater, container, savedInstanceState).apply {
       setPadding(0, resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_sm), 0, 0)
+      val side = if (isCompactSettings) colors.dp(17) else 0
       listView?.apply {
         clipToPadding = false
-        setPadding(0, 0, 0, resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_lg))
+        setPadding(side, 0, side, resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_lg))
       }
-      if (isCompactSettings) {
-        setDivider(android.graphics.drawable.ColorDrawable(
-            com.google.android.material.color.MaterialColors.getColor(this, AppR.attr.colorOutlineVariant)))
-        setDividerHeight(1)
-      } else {
-        setDivider(null)
-      }
+      setDivider(null)
     }
   }
 
@@ -154,8 +151,8 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
           getString(AppR.string.acs_ui_settings_appearance, theme, mode)
     }
     findPreference<androidx.preference.Preference>("idepref_appearance_preview")?.apply {
-      title = theme
-      summary = mode
+      setTitle(AppR.string.settings_root_appearance)
+      summary = getString(AppR.string.acs_ui_settings_appearance, theme, mode)
     }
     findPreference<androidx.preference.Preference>(
         com.tom.rv2ide.preferences.internal.GeneralPreferences.SELECTED_THEME)?.summary = theme
@@ -253,7 +250,14 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
         super.onBindViewHolder(holder, position)
         val isCategory = preference is PreferenceCategory
         if (isCompactSettings) {
-          bindSettingsRow(holder, preference, position)
+          fun boundary(index: Int): Boolean {
+            if (index !in 0 until itemCount) return true
+            val other = getItem(index) ?: return true
+            return other is PreferenceCategory || other.key in COLLAPSIBLE_GROUPS ||
+                other.layoutResource != AppR.layout.layout_build_settings_preference ||
+                other.key == "idepref_appearance_preview"
+          }
+          bindSettingsRow(holder, preference, boundary(position - 1), boundary(position + 1))
           return
         }
         holder.isDividerAllowedAbove = false
@@ -351,9 +355,11 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
   private fun bindSettingsRow(
       holder: PreferenceViewHolder,
       preference: androidx.preference.Preference?,
-      position: Int,
+      first: Boolean,
+      last: Boolean,
   ) {
     if (preference?.key == "idepref_settings_search") {
+      colors.field(holder.itemView.findViewById(AppR.id.settings_search_box))
       holder.isDividerAllowedAbove = false
       holder.isDividerAllowedBelow = false
       val input = holder.findViewById(AppR.id.settings_search_input) as android.widget.EditText
@@ -401,53 +407,62 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
     }
     val category = preference is PreferenceCategory
     val toggle = preference?.key in COLLAPSIBLE_GROUPS
-    holder.isDividerAllowedAbove = !category && !toggle
-    holder.isDividerAllowedBelow = !category && !toggle
+    val banner = preference?.key == "idepref_appearance_preview"
+    holder.isDividerAllowedAbove = false
+    holder.isDividerAllowedBelow = false
     holder.itemView.apply {
-      minimumHeight = resources.getDimensionPixelSize(
-          if (category) AppR.dimen.acs_ui_space_xl else if (toggle) AppR.dimen.acs_ui_touch_target
-          else AppR.dimen.acs_ui_preference_min_height)
-      val side = resources.getDimensionPixelSize(AppR.dimen.acs_ui_page_padding)
-      val vertical = resources.getDimensionPixelSize(AppR.dimen.acs_ui_space_sm)
-      setPaddingRelative(side, if (category && position > 0) vertical * 2 else vertical,
-          side, if (category) vertical / 2 else vertical)
-      if (category) background = null
-      else if (preference?.key in setOf("idepref_appearance_preview", "idepref_assistant_current_model")) {
-        background = android.graphics.drawable.GradientDrawable().apply {
-          setColor(com.google.android.material.color.MaterialColors.getColor(holder.itemView, AppR.attr.colorSurfaceContainerLow))
-          cornerRadius = 12f * resources.displayMetrics.density
-        }
-      } else {
-        val backgroundValue = android.util.TypedValue()
-        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, backgroundValue, true)
-        setBackgroundResource(backgroundValue.resourceId)
+      val side = colors.dp(if (category) 3 else 13)
+      minimumHeight = colors.dp(when { category -> 36; toggle -> 48; banner -> 68; else -> 59 })
+      (layoutParams as RecyclerView.LayoutParams).apply {
+        topMargin = if (toggle) colors.dp(12) else 0
+        bottomMargin = if (toggle) colors.dp(8) else 0
       }
+      background = when {
+        category -> null
+        banner -> colors.banner()
+        toggle -> colors.ripple(colors.shape(colors.tint, 14))
+        else -> colors.row(first, last)
+      }
+      setPaddingRelative(side, colors.dp(if (category && !first) 14 else 8),
+          if (banner) colors.dp(108) else side, colors.dp(8))
     }
     (holder.findViewById(android.R.id.title) as? android.widget.TextView)?.apply {
-      setTextAppearance(if (category || toggle) AppR.style.acs_ui_text_settings_caption
-          else AppR.style.acs_ui_text_settings_body)
-      typeface = android.graphics.Typeface.create("sans-serif",
-          if (category || toggle) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-      setTextColor(com.google.android.material.color.MaterialColors.getColor(this,
-          if (category || toggle) AppR.attr.colorPrimary else AppR.attr.colorOnSurface))
+      textSize = if (category || toggle) 13f else 15f
+      typeface = android.graphics.Typeface.DEFAULT_BOLD
+      setTextColor(colors.state(if (category || toggle) colors.hot else colors.ink, colors.muted))
       isSingleLine = false
     }
-    (holder.findViewById(android.R.id.summary) as? android.widget.TextView)
-        ?.setTextAppearance(AppR.style.acs_ui_text_settings_caption)
+    (holder.findViewById(android.R.id.summary) as? android.widget.TextView)?.apply {
+      textSize = 12f
+      setTextColor(colors.muted)
+    }
+    holder.findViewById(android.R.id.widget_frame)?.visibility =
+        if (banner || category) View.GONE else View.VISIBLE
     holder.findViewById(AppR.id.icon_frame)?.let { iconFrame ->
-      iconFrame.visibility = if (preference?.icon == null) View.GONE else View.VISIBLE
-      iconFrame.background = android.graphics.drawable.GradientDrawable().apply {
-        setColor(com.google.android.material.color.MaterialColors.getColor(
-            iconFrame, AppR.attr.colorSurfaceContainerLow))
-        cornerRadius = 10f * resources.displayMetrics.density
+      iconFrame.visibility = if (banner || preference?.icon == null) View.GONE else View.VISIBLE
+      val (ink, tile) = when (preference?.key) {
+        "idepref_build_n_run", "idepref_build_environment", BuildPreferences.LAUNCH_APP_AFTER_INSTALL,
+        BuildPreferences.CUSTOM_GRADLE_INSTALLATION -> colors.ok to colors.mint
+        "idepref_editor", "idepref_gradle_mirror", BuildPreferences.ENABLE_BUILD_OUTPUT,
+        BuildPreferences.DEPENDENCIES_UPDATER -> colors.blue to colors.ice
+        "idepref_ai_agent", "idepref_template_manager", BuildPreferences.KT_INDEXING_NOTIFICATION,
+        BuildPreferences.AAPT2_VERSION, BuildPreferences.INSTALL_VIA_SHIZUKU -> colors.violet to colors.lilac
+        "idepref_general", "idepref_plugin_manager", "idepref_signing_manager",
+        "idepref_slim_build", BuildPreferences.GRADLE_COMMANDS -> colors.hot to colors.tint
+        BuildPreferences.GRADLE_CLEAR_CACHE -> colors.error to colors.dangerTint
+        else -> colors.muted to colors.low
       }
+      iconFrame.background = colors.shape(tile, 11)
+      (holder.findViewById(android.R.id.icon) as? android.widget.ImageView)?.setColorFilter(ink)
     }
     val summaryView = holder.findViewById(android.R.id.summary) as? android.widget.TextView
     val value = when (preference?.key) {
+      "idepref_build_more" -> collapsibleEntries[preference.key]?.let {
+        getString(AppR.string.ws_build_count, it.size)
+      }
       "idepref_gradle_mirror" -> {
         summaryView?.setText(AppR.string.build_settings_mirror_summary)
-        com.tom.rv2ide.templates.GradleMirror.byId(
-            com.tom.rv2ide.preferences.internal.BuildPreferences.gradleMirrorId)?.label
+        com.tom.rv2ide.templates.GradleMirror.byId(BuildPreferences.gradleMirrorId)?.label
             ?: getString(AppR.string.idepref_gradle_mirror_auto)
       }
       com.tom.rv2ide.preferences.internal.EditorPreferences.FONT_SIZE,
@@ -497,10 +512,18 @@ class IDEPreferencesFragment : BasePreferenceFragment() {
     }
     (holder.findViewById(AppR.id.build_settings_value) as? android.widget.TextView)?.apply {
       visibility = if (value.isNullOrBlank()) View.GONE else View.VISIBLE
+      if (isBuildSettings) {
+        textSize = 12f
+        setPadding(colors.dp(8), colors.dp(4), colors.dp(8), colors.dp(4))
+        background = colors.shape(if (toggle) colors.card else colors.focus, 10)
+      }
+      setTextColor(colors.hot)
       text = value
     }
-    holder.findViewById(AppR.id.build_settings_chevron)?.rotation =
-        if (toggle && preference?.key in expandedGroups) 90f else 0f
+    (holder.findViewById(AppR.id.build_settings_chevron) as? android.widget.ImageView)?.apply {
+      setColorFilter(if (toggle) colors.hot else colors.muted)
+      rotation = if (toggle && preference?.key in expandedGroups) 90f else 0f
+    }
     androidx.core.view.ViewCompat.setStateDescription(holder.itemView,
         if (toggle) getString(if (preference?.key in expandedGroups) AppR.string.build_env_expanded
             else AppR.string.build_env_collapsed) else null)

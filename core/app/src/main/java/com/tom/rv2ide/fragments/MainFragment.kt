@@ -60,8 +60,6 @@ import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashSuccess
 import com.tom.rv2ide.viewmodel.MainViewModel
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.zip.ZipEntry
@@ -687,19 +685,14 @@ class MainFragment : BaseFragment() {
   }
 
   fun backupProject(project: File, onComplete: () -> Unit = {}) {
-    val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
-
-    val backupDir = File(Environment.PROJECTS_DIR, "backed_up_projects")
-    if (!backupDir.exists()) {
-      backupDir.mkdirs()
+    com.tom.rv2ide.ui.WorkspaceViews(requireContext()).confirmBackup(project) { backupFile ->
+      writeBackup(project, backupFile, onComplete)
     }
+  }
 
-    val timestamp =
-        java.text
-            .SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault())
-            .format(java.util.Date())
-    val backupFileName = "${project.name}_backup_$timestamp.zip"
-    val backupFile = File(backupDir, backupFileName)
+  private fun writeBackup(project: File, backupFile: File, onComplete: () -> Unit) {
+    val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
+    backupFile.parentFile?.mkdirs()
 
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     val binding = LayoutDialogProgressBinding.inflate(layoutInflater)

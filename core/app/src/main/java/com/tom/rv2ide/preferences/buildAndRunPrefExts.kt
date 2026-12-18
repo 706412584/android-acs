@@ -177,8 +177,8 @@ private class GradleOptions(
 
   init {
     addPreference(EnableBuildOutput(title = MainR.string.build_settings_output,
-        summary = MainR.string.build_settings_output_summary, icon = null))
-    addPreference(GradleCommands(summary = MainR.string.build_settings_gradle_summary, icon = null))
+        summary = MainR.string.build_settings_output_summary))
+    addPreference(GradleCommands(summary = MainR.string.build_settings_gradle_summary))
   }
 }
 
@@ -191,10 +191,10 @@ private class MoreBuildOptions(
 
   init {
     addPreference(SlimBuildOptions())
-    addPreference(DependenciesUpdater(icon = null))
-    addPreference(KotlinIndexingNotification(icon = null))
-    addPreference(GradleDistrubution(icon = null))
-    addPreference(GradleClearCache(icon = null))
+    addPreference(DependenciesUpdater(summary = MainR.string.ws_dependencies_hint))
+    addPreference(KotlinIndexingNotification(summary = MainR.string.ws_kotlin_hint))
+    addPreference(GradleDistrubution(summary = MainR.string.ws_gradle_dir_hint))
+    addPreference(GradleClearCache(summary = MainR.string.ws_gradle_cache_hint))
   }
 }
 
@@ -438,8 +438,8 @@ private class RunOptions(
 ) : IPreferenceGroup() {
 
   init {
-    addPreference(InstallViaShizuku(summary = null, icon = null))
-    addPreference(LaunchAppAfterInstall(summary = null, icon = null))
+    addPreference(InstallViaShizuku(summary = null))
+    addPreference(LaunchAppAfterInstall(summary = null))
   }
 }
 
@@ -537,6 +537,7 @@ private class SlimBuildOptions(
     override val key: String = "idepref_slim_build",
     override val title: Int = string.idepref_slim_title,
     override val summary: Int? = MainR.string.build_settings_slim_summary,
+    override val icon: Int? = drawable.ic_package,
     override val children: List<IPreference> = mutableListOf(),
 ) : IPreferenceScreen() {
 

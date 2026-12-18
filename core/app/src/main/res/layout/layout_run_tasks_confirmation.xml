@@ -17,59 +17,46 @@
   ~   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
   -->
 
-<androidx.constraintlayout.widget.ConstraintLayout
+<androidx.core.widget.NestedScrollView
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
   android:layout_width="match_parent"
-  android:layout_height="wrap_content">
-
-  <com.google.android.material.textview.MaterialTextView
-    android:id="@+id/title"
-    android:layout_width="0dp"
+  android:layout_height="match_parent">
+  <LinearLayout
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="16dp"
-    android:text="@string/title_confirmation"
-    android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toTopOf="parent" />
+    android:orientation="vertical">
 
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginVertical="12dp"
+      android:text="@string/title_confirmation"
+      android:textStyle="bold"
+      android:textAppearance="@style/TextAppearance.Material3.TitleMedium" />
 
-  <com.google.android.material.textview.MaterialTextView
-    android:id="@+id/msg"
-    android:layout_width="0dp"
-    android:layout_height="wrap_content"
-    android:layout_margin="16dp"
-    android:text="@string/msg_tasks_to_run"
-    android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/title" />
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/msg"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:text="@string/msg_tasks_to_run"
+      android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
 
-  <com.google.android.material.button.MaterialButton
-    android:id="@+id/task_backend"
-    style="@style/Widget.Material3.Button.TextButton"
-    android:layout_width="0dp"
-    android:layout_height="wrap_content"
-    android:layout_marginStart="16dp"
-    android:layout_marginEnd="16dp"
-    android:text="@string/task_backend_title"
-    app:layout_constraintEnd_toEndOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/msg" />
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/task_backend"
+      style="@style/Widget.Material3.Button.TextButton"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginVertical="10dp"
+      android:text="@string/task_backend_title" />
 
-  <com.google.android.material.button.MaterialButton
-    android:id="@+id/cancel"
-    style="@style/Widget.Material3.Button.TextButton"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_margin="16dp"
-    android:text="@android:string/cancel"
-    app:cornerRadius="8dp"
-    app:icon="@drawable/ic_close"
-    app:layout_constraintBottom_toBottomOf="parent"
-    app:layout_constraintStart_toStartOf="parent"
-    app:layout_constraintTop_toBottomOf="@id/task_backend"
-    app:strokeWidth="2dp" />
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/cancel"
+      style="@style/Widget.Material3.Button.TextButton"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="@android:string/cancel"
+      app:icon="@drawable/ic_close" />
+  </LinearLayout>
+</androidx.core.widget.NestedScrollView>

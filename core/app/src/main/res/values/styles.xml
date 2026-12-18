@@ -16,6 +16,20 @@
   -->
 
 <resources>
+  <style name="BuildEnvironmentTab" parent="acs_ui_button_text">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">@dimen/acs_ui_touch_target</item>
+    <item name="android:checkable">true</item>
+    <item name="android:saveEnabled">false</item>
+    <item name="android:singleLine">true</item>
+    <item name="android:paddingHorizontal">2dp</item>
+    <item name="backgroundTint">@android:color/transparent</item>
+    <item name="autoSizeTextType">uniform</item>
+    <item name="autoSizeMinTextSize">11sp</item>
+    <item name="autoSizeMaxTextSize">14sp</item>
+    <item name="autoSizeStepGranularity">1sp</item>
+  </style>
+
   <declare-styleable name="SwipeRevealLayout">
     <attr name="dragHandle" format="reference"/>
   </declare-styleable>

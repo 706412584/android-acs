@@ -23,7 +23,6 @@ import android.view.View
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
-import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.DialogUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,16 +74,13 @@ class DialogProjectSettings(private val context: Context) {
     }
 
     private fun backupProject(project: File, onComplete: () -> Unit = {}) {
-        val backupDir = File(Environment.PROJECTS_DIR, "backed_up_projects")
-        if (!backupDir.exists()) {
-            backupDir.mkdirs()
+        com.tom.rv2ide.ui.WorkspaceViews(context).confirmBackup(project) { backupFile ->
+            writeBackup(project, backupFile, onComplete)
         }
+    }
 
-        val timestamp =
-            java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault())
-                .format(java.util.Date())
-        val backupFileName = "${project.name}_backup_$timestamp.zip"
-        val backupFile = File(backupDir, backupFileName)
+    private fun writeBackup(project: File, backupFile: File, onComplete: () -> Unit) {
+        backupFile.parentFile?.mkdirs()
 
         val builder = DialogUtils.newMaterialDialogBuilder(context)
         val binding = LayoutDialogProgressBinding.inflate(LayoutInflater.from(context))

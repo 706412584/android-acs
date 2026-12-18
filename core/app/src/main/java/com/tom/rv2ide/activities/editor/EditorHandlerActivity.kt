@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.view.ViewGroup.LayoutParams
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.collection.MutableIntObjectMap
@@ -304,6 +305,17 @@ open class EditorHandlerActivity : ProjectHandlerActivity(), IEditorHandler {
         item.setShowAsAction(showAsAction)
 
         action.createActionView(data)?.let { item.actionView = it }
+
+        if (action is com.tom.rv2ide.actions.build.QuickRunWithCancellationAction) {
+          val toolbar = content.editorToolbar
+          toolbar.post {
+            toolbar.findViewById<View>(action.itemId)?.setOnLongClickListener { anchor ->
+              if (editorViewModel.isBuildInProgress) return@setOnLongClickListener false
+              com.tom.rv2ide.ui.WorkspaceViews(this).showRunHelp(anchor)
+              true
+            }
+          }
+        }
       }
     }
     menu.findItem(com.tom.rv2ide.R.id.action_project_tabs)?.isChecked =

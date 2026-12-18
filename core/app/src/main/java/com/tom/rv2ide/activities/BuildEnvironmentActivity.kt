@@ -11,21 +11,22 @@ package com.tom.rv2ide.activities
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.annotation.IdRes
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.color.MaterialColors
 import com.tom.rv2ide.R
 import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
 import com.tom.rv2ide.databinding.ActivityBuildEnvironmentBinding
 import com.tom.rv2ide.services.AssistantOverlayService
+import com.tom.rv2ide.ui.WorkspaceStyle
 
 /** SDK/JDK/工具链共用宿主。切标签只隐藏页面，不销毁正在输出日志的视图。 */
 class BuildEnvironmentActivity : EdgeToEdgeIDEActivity() {
@@ -36,6 +37,7 @@ class BuildEnvironmentActivity : EdgeToEdgeIDEActivity() {
     TOOLS(R.id.build_environment_tools, "tools"),
   }
 
+  internal val environmentStyle by lazy { WorkspaceStyle(this) }
   private lateinit var binding: ActivityBuildEnvironmentBinding
   private var page = Page.SDK
   private var operationRunning = false
@@ -57,6 +59,7 @@ class BuildEnvironmentActivity : EdgeToEdgeIDEActivity() {
     super.onCreate(savedInstanceState)
     AssistantOverlayService.suppressWhileStarted(this, "build-environment")
     binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+    binding.tabIndicator.background = environmentStyle.shape(environmentStyle.fill, 2)
     binding.buildEnvironmentSdk.setOnClickListener { selectPage(Page.SDK) }
     binding.buildEnvironmentJdk.setOnClickListener { selectPage(Page.JDK) }
     binding.buildEnvironmentTools.setOnClickListener { selectPage(Page.TOOLS) }
@@ -86,16 +89,17 @@ class BuildEnvironmentActivity : EdgeToEdgeIDEActivity() {
       }.commitNow()
     }
     page = selected
+    val style = environmentStyle
     for (item in Page.entries) {
       val button = binding.root.findViewById<MaterialButton>(item.tabId)
       val active = item == selected
       button.isChecked = active
-      val textAttr = if (active) R.attr.colorOnPrimaryContainer else R.attr.colorOnSurfaceVariant
-      val textColor = ColorStateList.valueOf(MaterialColors.getColor(button, textAttr))
-      button.setTextColor(textColor)
-      button.iconTint = textColor
-      button.backgroundTintList = ColorStateList.valueOf(
-          if (active) MaterialColors.getColor(button, R.attr.colorPrimaryContainer) else Color.TRANSPARENT)
+      button.setTextColor(if (active) style.hot else style.muted)
+      button.setTypeface(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
+    }
+    binding.tabIndicator.updateLayoutParams<ConstraintLayout.LayoutParams> {
+      startToStart = selected.tabId
+      endToEnd = selected.tabId
     }
   }
 

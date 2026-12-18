@@ -20,6 +20,5 @@
     android:layout_width="20dp"
     android:layout_height="20dp"
     android:importantForAccessibility="no"
-    app:srcCompat="@drawable/ic_chevron_right"
-    app:tint="?attr/colorPrimary" />
+    app:srcCompat="@drawable/ic_chevron_right" />
 </LinearLayout>

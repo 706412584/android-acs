@@ -9,7 +9,6 @@
 
 package com.tom.rv2ide.activities
 
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -21,7 +20,6 @@ import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tom.rv2ide.R
 import com.tom.rv2ide.databinding.FragmentToolsManagerBinding
@@ -74,8 +72,10 @@ class ToolsManagerFragment : Fragment() {
   }
 
   private fun renderRows() {
-    val container = binding.toolsContainer
-    container.removeAllViews()
+    val parent = binding.toolsContainer
+    parent.removeAllViews()
+    val style = host.environmentStyle
+    val container = parent.addEnvironmentSection(style, R.string.ws_environment_optional)
 
     addToolRow(
         container,
@@ -89,7 +89,7 @@ class ToolsManagerFragment : Fragment() {
           withContext(Dispatchers.IO) { PythonMirror.install(log::append) }
         } }
 
-    container.addEnvironmentDivider()
+    container.addEnvironmentDivider(style)
 
     addToolRow(
         container,
@@ -103,7 +103,7 @@ class ToolsManagerFragment : Fragment() {
       withContext(Dispatchers.IO) { RgMirror.install(log::append) }
     } }
 
-    container.addEnvironmentDivider()
+    container.addEnvironmentDivider(style)
 
     addToolRow(
         container,
@@ -118,7 +118,7 @@ class ToolsManagerFragment : Fragment() {
       withContext(Dispatchers.IO) { FlutterMirror.install(log::append) }
     } }
 
-    container.addEnvironmentDivider()
+    container.addEnvironmentDivider(style)
 
     // 检测当前打开工程（或缓存里最近工程）实际使用的 RN 版本，没有 RN 工程时
     // 展示受支持的默认版本。RN release 构建没有 arm64 hermesc 必挂，这里是
@@ -137,7 +137,7 @@ class ToolsManagerFragment : Fragment() {
       withContext(Dispatchers.IO) { com.tom.rv2ide.utils.HermesMirror.install(rnVersion, log::append) }
     } }
 
-    container.addEnvironmentDivider()
+    container.addEnvironmentDivider(style)
 
     // 重进页面时，后台 apt 可能仍持有 rootfs 锁。连查询激活目录也必须离开主线程。
     val appContext = requireContext().applicationContext
@@ -149,7 +149,7 @@ class ToolsManagerFragment : Fragment() {
         val supported = ubuntu.isProotAvailable
         supported to (supported && ubuntu.isRootfsInstalled)
       }
-      if (ubuntuRow.root.parent !== container) return@launch
+      if (container.parent !== parent) return@launch
       bindToolRow(
           ubuntuRow,
           meta = getString(R.string.tools_ubuntu_meta),
@@ -165,14 +165,15 @@ class ToolsManagerFragment : Fragment() {
       }
       if (installed) {
         val bytes = withContext(Dispatchers.IO) { UbuntuEnvironment.diskUsageBytes(appContext) }
-        if (ubuntuRow.root.parent === container) {
+        if (container.parent === parent) {
           ubuntuRow.versionMeta.text =
               getString(R.string.tools_ubuntu_installed_size, com.tom.rv2ide.utils.MirrorSources.sizeText(bytes))
+          ubuntuRow.versionMeta.isVisible = true
         }
       }
     }
 
-    container.addEnvironmentHint(R.string.tools_install_hint)
+    parent.addEnvironmentHint(R.string.tools_install_hint)
   }
 
   /**
@@ -229,8 +230,13 @@ class ToolsManagerFragment : Fragment() {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     row.versionIcon.isVisible = true
     row.versionIcon.setImageResource(icon)
-    if (keepIconColors) {
-      row.versionIcon.imageTintList = null
+    val style = host.environmentStyle
+    row.styleVersion(style)
+    when {
+      keepIconColors -> row.versionIcon.environmentIcon(style, null, style.ice)
+      icon == R.drawable.ic_file_python -> row.versionIcon.environmentIcon(style, style.blue, style.ice)
+      icon == R.drawable.ic_search -> row.versionIcon.environmentIcon(style, style.violet, style.lilac)
+      else -> row.versionIcon.environmentIcon(style, style.hot, style.tint)
     }
     row.versionTitle.text = title
     container.addView(row.root)
@@ -247,19 +253,12 @@ class ToolsManagerFragment : Fragment() {
       onInstall: () -> Unit,
   ) {
     val title = row.versionTitle.text
-    row.versionIcon.environmentBackground(
-        if (installed) R.attr.colorPrimaryContainer else R.attr.colorSurfaceContainerLow)
-    row.versionMeta.text =
-        when {
-          installed -> getString(R.string.tools_installed)
-          unavailable -> unavailableMeta ?: getString(R.string.tools_unavailable_arch)
-          else -> meta
-        }
+    row.versionMeta.text = if (unavailable && !installed) {
+      unavailableMeta ?: getString(R.string.tools_unavailable_arch)
+    } else meta
+    row.versionMeta.isVisible = !installed
     if (installed) {
-      row.root.environmentBackground(R.attr.colorSurfaceContainerLow, 12f)
-      val padding = resources.getDimensionPixelSize(R.dimen.acs_ui_space_sm)
-      row.root.setPaddingRelative(padding, padding, padding, padding)
-      row.environmentBadge(getString(R.string.tools_installed_badge), current = true)
+      row.environmentBadge(host.environmentStyle, getString(R.string.tools_installed), current = true)
       row.versionAction.isVisible = false
       if (onMore != null) {
         row.versionMore.isVisible = true
@@ -271,9 +270,6 @@ class ToolsManagerFragment : Fragment() {
       row.versionAction.setText(R.string.jdk_install_action)
       row.versionAction.contentDescription =
         getString(R.string.build_env_install_item, title)
-      row.versionAction.backgroundTintList = ColorStateList.valueOf(
-          MaterialColors.getColor(row.root, R.attr.colorPrimaryContainer))
-      row.versionAction.setTextColor(MaterialColors.getColor(row.root, R.attr.colorOnPrimaryContainer))
       row.versionAction.setOnClickListener { onInstall() }
     }
   }

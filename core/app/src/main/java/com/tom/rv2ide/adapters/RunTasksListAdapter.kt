@@ -38,7 +38,9 @@ constructor(
     val onCheckChanged: (Checkable<GradleTask>) -> Unit = {},
 ) : FilterableRecyclerViewAdapter<VH, Checkable<GradleTask>>(tasks) {
 
-  data class VH(val binding: LayoutRunTaskItemBinding) : RecyclerView.ViewHolder(binding.root)
+  class VH(val binding: LayoutRunTaskItemBinding) : RecyclerView.ViewHolder(binding.root) {
+    internal val colors = com.tom.rv2ide.ui.WorkspaceStyle(binding.root.context)
+  }
 
   override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
     return VH(LayoutRunTaskItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
@@ -49,13 +51,22 @@ constructor(
     val data = getItem(position)
     val task = data.data
 
-    binding.check.isChecked = data.isChecked
+    val colors = holder.colors
     binding.taskPath.text = task.path
     binding.taskDesc.text = task.description
-
+    binding.taskDesc.setTextColor(colors.muted)
+    binding.check.buttonTintList = colors.state(colors.fill, colors.edge, android.R.attr.state_checked)
+    fun updateSelection() {
+      binding.check.isChecked = data.isChecked
+      binding.taskPath.setTextColor(if (data.isChecked) colors.hot else colors.ink)
+      val index = holder.bindingAdapterPosition
+      binding.root.background = colors.row(index == 0, index == itemCount - 1,
+          if (data.isChecked) colors.focus else colors.card)
+    }
+    updateSelection()
     binding.root.setOnClickListener {
       data.isChecked = !data.isChecked
-      binding.check.isChecked = data.isChecked
+      updateSelection()
       onCheckChanged(data)
     }
   }

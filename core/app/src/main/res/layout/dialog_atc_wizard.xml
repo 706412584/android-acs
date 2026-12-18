@@ -24,6 +24,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:text="@string/new_project"
+        android:textStyle="bold"
         android:textAppearance="@style/acs_ui_text_section" />
     </LinearLayout>
 
@@ -74,19 +75,17 @@
           android:layout_height="wrap_content"
           android:orientation="vertical">
           <com.google.android.material.textfield.TextInputLayout
-            style="@style/Widget.Material3.TextInputLayout.FilledBox"
+            android:id="@+id/templateSearchBox"
+            style="@style/acs_ui_input"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="@string/atc_search_templates"
-            app:boxBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxStrokeWidth="0dp"
+            android:layout_marginTop="6dp"
+            app:hintEnabled="false"
+            app:startIconDrawable="@drawable/ic_search"
             app:endIconMode="clear_text">
             <com.google.android.material.textfield.TextInputEditText
               android:id="@+id/templateSearch"
+              android:hint="@string/atc_search_templates"
               android:layout_width="match_parent"
               android:layout_height="wrap_content"
               android:inputType="text|textNoSuggestions"
@@ -101,6 +100,7 @@
               android:layout_width="wrap_content"
               android:layout_height="wrap_content"
               app:singleLine="true"
+              app:chipSpacingHorizontal="4dp"
               app:singleSelection="true"
               app:selectionRequired="true"
               app:checkedChip="@id/categoryAll">
@@ -204,6 +204,7 @@
             android:paddingTop="16dp"
             android:paddingBottom="4dp"
             android:text="@string/atc_project_basics"
+            android:textStyle="bold"
             android:textColor="?attr/colorPrimary"
             android:textAppearance="@style/acs_ui_text_caption"
             android:accessibilityHeading="true" />
@@ -389,6 +390,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:enabled="false"
+        app:icon="@drawable/workspace_forward"
+        app:iconGravity="textStart"
         android:text="@string/atc_next_step" />
     </LinearLayout>
     <LinearLayout
@@ -405,11 +408,13 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:layout_marginEnd="12dp"
         android:text="@string/atc_previous_step" />
       <com.google.android.material.button.MaterialButton
         android:id="@+id/createButton"
         style="@style/acs_ui_button_primary"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
+        android:layout_weight="2"
         android:layout_height="wrap_content"
         android:text="@string/create" />
     </LinearLayout>

@@ -135,21 +135,31 @@ class SdkManagerFragment : Fragment() {
     val container = binding.componentContainer
     container.removeAllViews()
     rows.clear()
-    for ((index, component) in components.withIndex()) {
-      when (index) {
-        0 -> container.addEnvironmentSection(R.string.build_env_platform_tools_group)
-        3 -> container.addEnvironmentSection(R.string.build_env_native_tools_group)
-        else -> container.addEnvironmentDivider()
-      }
-      val row = LayoutSdkComponentRowBinding.inflate(layoutInflater, container, false)
+    val style = host.environmentStyle
+    val platforms = container.addEnvironmentSection(style, R.string.build_env_platform_tools_group)
+    val native = container.addEnvironmentSection(style, R.string.build_env_native_tools_group)
+    for (component in components) {
+      val group = if (component.id in NATIVE_RUNNABLE_COMPONENTS) native else platforms
+      if (group.childCount > 0) group.addEnvironmentDivider(style)
+      val row = LayoutSdkComponentRowBinding.inflate(layoutInflater, group, false)
       row.componentTitle.setText(component.titleRes)
+      row.componentTitle.setTextColor(style.ink)
+      row.componentSummary.setTextColor(style.muted)
       row.componentIcon.setImageResource(component.iconRes)
-      row.componentIcon.environmentBackground(R.attr.colorSurfaceContainerLow)
+      when (component.id) {
+        "platforms" -> row.componentIcon.environmentIcon(style, style.ok, style.mint)
+        "build-tools" -> row.componentIcon.environmentIcon(style, style.blue, style.ice)
+        "ndk" -> row.componentIcon.environmentIcon(style, style.violet, style.lilac)
+        else -> row.componentIcon.environmentIcon(style, style.hot, style.tint)
+      }
+      row.componentDetails.background = style.shape(style.page, 12)
+      row.componentInstalled.setTextColor(style.ok)
+      row.componentInstalled.background = style.shape(style.mint, 12)
       row.componentHeader.setOnClickListener {
         if (!expandedComponents.remove(component.id)) expandedComponents.add(component.id)
         bindRow(row, component)
       }
-      container.addView(row.root)
+      group.addView(row.root)
       rows[component.id] = row
     }
   }
@@ -162,14 +172,17 @@ class SdkManagerFragment : Fragment() {
     val installed = component.installed()
     row.componentSummary.text = when {
       installed.isEmpty() -> getString(R.string.idepref_sdk_not_installed)
-      component.id == "platform-tools" -> getString(R.string.jdk_installed_label)
+      component.id == "platform-tools" -> "adb"
       else -> installed.asReversed().joinToString(getString(R.string.build_env_version_separator)) {
         displayVersion(component, it)
       }
     }
-    row.componentInstalled.text =
-        if (installed.isEmpty()) "" else getString(R.string.acs_ui_sdk_installed, installed.size)
+    row.componentInstalled.isVisible = installed.isNotEmpty()
+    row.componentInstalled.text = getString(R.string.acs_ui_sdk_installed, installed.size)
     val expanded = component.id in expandedComponents
+    val style = host.environmentStyle
+    row.componentChevron.imageTintList = android.content.res.ColorStateList.valueOf(
+        if (expanded) style.hot else style.muted)
     row.componentDetails.isVisible = expanded
     row.componentChevron.setImageResource(
         if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right)
@@ -244,8 +257,10 @@ class SdkManagerFragment : Fragment() {
       version: String,
       installed: Boolean,
   ) {
-    if (container.childCount > 0) container.addEnvironmentDivider()
+    val style = host.environmentStyle
+    if (container.childCount > 0) container.addEnvironmentDivider(style)
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
+    row.styleVersion(style)
     row.versionTitle.text = displayVersion(component, version)
     val optional = isOptionalCMake(component, version)
     row.versionMeta.setText(when {
@@ -268,10 +283,10 @@ class SdkManagerFragment : Fragment() {
         row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorError))
       } else if (mirror != null) {
         row.versionMeta.text = getString(R.string.sdk_available_mirror_arm)
-        row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorPrimary))
+        row.versionMeta.setTextColor(style.hot)
       }
     }
-    if (optional) row.environmentBadge(getString(R.string.build_env_optional))
+    if (optional) row.environmentBadge(style, getString(R.string.build_env_optional))
     val label = "${getString(component.titleRes)} ${displayVersion(component, version)}"
     if (installed) {
       row.versionMore.isVisible = true
@@ -288,9 +303,6 @@ class SdkManagerFragment : Fragment() {
       row.versionAction.isVisible = true
       row.versionAction.setText(R.string.jdk_install_action)
       row.versionAction.contentDescription = getString(R.string.build_env_install_item, label)
-      row.versionAction.backgroundTintList = android.content.res.ColorStateList.valueOf(
-          MaterialColors.getColor(row.root, R.attr.colorPrimaryContainer))
-      row.versionAction.setTextColor(MaterialColors.getColor(row.root, R.attr.colorOnPrimaryContainer))
       row.versionAction.setOnClickListener { confirmInstall(component, version) }
     }
     container.addView(row.root)
@@ -305,7 +317,7 @@ class SdkManagerFragment : Fragment() {
       isAllCaps = false
       gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
       setTextAppearance(R.style.acs_ui_text_caption)
-      setTextColor(MaterialColors.getColor(this, R.attr.colorPrimary))
+      setTextColor(host.environmentStyle.hot)
       minHeight = resources.getDimensionPixelSize(R.dimen.acs_ui_touch_target)
       setPaddingRelative(0, 0, 0, 0)
       setOnClickListener { onClick() }
@@ -348,10 +360,12 @@ class SdkManagerFragment : Fragment() {
       // 否则丢弃（新行会发起新一轮试跑）。
       val stale = row.root.parent == null || row.versionTitle.text.toString() != displayVersion(component, version)
       if (stale) return@launch
-      row.versionMeta.text = getString(
-          if (runnable) R.string.sdk_runnable_ok else R.string.sdk_runnable_incompatible, version)
-      if (!runnable) {
-        row.versionMeta.setTextColor(MaterialColors.getColor(row.root, R.attr.colorError))
+      if (runnable) {
+        row.versionMeta.setText(R.string.ws_environment_runnable)
+        row.versionMeta.setTextColor(host.environmentStyle.ok)
+      } else {
+        row.versionMeta.text = getString(R.string.sdk_runnable_incompatible, version)
+        row.versionMeta.setTextColor(host.environmentStyle.error)
       }
     }
   }

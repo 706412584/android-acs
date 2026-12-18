@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>构建与运行</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 使用指南</header>
+  <h1>构建与运行</h1>
+  <section>
+    <h2>先同步项目</h2>
+    <p>首次打开项目或修改 Gradle 脚本后，执行<strong>同步</strong>，等待 IDE 识别模块和构建任务。下载依赖失败时，可在<strong>设置 → 构建与运行 → 构建加速镜像</strong>检查下载源。</p>
+  </section>
+  <section>
+    <h2>构建、安装和启动</h2>
+    <p>点工具栏的<strong>快速运行</strong>，按当前模块和构建变体生成 APK。系统要求确认时，请核对应用后再安装。</p>
+    <p>若只想安装而不启动，可在<strong>构建与运行</strong>中关闭<strong>安装后启动应用</strong>。</p>
+  </section>
+  <section>
+    <h2>查看日志和输出</h2>
+    <p>在<strong>构建输出</strong>中查看任务进度。构建失败时，先找第一个失败的任务及其错误信息。</p>
+    <p>IDE 可将构建输出保存在应用私有目录 <code>no_backup/gradle-build/&lt;项目标识&gt;/</code>，减少对共享存储的读写。旧项目同步时可能会提示迁移。</p>
+  </section>
+  <a href="index.zh.html">返回入门指南</a>
+</body>
+</html>

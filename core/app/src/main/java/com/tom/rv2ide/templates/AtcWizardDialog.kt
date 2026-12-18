@@ -13,7 +13,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.core.provider.DocumentsContractCompat
+import androidx.core.view.descendants
+import androidx.core.view.doOnNextLayout
+import com.google.android.material.textfield.TextInputLayout
+import com.tom.rv2ide.ui.WorkspaceStyle
 import androidx.databinding.DataBindingUtil
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -54,6 +59,11 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
   private var configuredTemplate: Template? = null
   private lateinit var templateAdapter: TemplateAdapter
   private var showingOptions = false
+  private var templatesScrollY = 0
+  private val optionsBack = object : OnBackPressedCallback(false) {
+    override fun handleOnBackPressed() = showTemplatePage()
+  }
+  private lateinit var colors: WorkspaceStyle
   private var buildOptionsExpanded = false
   private var _binding: DialogAtcWizardBinding? = null
   private val binding
@@ -93,6 +103,21 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     _binding =
         DataBindingUtil.inflate(LayoutInflater.from(ctx), R.layout.dialog_atc_wizard, null, false)
 
+    colors = WorkspaceStyle(ctx)
+    dialog.onBackPressedDispatcher.addCallback(optionsBack)
+    with(binding) {
+      root.background = colors.shape(colors.page, radius = 28, bottom = false)
+      pageTemplates.descendants.filterIsInstance<com.google.android.material.chip.Chip>().forEach(colors::chip)
+      wizardContainer.descendants.filterIsInstance<TextInputLayout>().forEach(colors::field)
+      colors.button(nextButton)
+      colors.button(createButton)
+      colors.button(backButton, colors.low, colors.ink)
+      colors.button(buildOptionsHeader, colors.tint, colors.hot)
+      changeTemplate.setTextColor(colors.hot)
+      selectionTitle.setTypeface(selectionTitle.typeface, android.graphics.Typeface.BOLD)
+      selectedTemplateTitle.setTextColor(colors.ink)
+      selectedTemplateDescription.setTextColor(colors.muted)
+    }
     setupSwitches()
     setupInputs(ctx)
     setupTemplatesGrid(ctx)
@@ -267,13 +292,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       binding.nextButton.isEnabled = template != null
     }
     binding.templatesGrid.adapter = templateAdapter
-    binding.templatesGrid.addItemDecoration(androidx.recyclerview.widget.DividerItemDecoration(ctx,
-        androidx.recyclerview.widget.DividerItemDecoration.VERTICAL).apply {
-      setDrawable(android.graphics.drawable.GradientDrawable().apply {
-        setColor(MaterialColors.getColor(binding.root, R.attr.colorOutlineVariant))
-        setSize(1, 1)
-      })
-    })
+    binding.templatesGrid.itemAnimator = null
     binding.categoryAll.text = getString(R.string.atc_category_all_count, templates.size)
     binding.templateSearch.addTextChangedListener(SimpleTextWatcher { filterTemplates() })
     binding.templateCategories.setOnCheckedStateChangeListener { _, _ -> filterTemplates() }
@@ -319,10 +338,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       bindBuildOptions()
     }
     binding.createButton.setOnClickListener { createProject(ctx) }
-    binding.selectedTemplateSurface.background = android.graphics.drawable.GradientDrawable().apply {
-      setColor(MaterialColors.getColor(binding.root, R.attr.colorSurfaceContainerLow))
-      cornerRadius = 12f * resources.displayMetrics.density
-    }
+    binding.selectedTemplateSurface.background = colors.shape(colors.card, stroke = colors.line)
     bindSteps()
   }
 
@@ -334,18 +350,19 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
     binding.wizardActions.visibility = View.GONE
     binding.templateActions.visibility = View.VISIBLE
     bindSteps()
-    binding.wizardScroll.scrollTo(0, 0)
+    binding.wizardScroll.doOnNextLayout { it.scrollTo(0, templatesScrollY) }
   }
 
   private fun bindSteps() {
+    optionsBack.isEnabled = showingOptions
     binding.stepOptions.isEnabled = showingOptions
     listOf(binding.stepTemplates to !showingOptions, binding.stepOptions to showingOptions)
         .forEach { (button, active) ->
+          button.cornerRadius = colors.dp(22)
           button.backgroundTintList = android.content.res.ColorStateList.valueOf(
-              if (active) MaterialColors.getColor(button, R.attr.colorPrimaryContainer)
-              else android.graphics.Color.TRANSPARENT)
-          button.setTextColor(MaterialColors.getColor(button,
-              if (active) R.attr.colorOnPrimaryContainer else R.attr.colorOnSurfaceVariant))
+              if (active) colors.tint else colors.low)
+          button.setTextColor(if (active) colors.hot else colors.muted)
+          button.typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
           androidx.core.view.ViewCompat.setStateDescription(button,
               if (active) getString(R.string.atc_current_step) else null)
         }
@@ -491,6 +508,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       binding.ndkVersionButton.visibility = if (isNative) View.VISIBLE else View.GONE
       binding.ndkVersionButton.text = "NDK: ${Options.OPT_SELECTED_NDK_VERSION ?: "Auto"}"
 
+      templatesScrollY = binding.wizardScroll.scrollY
       SheetTransitions.slide(
           binding.wizardContainer,
           binding.pageTemplates,
@@ -725,6 +743,7 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
 
   override fun onDestroyView() {
     super.onDestroyView()
+    configuredTemplate = null
     _binding = null
   }
 }
@@ -735,6 +754,7 @@ class TemplateAdapter(
     private val onTemplateClick: (Template?) -> Unit,
 ) : RecyclerView.Adapter<TemplateVH>() {
 
+  private val colors = WorkspaceStyle(ctx)
   private var visibleTemplates = templates
   private var selected: Template? = null
 
@@ -766,9 +786,11 @@ class TemplateAdapter(
     val row = LinearLayout(ctx).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = android.view.Gravity.CENTER_VERTICAL
-      minimumHeight = 80.dp
-      setPadding(8.dp, 12.dp, 8.dp, 12.dp)
-      layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+      minimumHeight = 82.dp
+      setPadding(12.dp, 12.dp, 6.dp, 12.dp)
+      layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        bottomMargin = 8.dp
+      }
       isClickable = true
       isFocusable = true
     }
@@ -805,11 +827,11 @@ class TemplateAdapter(
     holder.crossPlatformBadge.visibility = if (template.isCrossPlatform) View.VISIBLE else View.GONE
     holder.check.isChecked = selected === template
     holder.itemView.isSelected = selected === template
-    holder.itemView.background = android.graphics.drawable.GradientDrawable().apply {
-      setColor(MaterialColors.getColor(holder.itemView,
-          if (selected === template) R.attr.colorSurfaceContainerLow else R.attr.colorSurface))
-      cornerRadius = 8.dp.toFloat()
-    }
+    holder.title.setTextColor(colors.ink)
+    holder.description.setTextColor(colors.muted)
+    holder.check.buttonTintList = colors.state(colors.hot, colors.muted, android.R.attr.state_checked)
+    holder.itemView.background = colors.ripple(if (selected === template)
+        colors.shape(colors.focus, stroke = colors.rim) else colors.shape(colors.card, stroke = colors.line))
     androidx.core.view.ViewCompat.setAccessibilityDelegate(holder.itemView,
         object : androidx.core.view.AccessibilityDelegateCompat() {
           override fun onInitializeAccessibilityNodeInfo(host: View, info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {

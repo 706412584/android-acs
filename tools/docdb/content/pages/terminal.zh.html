@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>终端与 Ubuntu</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 使用指南</header>
+  <h1>终端与 Ubuntu</h1>
+  <section>
+    <h2>打开内置终端</h2>
+    <p>在主页点<strong>终端</strong>。默认的 Termux 环境可以运行命令行工具、安装软件包，也可以执行 Gradle 任务。</p>
+    <p>输入 <code>pwd</code> 查看当前目录，用 <code>ls</code> 查看文件和子目录。</p>
+  </section>
+  <section>
+    <h2>什么时候用 Ubuntu？</h2>
+    <p>工具需要标准 Linux 环境时，可以使用 Ubuntu。它通过 PRoot 运行，不需要手机取得 root 权限，根文件系统保存在应用私有目录。</p>
+  </section>
+  <section>
+    <h2>从终端运行 Gradle</h2>
+    <p>先进入包含 <code>gradlew</code> 的项目根目录，再执行 <code>bash gradlew tasks</code> 查看可用任务。</p>
+  </section>
+  <aside>终端直接执行的 Gradle 命令不使用 IDE 的构建输出重定向，产物通常保存在项目内的 <code>build</code> 目录。</aside>
+  <a href="index.zh.html">返回入门指南</a>
+</body>
+</html>

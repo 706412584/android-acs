@@ -9,7 +9,6 @@
 
 package com.tom.rv2ide.activities
 
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -21,7 +20,6 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.termux.shared.interact.ShareUtils
 import com.tom.rv2ide.R
@@ -81,29 +79,30 @@ class JdkManagerFragment : Fragment() {
     val container = binding.jdkContainer
     container.removeAllViews()
     val current = installed.firstOrNull { isSelected(it) }
-    container.addEnvironmentSection(R.string.build_env_jdk_current)
+    val style = host.environmentStyle
+    val selectedGroup = container.addEnvironmentSection(style, R.string.build_env_jdk_current)
     if (current == null) {
-      container.addEnvironmentHint(R.string.build_env_jdk_none_current)
+      selectedGroup.addEnvironmentHint(R.string.build_env_jdk_none_current)
     } else {
-      addInstalledRow(container, current, true)
+      addInstalledRow(selectedGroup, current, true)
     }
 
     val others = installed.filterNot { isSelected(it) }
-    container.addEnvironmentSection(R.string.build_env_jdk_other_installed, others.size)
-    if (others.isEmpty()) container.addEnvironmentHint(R.string.build_env_jdk_none_other)
+    val installedGroup = container.addEnvironmentSection(style, R.string.build_env_jdk_other_installed, others.size)
+    if (others.isEmpty()) installedGroup.addEnvironmentHint(R.string.build_env_jdk_none_other)
     for ((index, dist) in others.withIndex()) {
-      if (index > 0) container.addEnvironmentDivider()
-      addInstalledRow(container, dist, false)
+      if (index > 0) installedGroup.addEnvironmentDivider(style)
+      addInstalledRow(installedGroup, dist, false)
     }
 
     val available = versions.filter { version ->
       installed.none { File(it.javaHome).name == installer.jvmDir(version)?.name }
     }.asReversed()
-    container.addEnvironmentSection(R.string.build_env_jdk_available, available.size)
-    if (available.isEmpty()) container.addEnvironmentHint(R.string.build_env_jdk_none_available)
+    val availableGroup = container.addEnvironmentSection(style, R.string.build_env_jdk_available, available.size)
+    if (available.isEmpty()) availableGroup.addEnvironmentHint(R.string.build_env_jdk_none_available)
     for ((index, version) in available.withIndex()) {
-      if (index > 0) container.addEnvironmentDivider()
-      addAvailableRow(container, version)
+      if (index > 0) availableGroup.addEnvironmentDivider(style)
+      addAvailableRow(availableGroup, version)
     }
     container.addEnvironmentHint(R.string.build_env_jdk_install_hint)
   }
@@ -112,21 +111,20 @@ class JdkManagerFragment : Fragment() {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     val version = majorVersion(dist)
     row.versionIcon.isVisible = true
-    row.versionIcon.environmentBackground(if (current) R.attr.colorPrimaryContainer else R.attr.colorSurfaceContainerLow)
+    val style = host.environmentStyle
+    row.styleVersion(style)
+    row.versionIcon.environmentIcon(style, if (current) style.ok else style.blue,
+        if (current) style.mint else style.ice)
     row.versionTitle.text = getString(R.string.jdk_title_format, version)
     row.versionMeta.text = getString(R.string.build_env_jdk_version, dist.javaVersion)
     row.versionAction.isVisible = true
     if (current) {
-      row.root.environmentBackground(R.attr.colorSurfaceContainerLow, 12f)
-      val padding = resources.getDimensionPixelSize(R.dimen.acs_ui_space_sm)
-      row.root.setPaddingRelative(padding, padding, padding, padding)
-      row.environmentBadge(getString(R.string.jdk_current_label), current = true)
+      row.environmentBadge(style, getString(R.string.jdk_current_label), current = true)
       row.versionAction.setText(R.string.build_env_view_path)
       row.versionAction.setOnClickListener { showPath(dist) }
     } else {
       row.versionAction.setText(R.string.jdk_use_action)
       row.versionAction.contentDescription = getString(R.string.build_env_use_item, row.versionTitle.text)
-      tintAction(row)
       row.versionAction.setOnClickListener { use(dist) }
       row.versionMore.isVisible = true
       row.versionMore.contentDescription = getString(R.string.build_env_more_actions, row.versionTitle.text)
@@ -152,7 +150,9 @@ class JdkManagerFragment : Fragment() {
   private fun addAvailableRow(container: LinearLayout, version: String) {
     val row = LayoutBuildEnvironmentVersionBinding.inflate(layoutInflater, container, false)
     row.versionIcon.isVisible = true
-    row.versionIcon.environmentBackground(R.attr.colorSurfaceContainerLow)
+    val style = host.environmentStyle
+    row.styleVersion(style)
+    row.versionIcon.environmentIcon(style, style.hot, style.tint)
     row.versionTitle.text = getString(R.string.jdk_title_format, version)
     row.versionMeta.text = if (JdkMirror.prefersMirror(version) && JdkMirror.isAvailable(version)) {
       getString(R.string.build_env_jdk_mirror)
@@ -162,15 +162,8 @@ class JdkManagerFragment : Fragment() {
     row.versionAction.isVisible = true
     row.versionAction.setText(R.string.jdk_install_action)
     row.versionAction.contentDescription = getString(R.string.build_env_install_item, row.versionTitle.text)
-    tintAction(row)
     row.versionAction.setOnClickListener { confirmInstall(version) }
     container.addView(row.root)
-  }
-
-  private fun tintAction(row: LayoutBuildEnvironmentVersionBinding) {
-    row.versionAction.backgroundTintList = ColorStateList.valueOf(
-        MaterialColors.getColor(row.root, R.attr.colorPrimaryContainer))
-    row.versionAction.setTextColor(MaterialColors.getColor(row.root, R.attr.colorOnPrimaryContainer))
   }
 
   private fun majorVersion(dist: JdkDistribution): String = dist.javaVersion.substringBefore('.')

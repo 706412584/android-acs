@@ -17,51 +17,25 @@
   ~   along with AndroidIDE.  If not, see <https://www.gnu.org/licenses/>.
   -->
 
-<RelativeLayout
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
   android:layout_width="match_parent"
   android:layout_height="match_parent"
-  android:nestedScrollingEnabled="true">
+  android:paddingHorizontal="17dp"
+  android:paddingTop="6dp"
+  android:orientation="vertical">
 
-  <com.google.android.material.button.MaterialButton
-    android:id="@+id/exec"
-    style="@style/Widget.Material3.Button.IconButton"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_alignParentEnd="true"
-    android:layout_marginStart="16dp"
-    android:layout_marginTop="8dp"
-    android:layout_marginEnd="16dp"
-    android:tooltipText="@string/run"
-    app:icon="@drawable/ic_run"
-    app:iconTint="?attr/colorSuccess" />
-
-  <TextView
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_alignTop="@+id/exec"
-    android:layout_alignBottom="@+id/exec"
-    android:layout_alignParentStart="true"
-    android:layout_marginStart="16dp"
-    android:layout_toStartOf="@id/exec"
-    android:gravity="center_vertical"
-    android:text="@string/title_run_tasks"
-    android:textAppearance="@style/TextAppearance.Material3.ActionBar.Title" />
-
-
-  <View
-    android:id="@+id/separator"
+  <FrameLayout
+    android:id="@+id/task_header"
     android:layout_width="match_parent"
-    android:layout_height="1dp"
-    android:layout_below="@id/exec"
-    android:background="?attr/colorPrimaryContainer" />
+    android:layout_height="wrap_content" />
 
   <ViewFlipper
     android:id="@+id/flipper"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_below="@id/separator">
+    android:layout_height="0dp"
+    android:layout_weight="1">
 
     <com.google.android.material.textview.MaterialTextView
       android:id="@+id/loading_tasks"
@@ -85,4 +59,34 @@
 
   </ViewFlipper>
 
-</RelativeLayout>
+  <LinearLayout
+    android:id="@+id/footer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingVertical="10dp"
+    android:gravity="center_vertical">
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+      <TextView
+        android:id="@+id/selected_count"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/run_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:text="@string/ws_run_hint" />
+    </LinearLayout>
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/exec"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="@string/ws_check_run"
+      app:icon="@drawable/workspace_forward" />
+  </LinearLayout>
+</LinearLayout>

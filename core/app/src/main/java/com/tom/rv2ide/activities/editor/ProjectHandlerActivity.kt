@@ -20,12 +20,12 @@ package com.tom.rv2ide.activities.editor
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
-import android.view.ViewGroup.MarginLayoutParams
-import android.widget.CheckBox
+import android.view.ViewGroup.LayoutParams
+import com.google.android.material.chip.Chip
+import com.tom.rv2ide.ui.WorkspaceViews
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
 import androidx.appcompat.app.AlertDialog
-import com.blankj.utilcode.util.SizeUtils
 import com.blankj.utilcode.util.ThreadUtils
 import com.tom.rv2ide.R
 import com.tom.rv2ide.R.string
@@ -69,7 +69,6 @@ import com.tom.rv2ide.utils.withIcon
 import com.tom.rv2ide.viewmodel.BuildVariantsViewModel
 import java.io.File
 import java.util.concurrent.CompletableFuture
-import java.util.regex.Pattern
 import java.util.stream.Collectors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -903,88 +902,77 @@ fun initializeProject(buildVariants: Map<String, String>) {
   }
 
   protected open fun createFindInProjectDialog(moduleDirs: List<File>): AlertDialog? {
-    val srcDirs = mutableListOf<File>()
+    val ui = WorkspaceViews(this)
     val binding = LayoutSearchProjectBinding.inflate(layoutInflater)
-    binding.modulesContainer.removeAllViews()
-
-    for (i in moduleDirs.indices) {
-      val module = moduleDirs[i]
-      val src = File(module, "src")
-
-      if (!module.exists() || !module.isDirectory || !src.exists() || !src.isDirectory) {
-        continue
+    ui.style.field(binding.input)
+    ui.style.field(binding.filter)
+    val srcDirs = moduleDirs.map { File(it, "src") }.filter { it.isDirectory }
+    val chips = srcDirs.map { src ->
+      Chip(this).apply {
+        text = src.parentFile?.name
+        isCheckable = true
+        isChecked = true
+        ui.style.chip(this)
+        isCheckedIconVisible = true
+        binding.modulesContainer.addView(this)
       }
-
-      val check = CheckBox(this)
-      check.text = module.name
-      check.isChecked = true
-
-      val params = MarginLayoutParams(-2, -2)
-      params.bottomMargin = SizeUtils.dp2px(4f)
-      binding.modulesContainer.addView(check, params)
-      srcDirs.add(src)
     }
+    fun updateSelection() {
+      val count = chips.count { it.isChecked }
+      binding.moduleCount.text = getString(string.ws_modules, count, chips.size)
+      binding.selectAll.setText(if (count == chips.size) string.ws_clear else string.ws_select_all)
+    }
+    binding.selectAll.setTextColor(ui.style.hot)
+    binding.selectAll.isEnabled = chips.isNotEmpty()
+    binding.selectAll.setOnClickListener {
+      val select = !chips.all { it.isChecked }
+      chips.forEach { it.isChecked = select }
+    }
+    binding.modulesContainer.setOnCheckedStateChangeListener { _, _ -> updateSelection() }
+    updateSelection()
 
-    val builder = newMaterialDialogBuilder(this)
-    builder.setTitle(string.menu_find_project)
-    builder.setView(binding.root)
-    builder.setCancelable(false)
-    
-    builder.setPositiveButton(string.menu_find) { dialog, _ ->
+    val dialog = newMaterialDialogBuilder(this).create()
+    mFindInProjectDialog = dialog
+    fun search() {
       val text = binding.input.editText!!.text.toString().trim()
       if (text.isEmpty()) {
         flashError(string.msg_empty_search_query)
-        return@setPositiveButton
+        return
       }
-
-      val searchDirs = mutableListOf<File>()
-      for (i in 0 until binding.modulesContainer.childCount) {
-        val check = binding.modulesContainer.getChildAt(i) as CheckBox
-        if (check.isChecked) {
-          searchDirs.add(srcDirs[i])
-        }
-      }
-
-      val extensions = binding.filter.editText!!.text.toString().trim()
-      val extensionList = mutableListOf<String>()
-      if (extensions.isNotEmpty()) {
-        if (extensions.contains("|")) {
-          for (str in
-              extensions
-                  .split(Pattern.quote("|").toRegex())
-                  .dropLastWhile { it.isEmpty() }
-                  .toTypedArray()) {
-            if (str.trim().isEmpty()) {
-              continue
-            }
-            extensionList.add(str)
-          }
-        } else {
-          extensionList.add(extensions)
-        }
-      }
-
+      val searchDirs = srcDirs.filterIndexed { i, _ -> chips[i].isChecked }
       if (searchDirs.isEmpty()) {
         flashError(string.msg_select_search_modules)
-      } else {
-        dialog.dismiss()
-
-        getProgressSheet(string.msg_searching_project)?.apply {
-          show(supportFragmentManager, "search_in_project_progress")
-        }
-
-        RecursiveFileSearcher.searchRecursiveAsync(text, extensionList, searchDirs) { results ->
-          handleSearchResults(results)
-        }
+        return
       }
+      val extensions = binding.filter.editText!!.text.toString().split('|').map { it.trim() }.filter { it.isNotEmpty() }
+      dialog.dismiss()
+      getProgressSheet(string.msg_searching_project)?.show(supportFragmentManager, "search_in_project_progress")
+      RecursiveFileSearcher.searchRecursiveAsync(text, extensions, searchDirs) { results -> handleSearchResults(results) }
     }
-
-    builder.setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.dismiss() }
-    
-    mFindInProjectDialog = builder.create()
-
-    mFindInProjectDialog?.setOnShowListener {
+    with(ui) {
+      val body = column().apply {
+        addView(row(getString(string.menu_find_project), IProjectManager.getInstance().projectDirOrNull?.name.orEmpty(),
+            R.drawable.ic_search, end = icon(R.drawable.ic_close, android.R.string.cancel) { dialog.cancel() }) {}.apply {
+          background = null
+          isClickable = false
+        })
+        addView(binding.root, android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
+        addView(line().apply {
+          setPadding(dp(17), dp(8), dp(17), dp(16))
+          addView(button(android.R.string.cancel, false) { dialog.cancel() })
+          addView(button(string.menu_find, click = ::search).apply { setIconResource(R.drawable.ic_search) },
+              weight().apply { marginStart = dp(10) })
+        })
+      }
+      dialog.setView(body)
+    }
+    dialog.setOnShowListener {
       requestBottomSheetHeaderHide(BOTTOM_SHEET_HIDE_REASON_FIND_DIALOG)
+      dialog.window?.apply {
+        setGravity(Gravity.BOTTOM)
+        setBackgroundDrawable(ui.style.shape(ui.style.page, 26, bottom = false))
+        setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+      }
     }
 
     mFindInProjectDialog?.setOnDismissListener {

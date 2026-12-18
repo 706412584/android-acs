@@ -154,11 +154,11 @@
   <string name="build_env_jdk_mirror">OpenJDK · 镜像下载</string>
   <string name="build_env_jdk_mirror_confirm">将从镜像下载（自动选择可用的下载源）。安装后不会切换当前使用的 JDK。</string>
   <string name="build_env_jdk_install_hint">安装新版本不会切换当前 JDK。</string>
-  <string name="tools_python_meta">AI 助手与模板工具链的脚本运行时，自带 pip。</string>
+  <string name="tools_python_meta">运行助手和模板脚本，含 pip。</string>
   <string name="tools_rg_meta">加速 AI 助手在大项目上的内容搜索。</string>
-  <string name="tools_flutter_meta">TermuxVoid 预编译（bionic 原生）。装后可在手机上本地构建 Flutter 工程，出 debug 与 release（全 ABI AOT）APK。下载 122MB，解压后约 1.3GB，建议预留 2GB 可用空间。</string>
+  <string name="tools_flutter_meta">在手机上构建调试版和发布版 APK。下载 122 MB，解压后约 1.3 GB，建议预留 2 GB。</string>
   <string name="tools_flutter_confirm">从镜像下载两卷（共 122MB），校验 SHA-256 后解压到 Termux 前缀。需要联网。</string>
-  <string name="tools_hermes_meta">React Native release 构建所需的 arm64 hermesc（npm 包只带 x86-64 版）。仅 RN 工程需要；安装到 Termux 前缀，约 2.3MB。</string>
+  <string name="tools_hermes_meta">React Native 发布构建所需的 arm64 编译器，约 2.3 MB。</string>
   <string name="tools_hermes_confirm">从镜像下载 arm64 hermesc（约 2.3MB），校验 SHA-256 后按工程使用的 RN 版本安装。需要联网。</string>
   <string name="missing_tool_installing">正在安装 %1$s…</string>
   <string name="missing_tool_installed">%1$s 已安装</string>
@@ -173,7 +173,7 @@
   <string name="tools_ubuntu_meta">完整的 Ubuntu 用户空间，有 apt，可安装 Termux 装不上的 glibc 软件；AI 可以把它选作 shell 后端。下载约 35MB，安装后约 150MB。</string>
   <string name="tools_ubuntu_unavailable">当前安装包不含本机架构的 proot。</string>
   <string name="tools_ubuntu_confirm">从 Ubuntu 镜像站下载官方 rootfs（约 35MB），校验 SHA-256 后解压到应用私有目录。需要联网。</string>
-  <string name="tools_ubuntu_installed_size">已安装 · 占用 %s</string>
+  <string name="tools_ubuntu_installed_size">占用 %s</string>
   <string name="tools_ubuntu_checking">正在检查 Ubuntu 状态，已有任务结束后会自动刷新…</string>
   <string name="tools_ubuntu_base_tools">安装基础工具</string>
   <string name="tools_ubuntu_base_remove">卸载基础工具</string>

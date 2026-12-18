@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SDK 与 JDK 共用的版本行；图标、标记和按钮按行状态显示。 -->
+<!-- SDK、JDK 和工具链共用的版本行；图标、标记和按钮按行状态显示。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
   android:layout_width="match_parent"
@@ -27,37 +27,31 @@
     android:layout_weight="1"
     android:orientation="vertical">
 
-    <LinearLayout
+    <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/version_title"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:gravity="center_vertical"
-      android:orientation="horizontal">
-
-      <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/version_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textAppearance="@style/acs_ui_text_body"
-        android:textStyle="bold" />
-
-      <com.google.android.material.textview.MaterialTextView
-        android:id="@+id/version_badge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/acs_ui_space_xs"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="1dp"
-        android:textAppearance="@style/acs_ui_text_caption"
-        android:textSize="11sp"
-        android:visibility="gone" />
-    </LinearLayout>
+      android:textAppearance="@style/acs_ui_text_body"
+      android:textStyle="bold" />
 
     <com.google.android.material.textview.MaterialTextView
       android:id="@+id/version_meta"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
       android:textAppearance="@style/acs_ui_text_caption" />
   </LinearLayout>
+
+  <com.google.android.material.textview.MaterialTextView
+    android:id="@+id/version_badge"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="4dp"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="3dp"
+    android:textAppearance="@style/acs_ui_text_caption"
+    android:textSize="12sp"
+    android:visibility="gone" />
 
   <com.google.android.material.button.MaterialButton
     android:id="@+id/version_action"
