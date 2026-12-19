@@ -59,6 +59,7 @@ class AssistantManageActivity : EdgeToEdgeIDEActivity() {
       AIEditorTheme(followHostFrame = false) {
         when (section) {
           SECTION_MCP -> McpSection(this@AssistantManageActivity)
+          SECTION_MCP_SERVER -> McpServerSection(this@AssistantManageActivity)
           else -> ProviderSection(this@AssistantManageActivity)
         }
       }
@@ -69,6 +70,7 @@ class AssistantManageActivity : EdgeToEdgeIDEActivity() {
     const val EXTRA_SECTION = "assistant_manage_section"
     const val SECTION_PROVIDERS = "providers"
     const val SECTION_MCP = "mcp"
+    const val SECTION_MCP_SERVER = "mcp_server"
 
     /** 打开指定分区的管理页面。非 Activity 上下文自动补 NEW_TASK。 */
     fun start(context: Context, section: String) {
@@ -169,6 +171,83 @@ private fun McpSection(activity: AssistantManageActivity) {
         withContext(Dispatchers.IO) { store.remove(id) }
         reload.value++
         ManageChangeSignal.markChanged()
+      },
+      onBack = { activity.finish() },
+  )
+}
+
+/**
+ * 对外 MCP 服务分区（本应用作为 MCP server）。
+ *
+ * <p>偏好写在 [com.tom.rv2ide.artificial.agent.mcp.McpServerPrefs]，启停与状态交给
+ * [com.tom.rv2ide.artificial.agent.mcp.McpServerController]。每次操作后 reload 一次
+ * 以刷新页面上的运行状态与错误信息。
+ */
+@androidx.compose.runtime.Composable
+private fun McpServerSection(activity: AssistantManageActivity) {
+  val reload = remember { mutableStateOf(0) }
+  val prefs = remember { com.tom.rv2ide.artificial.agent.mcp.McpServerPrefs(activity) }
+  val controller = remember {
+    com.tom.rv2ide.artificial.agent.mcp.McpServerController.getInstance(activity)
+  }
+  val state =
+      remember(reload.value) {
+        McpServerUiState(
+            enabled = prefs.isEnabled,
+            port = prefs.port,
+            lanEnabled = prefs.isLanEnabled,
+            token = prefs.getOrCreateToken(),
+            running = controller.isRunning,
+            boundHost = controller.boundHost,
+            boundPort = controller.boundPort,
+            lastError = controller.lastError,
+            activeRequests = controller.activeRequests,
+            totalRequests = controller.totalRequests,
+            toolNames =
+                com.tom.rv2ide.artificial.agent.mcp.McpServerController.WHITELIST.toList(),
+        )
+      }
+  val saveFailedText = stringResource(R.string.manage_save_failed)
+
+  fun applyAndReport(action: () -> Unit): String? =
+      try {
+        action()
+        controller.lastError.ifEmpty { null }
+      } catch (e: Exception) {
+        e.message ?: saveFailedText
+      }
+
+  McpServerManageScreen(
+      state = state,
+      onSetEnabled = { enabled, port, lan ->
+        withContext(Dispatchers.IO) {
+              applyAndReport {
+                prefs.setPort(port)
+                prefs.setLanEnabled(lan)
+                prefs.setEnabled(enabled)
+                controller.applyFromPrefs()
+              }
+            }
+            .also { reload.value++ }
+      },
+      onApplyConfig = { port, lan ->
+        withContext(Dispatchers.IO) {
+              applyAndReport {
+                prefs.setPort(port)
+                prefs.setLanEnabled(lan)
+                controller.applyFromPrefs()
+              }
+            }
+            .also { reload.value++ }
+      },
+      onRegenerateToken = {
+        withContext(Dispatchers.IO) {
+              applyAndReport {
+                prefs.regenerateToken()
+                controller.applyFromPrefs()
+              }
+            }
+            .also { reload.value++ }
       },
       onBack = { activity.finish() },
   )

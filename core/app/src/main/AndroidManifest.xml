@@ -281,6 +281,14 @@
       </intent-filter>
     </receiver>
 
+    <!--
+      对外 MCP 服务的确认通知按钮回调（允许/拒绝）。
+      exported=false：只由本应用创建的 PendingIntent 触发。
+    -->
+    <receiver
+      android:name=".artificial.agent.mcp.McpConfirmReceiver"
+      android:exported="false" />
+
     <service
       android:exported="false"
       android:name=".services.builder.GradleBuildService" />

@@ -113,6 +113,10 @@ public final class SdkInstallTool extends BaseTool {
     if (packageId.isEmpty()) {
       return error("packageId 不能为空，例如 build-tools;36.0.0。");
     }
+    if (!SdkUninstallTool.isValidPackageId(packageId)) {
+      return error(
+          "非法的 packageId: \"" + packageId + "\"。应形如 build-tools;36.0.0 / platforms;android-37.2。");
+    }
 
     // arm 设备拦截官方 ndk/cmake：sdkmanager 装的是 x86-64 Linux 宿主工具，安装会
     // 「成功」但构建必炸（Syntax error / compiler identification is unknown），且 AI

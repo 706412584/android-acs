@@ -471,6 +471,32 @@
   <string name="ai_agent_mcp_enable">Enable</string>
   <string name="ai_agent_mcp_remove">Remove</string>
 
+  <!-- External MCP service (this app acts as an MCP server) -->
+  <string name="ai_agent_mcp_server_title">External MCP service</string>
+  <string name="ai_agent_mcp_server_summary">Let external AI clients call build / SDK / git tools via MCP</string>
+  <string name="ai_agent_mcp_server_running">Running</string>
+  <string name="ai_agent_mcp_server_stopped">Stopped</string>
+  <string name="ai_agent_mcp_server_enable">Enable external MCP service</string>
+  <string name="ai_agent_mcp_server_enable_hint">Off by default. When enabled, the endpoint only listens on 127.0.0.1 unless LAN access is turned on below. Every request must carry the bearer token.</string>
+  <string name="ai_agent_mcp_server_port">Port</string>
+  <string name="ai_agent_mcp_server_port_invalid">Port must be 1024–65535</string>
+  <string name="ai_agent_mcp_server_lan">Allow LAN access</string>
+  <string name="ai_agent_mcp_server_lan_hint">When on, binds 0.0.0.0 and any device on the same network can connect over plain HTTP (bearer token still required; traffic is not encrypted). Use only on trusted networks — prefer adb forward on untrusted Wi-Fi.</string>
+  <string name="ai_agent_mcp_server_token">Access token</string>
+  <string name="ai_agent_mcp_server_copy">Copy</string>
+  <string name="ai_agent_mcp_server_token_regenerate">Regenerate</string>
+  <string name="ai_agent_mcp_server_token_copied">Token copied</string>
+  <string name="ai_agent_mcp_server_token_hint">Clients must send: Authorization: Bearer &lt;token&gt;. Regenerating invalidates the old token immediately.</string>
+  <string name="ai_agent_mcp_server_endpoint_hint">Connect via: adb forward tcp:%1$d tcp:%1$d\nthen point your MCP client at http://127.0.0.1:%1$d/mcp</string>
+  <string name="ai_agent_mcp_server_tools">Exposed tools (%1$d)</string>
+  <string name="ai_agent_mcp_server_save_apply">Save &amp; apply</string>
+  <string name="ai_agent_mcp_server_active_requests">%1$d in flight · %2$d total requests</string>
+  <string name="ai_agent_mcp_confirm_channel">External MCP confirmations</string>
+  <string name="ai_agent_mcp_confirm_title">External MCP wants to run %1$s</string>
+  <string name="ai_agent_mcp_confirm_text">%1$s\nArguments: %2$s\n\nTap Allow to authorize this single call.</string>
+  <string name="ai_agent_mcp_confirm_allow">Allow</string>
+  <string name="ai_agent_mcp_confirm_deny">Deny</string>
+
   <!-- Manage pages (provider / MCP list + edit screens) -->
   <string name="manage_add">Add</string>
   <string name="manage_custom">Custom</string>

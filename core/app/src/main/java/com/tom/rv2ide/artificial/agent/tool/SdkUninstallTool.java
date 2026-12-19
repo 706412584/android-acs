@@ -99,11 +99,44 @@ public final class SdkUninstallTool extends BaseTool {
         .put("required", new org.json.JSONArray().put("packageId"));
   }
 
+  /**
+   * packageId 格式白名单：sdkmanager 的包 id 由 {@code ;} 分隔的 1–4 段组成
+   * （如 {@code build-tools;35.0.1}、{@code extras;google;webview}、
+   * {@code system-images;android-34;google_apis;x86_64}）。
+   *
+   * <p><b>为什么必须校验</b>：下面的镜像目录兜底清理会按 {@code packageId} 拼出
+   * {@code $ANDROID_HOME/<component>/<version>} 并递归删除。若允许 {@code ndk;..} 这类
+   * 值，规范化后目标会等于 SDK 根甚至更上层——等于给了外部调用删除整个工具链的路径。
+   * 只允许字母数字与 . _ -，且拒绝含 {@code ..}、{@code /}、{@code \} 的值。
+   */
+  public static boolean isValidPackageId(String packageId) {
+    if (packageId == null || packageId.isEmpty() || packageId.length() > 120) {
+      return false;
+    }
+    if (packageId.contains("/") || packageId.contains("\\") || packageId.contains("..")) {
+      return false;
+    }
+    String[] parts = packageId.split(";", -1);
+    if (parts.length > 4) {
+      return false;
+    }
+    for (String part : parts) {
+      if (!part.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @Override
   public ToolResult execute(JSONObject input, ToolContext context) {
     String packageId = input.optString("packageId", "").trim();
     if (packageId.isEmpty()) {
       return error("packageId 不能为空，例如 build-tools;35.0.1。");
+    }
+    if (!isValidPackageId(packageId)) {
+      return error(
+          "非法的 packageId: \"" + packageId + "\"。应形如 build-tools;35.0.1 / platforms;android-37.2。");
     }
 
     if (context != null) {
@@ -140,15 +173,13 @@ public final class SdkUninstallTool extends BaseTool {
     // 标记同样不认——AcsSdkPackageInstaller/CMakeOptionalInstaller 装的都走这里）。
     // 破坏性与官方卸载同级，needsConfirmation 已覆盖。
     String[] parts = packageId.split(";", 2);
-    if (parts.length == 2 && parts[0].matches("ndk|cmake")) {
+    if (parts.length == 2 && parts[1].indexOf(';') < 0 && parts[0].matches("ndk|cmake")) {
       File targetDir = new File(new File(Environment.ANDROID_HOME, parts[0]), parts[1]);
       boolean insideTree = false;
       try {
         String sdkCanonical = Environment.ANDROID_HOME.getCanonicalPath();
         String targetCanonical = targetDir.getCanonicalPath();
-        insideTree =
-            targetCanonical.equals(sdkCanonical)
-                || targetCanonical.startsWith(sdkCanonical + File.separator);
+        insideTree = targetCanonical.startsWith(sdkCanonical + File.separator);
       } catch (Exception ignored) {
         // canonical 失败按不安全处理，拒绝删除。
       }

@@ -109,6 +109,25 @@ public final class FileToolPathPolicy {
         return targetPath.equals(rootPath) || targetPath.startsWith(rootPath + File.separator);
     }
 
+    /**
+     * 是否为符号链接（不跟随判断）。
+     *
+     * <p>递归遍历（目录列举 / 搜索 / 复制 / 删除）遇到链接必须跳过或只删除链接本身——
+     * {@code File.isDirectory()} 会跟随链接进入目标目录，从而绕过 {@link #resolve} 的
+     * 工作区边界检查（链接目标可能在项目外）。
+     */
+    public static boolean isSymlink(File file) {
+        if (file == null) {
+            return false;
+        }
+        try {
+            return java.nio.file.Files.isSymbolicLink(file.toPath());
+        } catch (RuntimeException e) {
+            // 无法判断时按链接处理（保守：不跟随）。
+            return true;
+        }
+    }
+
     private static File matchingExtraRoot(java.util.List<String> extraRoots, File target) throws IOException {
         if (extraRoots == null || extraRoots.isEmpty()) {
             return null;

@@ -466,6 +466,32 @@
   <string name="ai_agent_mcp_enable">启用</string>
   <string name="ai_agent_mcp_remove">删除</string>
 
+  <!-- 对外 MCP 服务（本应用作为 MCP server） -->
+  <string name="ai_agent_mcp_server_title">对外 MCP 服务</string>
+  <string name="ai_agent_mcp_server_summary">允许外部 AI 客户端通过 MCP 调用构建 / SDK / git 工具</string>
+  <string name="ai_agent_mcp_server_running">运行中</string>
+  <string name="ai_agent_mcp_server_stopped">已停止</string>
+  <string name="ai_agent_mcp_server_enable">启用对外 MCP 服务</string>
+  <string name="ai_agent_mcp_server_enable_hint">默认关闭。开启后仅监听 127.0.0.1（除非打开下方局域网开关）；每个请求必须携带访问令牌。</string>
+  <string name="ai_agent_mcp_server_port">端口</string>
+  <string name="ai_agent_mcp_server_port_invalid">端口必须在 1024–65535 之间</string>
+  <string name="ai_agent_mcp_server_lan">允许局域网访问</string>
+  <string name="ai_agent_mcp_server_lan_hint">打开后绑定 0.0.0.0，同一网络下的设备可经明文 HTTP 连接（仍需令牌，流量不加密）。仅在可信网络临时开启；不可信 Wi-Fi 下请用 adb forward。</string>
+  <string name="ai_agent_mcp_server_token">访问令牌</string>
+  <string name="ai_agent_mcp_server_copy">复制</string>
+  <string name="ai_agent_mcp_server_token_regenerate">重新生成</string>
+  <string name="ai_agent_mcp_server_token_copied">令牌已复制</string>
+  <string name="ai_agent_mcp_server_token_hint">客户端需携带：Authorization: Bearer &lt;令牌&gt;。重新生成会立即使旧令牌失效。</string>
+  <string name="ai_agent_mcp_server_endpoint_hint">连接方式：adb forward tcp:%1$d tcp:%1$d\n然后把 MCP 客户端指向 http://127.0.0.1:%1$d/mcp</string>
+  <string name="ai_agent_mcp_server_tools">已开放工具（%1$d 个）</string>
+  <string name="ai_agent_mcp_server_save_apply">保存并应用</string>
+  <string name="ai_agent_mcp_server_active_requests">进行中 %1$d · 累计 %2$d 次请求</string>
+  <string name="ai_agent_mcp_confirm_channel">外部 MCP 确认</string>
+  <string name="ai_agent_mcp_confirm_title">外部 MCP 请求执行 %1$s</string>
+  <string name="ai_agent_mcp_confirm_text">%1$s\n参数：%2$s\n\n点「允许」授权本次调用。</string>
+  <string name="ai_agent_mcp_confirm_allow">允许</string>
+  <string name="ai_agent_mcp_confirm_deny">拒绝</string>
+
   <!-- 管理页（服务商 / MCP 的列表与编辑页） -->
   <string name="manage_add">添加</string>
   <string name="manage_custom">自定义</string>

@@ -86,6 +86,11 @@ public final class FileDeleteTool extends BaseTool {
         for (String path : paths) {
             try {
                 File target = FileToolPathPolicy.resolve(context, path);
+                // 拒绝删除工作区根目录本身：`paths:["."]` 会把整个项目（含 .git）一次删掉。
+                if (target.equals(new File(context.getHomePath()).getCanonicalFile())) {
+                    errors.add("拒绝删除工作区根目录: " + path);
+                    continue;
+                }
                 if (!target.exists()) {
                     errors.add(ToolMessages.format(ToolMessages.FILE_DELETE_PATH_NOT_FOUND, path));
                     continue;
@@ -152,6 +157,13 @@ public final class FileDeleteTool extends BaseTool {
     }
 
     private void deleteRecursive(File file) throws java.io.IOException {
+        // 符号链接只删除链接本身，不跟随目标（目标可能在工作区外）。
+        if (FileToolPathPolicy.isSymlink(file)) {
+            if (!file.delete()) {
+                throw new java.io.IOException("Unable to delete " + file.getPath());
+            }
+            return;
+        }
         if (file.isDirectory()) {
             File[] children = file.listFiles();
             if (children != null) {

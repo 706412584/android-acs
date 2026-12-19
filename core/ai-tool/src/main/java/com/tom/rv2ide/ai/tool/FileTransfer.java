@@ -35,9 +35,8 @@ import java.io.OutputStream;
  * 内部存储与外部存储就是两个文件系统），且失败时不告诉你原因（只返回 false）。
  * 因此移动先试 rename，失败再退回「复制 + 删除源」。
  *
- * <p><b>符号链接</b>：只处理普通文件与目录。遇到符号链接按「指向的目标」复制内容，
- * 不复制链接本身——AI 工具不应在用户工作区里制造链接，那会让后续的路径策略判断
- * 出现「canonical 路径在 workspace 外」的误判。
+ * <p><b>符号链接</b>：只处理普通文件与目录。递归遇到符号链接时**跳过**（不复制内容）、
+ * 删除时只删链接本身不跟随——否则链接目标可能在项目外，递归遍历会绕过工作区边界。
  */
 final class FileTransfer {
 
@@ -135,8 +134,9 @@ final class FileTransfer {
       if (!overwrite) {
         return Outcome.fail(ToolMessages.format(ToolMessages.FILE_MOVE_TARGET_EXISTS, target.getPath()));
       }
-      // 目标是非空目录时 deleteRecursively 会删掉里面的所有东西——这是用户没同意的范围
-      if (target.isDirectory() && !source.isDirectory()) {
+      // 目标已存在且为目录：覆盖会递归删掉整个目录树（对 file_copy 来说是无确认的删除）。
+      // 一律拒绝——需要替换目录时先显式删除（有确认门）再移动/复制。
+      if (target.isDirectory()) {
         return Outcome.fail(ToolMessages.format(
             ToolMessages.FILE_MOVE_TARGET_IS_DIRECTORY, target.getPath()));
       }
@@ -147,8 +147,11 @@ final class FileTransfer {
     return null;
   }
 
-  /** 递归复制；返回复制的条目数。 */
+  /** 递归复制；返回复制的条目数。符号链接不跟随、跳过（目标可能在工作区之外）。 */
   private static int copyRecursive(File source, File target, int[] counter) throws IOException {
+    if (FileToolPathPolicy.isSymlink(source)) {
+      return counter[0];
+    }
     if (++counter[0] > MAX_ENTRIES) {
       throw new IOException("too many entries (>" + MAX_ENTRIES
           + "); refusing to copy a directory this large");
@@ -188,8 +191,11 @@ final class FileTransfer {
     return counter[0];
   }
 
-  /** 递归删除；返回是否删干净。 */
+  /** 递归删除；返回是否删干净。符号链接只删除链接本身，不跟随目标。 */
   static boolean deleteRecursive(File file) {
+    if (FileToolPathPolicy.isSymlink(file)) {
+      return file.delete();
+    }
     if (!file.exists()) {
       return true;
     }

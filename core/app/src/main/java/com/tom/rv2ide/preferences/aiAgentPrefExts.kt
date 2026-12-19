@@ -659,6 +659,7 @@ private class CapabilitiesPage(
     addPreference(SkillsPreference())
     addPreference(MemoriesPreference())
     addPreference(McpServersPreference())
+    addPreference(McpServerPreference())
     addPreference(CodeGraphPreference())
     addPreference(RedteamPreference())
   }
@@ -3119,6 +3120,49 @@ private class McpServersPreference(
     com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.start(
         preference.context,
         com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.SECTION_MCP)
+    return true
+  }
+}
+
+/**
+ * 对外 MCP 服务（本应用作为 MCP server）设置入口。
+ *
+ * <p>与 [McpServersPreference]（本应用作为客户端去连别人）方向相反：这里开放的是
+ * 让外部 AI 客户端经 MCP 调用本应用的构建 / SDK / git 工具。默认关闭、仅本机回环；
+ * 点击进入管理页改端口、令牌与局域网开关。
+ */
+@Parcelize
+private class McpServerPreference(
+    override val key: String = "mcp_server_service",
+    override val title: Int = R.string.ai_agent_mcp_server_title,
+    override val summary: Int? = R.string.ai_agent_mcp_server_summary,
+) : BasePreference() {
+
+  override fun onCreatePreference(context: Context): Preference {
+    val prefs = com.tom.rv2ide.artificial.agent.mcp.McpServerPrefs(context)
+    val controller = com.tom.rv2ide.artificial.agent.mcp.McpServerController.getInstance(context)
+    return androidx.preference.Preference(context).apply {
+      key = "mcp_server_service"
+      title = context.getString(R.string.ai_agent_mcp_server_title)
+      summary =
+          if (!prefs.isEnabled) {
+            context.getString(R.string.ai_agent_mcp_server_summary)
+          } else if (controller.isRunning) {
+            context.getString(R.string.ai_agent_mcp_server_running) +
+                " · " +
+                controller.getBoundHost() +
+                ":" +
+                controller.getBoundPort()
+          } else {
+            context.getString(R.string.ai_agent_mcp_server_stopped)
+          }
+    }
+  }
+
+  override fun onPreferenceClick(preference: Preference): Boolean {
+    com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.start(
+        preference.context,
+        com.tom.rv2ide.artificial.agent.manage.AssistantManageActivity.SECTION_MCP_SERVER)
     return true
   }
 }

@@ -558,6 +558,10 @@ public final class GrepTool extends BaseTool {
         if (filesScanned >= MAX_FILES_SCANNED) {
           return;
         }
+        // 不跟随符号链接：链接目标可能在项目外（见 FileToolPathPolicy.isSymlink）。
+        if (FileToolPathPolicy.isSymlink(item)) {
+          continue;
+        }
         String name = item.getName();
         if (item.isDirectory()) {
           if (!name.startsWith(".") && !EXCLUDED_DIRS.contains(name)) {

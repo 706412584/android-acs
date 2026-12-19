@@ -113,6 +113,10 @@ public final class GlobTool extends BaseTool {
             if (results.size() >= MAX_RESULTS) {
                 return;
             }
+            // 不跟随符号链接：链接目标可能在项目外（见 FileToolPathPolicy.isSymlink）。
+            if (FileToolPathPolicy.isSymlink(item)) {
+                continue;
+            }
             String name = item.getName();
             String relative = parentPath.length() == 0 ? name : parentPath + "/" + name;
             if (item.isDirectory()) {

@@ -332,6 +332,10 @@ public final class DiagnosticsTool extends BaseTool {
         if (found.size() >= limit) {
           break;
         }
+        // 不跟随符号链接：链接目标可能在项目外（见 FileToolPathPolicy.isSymlink）。
+        if (FileToolPathPolicy.isSymlink(child)) {
+          continue;
+        }
         if (child.isDirectory()) {
           if (!SKIP_DIRS.contains(child.getName()) && !child.getName().startsWith(".")) {
             queue.add(child);

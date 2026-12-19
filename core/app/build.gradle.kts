@@ -662,6 +662,8 @@ dependencies {
   implementation(projects.core.aiProtocol)
   implementation(projects.core.aiTool)
   implementation(projects.core.aiAgent)
+  // 对外 MCP server（纯 Java 的协议 + HTTP 传输层，可 JVM 单测）。
+  implementation(projects.core.mcpServer)
   // Ubuntu（proot）容器运行时与 proot 二进制，与独立助手共用一份实现。
   implementation(projects.proot)
   implementation(projects.core.projectdata)

@@ -349,6 +349,19 @@ class IDEApplication : TermuxApplication() {
 
     // DISABLED: Plugin system completely disabled to prevent Tooling API issues
     // initializePluginSystem()
+
+    // 对外 MCP 服务：默认关闭；若用户已开启，进程启动时在后台恢复监听。
+    // 放后台线程：控制器会拿 orchestrator 并装配工具注册表，不应占主线程。
+    Thread(
+            {
+              runCatching {
+                    com.tom.rv2ide.artificial.agent.mcp.McpServerController.getInstance(this)
+                        .applyFromPrefs()
+                  }
+                  .onFailure { log.warn("MCP server restore failed", it) }
+            },
+            "mcp-server-boot")
+        .start()
   }
 
   /**

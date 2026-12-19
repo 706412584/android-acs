@@ -421,6 +421,10 @@ public final class FileReadTool extends BaseTool {
                 builder.append(ToolMessages.FILE_READ_DIR_TRUNCATED);
                 return;
             }
+            // 不跟随符号链接：链接目标可能在项目外（见 FileToolPathPolicy.isSymlink）。
+            if (FileToolPathPolicy.isSymlink(item)) {
+                continue;
+            }
             String relative = parentPath.length() == 0 ? item.getName() : parentPath + "/" + item.getName();
             if (item.isDirectory()) {
                 builder.append("[DIR]  ").append(relative).append("/\n");
