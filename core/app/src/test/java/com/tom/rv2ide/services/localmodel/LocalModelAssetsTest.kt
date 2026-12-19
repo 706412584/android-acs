@@ -2,8 +2,11 @@ package com.tom.rv2ide.services.localmodel
 
 import com.tom.rv2ide.ai.protocol.ModelCancellationToken
 import com.tom.rv2ide.services.localmodel.assets.LocalModelAsset
+import com.tom.rv2ide.services.localmodel.assets.LocalModelBundle
+import com.tom.rv2ide.services.localmodel.assets.LocalModelBundleFile
 import com.tom.rv2ide.services.localmodel.assets.LocalModelCatalog
 import com.tom.rv2ide.services.localmodel.assets.LocalModelFiles
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import com.tom.rv2ide.services.localmodel.contract.LocalModelTarget
 import com.tom.rv2ide.services.localmodel.preflight.LocalModelPreflight
 import com.tom.rv2ide.services.localmodel.preflight.LocalModelPreflight.Block
@@ -33,7 +36,7 @@ class LocalModelAssetsTest {
   }
   private val gib = 1L shl 30
   private val device = LocalModelPreflight.Device(true, 32 * gib, 28 * gib, gib, false,
-      40 * gib, null, emptyList(), 4, null)
+      40 * gib, null, emptyList(), 4, null, LocalModelPreflight.CpuVariant.I8MM)
 
   @Test fun interruptedTransferUsesExactRangeAndStrongTag() {
     val first = Reply(200, body.copyOf(5), mapOf("Content-Length" to "${body.size}", "ETag" to "\"one\""))
@@ -112,13 +115,14 @@ class LocalModelAssetsTest {
 
   @Test fun shippedModelsUseDeviceLimitsInsteadOfCatalogGates() {
     assertEquals(setOf("0.6B", "1.7B"), catalog.filterNot { it.experimental }.map { it.parameters }.toSet())
-    assertEquals(setOf("4B", "8B", "14B", "32B"), catalog.filter { it.experimental }.map { it.parameters }.toSet())
+    assertEquals(setOf("4B", "8B", "14B", "32B", "35B"), catalog.filter { it.experimental }.map { it.parameters }.toSet())
     for (model in catalog) {
       val check = LocalModelPreflight.assess(model, device, model.bytes, 0)
       assertNull(model.name, check.installBlock)
       assertNull(model.name, check.startBlock)
       assertEquals(check, LocalModelPreflight.assess(model.copy(experimental = !model.experimental), device, model.bytes, 0))
-      if (model.experimental) assertFalse(model.allowReadTool)
+      // 是否实验性只影响提示，不再收回 file_read。
+      assertTrue(model.name, model.allowReadTool)
     }
   }
 
@@ -168,6 +172,14 @@ class LocalModelAssetsTest {
     assertEquals(0.1..0.2, LocalModelPreflight.secondsPerToken(5.0, 10.0))
   }
 
+  @Test fun cpuVariantFallsBackFromFeatureLine() {
+    assertEquals(LocalModelPreflight.CpuVariant.GENERIC, LocalModelPreflight.classifyCpuFeatures(null))
+    assertEquals(LocalModelPreflight.CpuVariant.GENERIC, LocalModelPreflight.classifyCpuFeatures("fp asimd aes"))
+    assertEquals(LocalModelPreflight.CpuVariant.DOTPROD, LocalModelPreflight.classifyCpuFeatures("fp asimd asimddp asimdhp"))
+    assertEquals(LocalModelPreflight.CpuVariant.I8MM, LocalModelPreflight.classifyCpuFeatures("fp asimd asimddp asimdhp i8mm"))
+    assertEquals(LocalModelPreflight.CpuVariant.GENERIC, LocalModelPreflight.classifyCpuFeatures("i8mm asimddp"))
+  }
+
   @Test fun estimateRequiresSameDeviceRuntimeAndModelProfile() {
     val chip = LocalModelPreflight.Device(true, 0, 0, 0, false, 0, "Snapdragon 855 (SKW-A0)",
         listOf(4 to 1785600L, 3 to 2419200L, 1 to 2841600L).map { (cores, peak) ->
@@ -189,10 +201,123 @@ class LocalModelAssetsTest {
 
   @Test fun rejectsUnlistedRedirectHostsAndCleartext() {
     assertTrue(LocalModelFiles.allowedSource(URI("https://us.aws.cdn.hf.co/model")))
+    assertTrue(LocalModelFiles.allowedSource(URI("https://hf-mirror.com/owner/repo/resolve/x/base.gguf")))
     assertFalse(LocalModelFiles.allowedSource(URI("https://huggingface.co.example.org/model")))
+    assertFalse(LocalModelFiles.allowedSource(URI("https://hf-mirror.com.example.org/model")))
+    assertFalse(LocalModelFiles.allowedSource(URI("http://hf-mirror.com/model")))
     assertFalse(LocalModelFiles.allowedSource(URI("http://huggingface.co/model")))
     assertFalse(LocalModelFiles.allowedSource(URI("https://user@huggingface.co/model")))
   }
+
+  @Test fun edge0CatalogIsADirectoryBundleWithPinnedFiles() {
+    val model = catalog.single { it.format == LocalModelFormat.EDGE0 }
+    val bundle = requireNotNull(model.bundle)
+    assertEquals("35B", model.parameters)
+    assertEquals("Qwen3.6-35B-A3B", model.baseModel)
+    assertTrue(model.name.contains("Qwen"))
+    assertEquals(21_950_688_278L, model.bytes)
+    assertEquals(9, bundle.files.size)
+    assertEquals(model.bytes, bundle.files.sumOf { it.bytes })
+    assertEquals("base.gguf", bundle.files.last().path)
+    assertEquals(32768, model.target.contextTokens)
+    val base = bundle.files.last()
+    assertEquals(listOf(
+        "https://huggingface.co/WWRJ-2025/Edge0-35B-IRIDIS/resolve/${bundle.revision}/base.gguf",
+        "https://hf-mirror.com/WWRJ-2025/Edge0-35B-IRIDIS/resolve/${bundle.revision}/base.gguf"),
+        bundle.sources(base).map { it.toASCIIString() })
+  }
+
+  @Test fun edge0EightBUsesOfficialBaseAndAdapterGGUF() {
+    val model = catalog.single { it.target.id == "edge0-8b-a1b-preview" }
+    assertEquals(LocalModelFormat.GGUF_BUNDLE, model.format)
+    assertEquals("Ling-3.0-tiny", model.baseModel)
+    assertEquals(5_015_665_632L, model.bytes)
+    assertEquals(32768, model.target.contextTokens)
+    val bundle = requireNotNull(model.bundle)
+    assertEquals("edge0-8b.gguf", bundle.baseFile)
+    assertEquals("lora_edge0_8b-gguf.gguf", bundle.adapterFile)
+    assertEquals(2, bundle.files.size)
+    assertEquals(model.bytes, bundle.files.sumOf { it.bytes })
+    val check = LocalModelPreflight.assess(model, device, model.bytes, 0)
+    assertNull(check.installBlock)
+    assertNull(check.startBlock)
+  }
+
+  @Test fun edge0BundleDownloadsAllFilesWithAggregateProgress() {
+    val first = "first-file".toByteArray()
+    val second = "secondfile".toByteArray()
+    val asset = bundleAsset("first.gguf" to first, "second.gguf" to second)
+    val progress = mutableListOf<Pair<Long, Long>>()
+    val files = files(Reply(200, first), Reply(200, second))
+    val directory = files.download(asset, ModelCancellationToken(), { true }) { sent, total ->
+      progress += sent to total
+    }
+    assertArrayEquals(first, File(directory, "first.gguf").readBytes())
+    assertArrayEquals(second, File(directory, "second.gguf").readBytes())
+    assertTrue(files.installed(asset))
+    assertNotNull(files.verified(asset) { false })
+    assertEquals(0L, files.remaining(asset))
+    assertEquals(asset.bytes, progress.last().first)
+    assertEquals(asset.bytes, progress.last().second)
+    files.delete(asset)
+    assertFalse(files.installed(asset))
+    assertFalse(directory.exists())
+  }
+
+  @Test fun edge0BundleKeepsPartialAndRejectsWrongDigest() {
+    val first = "first-file".toByteArray()
+    val second = "secondfile".toByteArray()
+    val asset = bundleAsset("first.gguf" to first, "second.gguf" to second)
+    val directory = File(directory.root, asset.target.id).apply { mkdirs() }
+    File(directory, "first.gguf.part").writeBytes(first)
+    assertEquals(asset.bytes - first.size, files(Reply(200, byteArrayOf())).remaining(asset))
+
+    val wrong = second.copyOf().apply { this[lastIndex] = 0 }
+    val broken = files(Reply(200, wrong))
+    assertThrows(IOException::class.java) {
+      broken.download(asset, ModelCancellationToken(), { true }) { _, _ -> }
+    }
+    assertArrayEquals(first, File(directory, "first.gguf").readBytes())
+    assertFalse(File(directory, "second.gguf").exists())
+    assertFalse(broken.installed(asset))
+  }
+
+  @Test fun bundleDownloadFallsBackToHuggingFaceMirror() {
+    val content = "first-file".toByteArray()
+    val asset = bundleAsset("first.gguf" to content)
+    val attempted = mutableListOf<String>()
+    val files = LocalModelFiles(directory.root) { uri ->
+      attempted += uri.toASCIIString()
+      if (attempted.size == 1) Blocked() else Reply(200, content)
+    }
+    val directory = files.download(asset, ModelCancellationToken(), { true }) { _, _ -> }
+    assertArrayEquals(content, File(directory, "first.gguf").readBytes())
+    assertEquals(2, attempted.size)
+    assertTrue(attempted[0], attempted[0].startsWith("https://huggingface.co/"))
+    assertEquals(attempted[0].replace("huggingface.co", "hf-mirror.com"), attempted[1])
+  }
+
+  @Test fun edge0PreflightRequiresI8mmAndUsesStreamingMemoryBudget() {
+    val model = catalog.single { it.format == LocalModelFormat.EDGE0 }
+    val generic = device.copy(cpuVariant = LocalModelPreflight.CpuVariant.GENERIC)
+    assertEquals(Block.CPU, LocalModelPreflight.assess(model, generic, model.bytes, 0).installBlock)
+    val check = LocalModelPreflight.assess(model, device, model.bytes, 0)
+    assertNull(check.installBlock)
+    assertNull(check.startBlock)
+    assertEquals(6L * gib, check.requiredRam)
+  }
+
+  private fun bundleAsset(vararg entries: Pair<String, ByteArray>): LocalModelAsset {
+    val bundleFiles = entries.map { (path, bytes) -> LocalModelBundleFile(path, bytes.size.toLong(), sha256(bytes)) }
+    return asset.copy(
+        target = LocalModelTarget("edge0-fixture", bundleFiles.last().sha256, "acs-edge0-fixture", 32768),
+        bytes = bundleFiles.sumOf { it.bytes },
+        format = LocalModelFormat.EDGE0,
+        bundle = LocalModelBundle("owner/repo", "a".repeat(40), bundleFiles))
+  }
+
+  private fun sha256(bytes: ByteArray) =
+      MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
   private fun files(vararg replies: Reply): LocalModelFiles {
     val remaining = replies.iterator()
@@ -210,7 +335,7 @@ class LocalModelAssetsTest {
   private fun rangeReply(offset: Int, tag: String) = Reply(206, body.copyOfRange(offset, body.size),
       mapOf("Content-Range" to "bytes $offset-${body.lastIndex}/${body.size}", "ETag" to tag))
 
-  private class Reply(
+  private open class Reply(
       private val status: Int,
       private val bytes: ByteArray = byteArrayOf(),
       private val headers: Map<String, String> = emptyMap(),
@@ -223,5 +348,10 @@ class LocalModelAssetsTest {
     override fun connect() = Unit
     override fun disconnect() = Unit
     override fun usingProxy() = false
+  }
+
+  /** 模拟被网络阻断的源：连接阶段直接失败。 */
+  private class Blocked : Reply(200) {
+    override fun getResponseCode(): Int = throw IOException("直连不可用")
   }
 }

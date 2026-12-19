@@ -14,7 +14,7 @@
       "hfRevision": "50968a4468ef4233ed78cd7c3de230dd1d61a56b", "msRevision": "6091bc857fe0dffa19c581a7ccc7def1b126ff54",
       "license": "https://huggingface.co/Qwen/Qwen3-0.6B/blob/c1899de289a04d12100db370d81485cdf75e47ca/LICENSE",
       "bytes": 396705472, "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
-      "kvBytesPerTokenF16": 114688, "experimental": false, "allowReadTool": false
+      "kvBytesPerTokenF16": 114688, "experimental": false, "allowReadTool": true
     },
     {
       "id": "qwen3-4b-q4-k-m", "name": "Qwen3-4B", "parameters": "4B",
@@ -22,7 +22,7 @@
       "hfRevision": "bc640142c66e1fdd12af0bd68f40445458f3869b", "msRevision": "8cca206c792af04f8d452368bd30b43ec18007f1",
       "license": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/bc640142c66e1fdd12af0bd68f40445458f3869b/LICENSE",
       "bytes": 2497280256, "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
-      "kvBytesPerTokenF16": 147456, "experimental": true, "allowReadTool": false
+      "kvBytesPerTokenF16": 147456, "experimental": true, "allowReadTool": true
     },
     {
       "id": "qwen3-8b-q4-k-m", "name": "Qwen3-8B", "parameters": "8B",
@@ -30,7 +30,7 @@
       "hfRevision": "7c41481f57cb95916b40956ab2f0b139b296d974", "msRevision": "c38f9307f3d23c914614557de83d66c0104f942c",
       "license": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/7c41481f57cb95916b40956ab2f0b139b296d974/LICENSE",
       "bytes": 5027783488, "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
-      "kvBytesPerTokenF16": 147456, "experimental": true, "allowReadTool": false
+      "kvBytesPerTokenF16": 147456, "experimental": true, "allowReadTool": true
     },
     {
       "id": "qwen3-14b-q4-k-m", "name": "Qwen3-14B", "parameters": "14B",
@@ -38,7 +38,7 @@
       "hfRevision": "530227a7d994db8eca5ab5ced2fb692b614357fd", "msRevision": "4195fe4e5e948e7d4c63e2eaa672a3a8338b4b8b",
       "license": "https://huggingface.co/Qwen/Qwen3-14B-GGUF/blob/530227a7d994db8eca5ab5ced2fb692b614357fd/LICENSE",
       "bytes": 9001752960, "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
-      "kvBytesPerTokenF16": 163840, "experimental": true, "allowReadTool": false
+      "kvBytesPerTokenF16": 163840, "experimental": true, "allowReadTool": true
     },
     {
       "id": "qwen3-32b-q4-k-m", "name": "Qwen3-32B", "parameters": "32B",
@@ -46,7 +46,43 @@
       "hfRevision": "938a7432affaec9157f883a87164e2646ae17555", "msRevision": "7bd9b0147e1ea387abb1a27b35f0be79bfef5f99",
       "license": "https://huggingface.co/Qwen/Qwen3-32B-GGUF/blob/938a7432affaec9157f883a87164e2646ae17555/LICENSE",
       "bytes": 19762149024, "sha256": "efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689",
-      "kvBytesPerTokenF16": 262144, "experimental": true, "allowReadTool": false
+      "kvBytesPerTokenF16": 262144, "experimental": true, "allowReadTool": true
+    },
+    {
+      "id": "edge0-8b-a1b-preview", "name": "Edge0 8B-A1B（Ling 3.0）", "parameters": "8B",
+      "publisher": "Edge0", "format": "gguf-bundle", "repo": "cipher-000/edge0-8b-a1b-gguf",
+      "revision": "528d32a1c36b47a4bd2db664f3736a44a386cda3",
+      "baseModel": "Ling-3.0-tiny",
+      "license": "https://huggingface.co/Edge0/Edge0-8B-A1B-preview",
+      "bytes": 5015665632, "sha256": "e296dfab87a27376002b9478fff806c0b118221b41f30059e01dfdfdff987ff6",
+      "kvBytesPerTokenF16": 8448, "contextTokens": 32768, "quantization": "int4",
+      "experimental": true, "allowReadTool": true,
+      "baseFile": "edge0-8b.gguf", "adapterFile": "lora_edge0_8b-gguf.gguf",
+      "files": [
+        {"path": "edge0-8b.gguf", "bytes": 5000150112, "sha256": "e296dfab87a27376002b9478fff806c0b118221b41f30059e01dfdfdff987ff6"},
+        {"path": "lora_edge0_8b-gguf.gguf", "bytes": 15515520, "sha256": "a7a2da7076a5f599b45556a4177ac8b4a57a9d6c59c2424f4ead17c64345f3ae"}
+      ]
+    },
+    {
+      "id": "edge0-35b-a3b-preview", "name": "Edge0 35B-A3B（Qwen3.6）", "parameters": "35B",
+      "publisher": "Edge0", "format": "edge0", "repo": "WWRJ-2025/Edge0-35B-IRIDIS",
+      "baseModel": "Qwen3.6-35B-A3B",
+      "revision": "5d2442a3b5c94cfaab5c0b7e88422b629bbe6596",
+      "license": "https://huggingface.co/Edge0/Edge0-35B-A3B-preview",
+      "bytes": 21950688278, "sha256": "ffaf355b0ca34f38bce31abd9955d4c09d108fbacfc350cbe7dd62fa4c0f97f9",
+      "kvBytesPerTokenF16": 1, "contextTokens": 32768, "quantization": "4-bit",
+      "experimental": true, "allowReadTool": true,
+      "files": [
+        {"path": "assets.tsv", "bytes": 803, "sha256": "25400e8362ac2d00ae81c042942df35c58cc7e348bf770a405140abce7385019"},
+        {"path": "model.json", "bytes": 57, "sha256": "87884a4aed02c6db1b8ca810fc2bc808733f5fc19997ba6ca6f15e4ac9ff254e"},
+        {"path": "generation_config.json", "bytes": 202, "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e"},
+        {"path": "chat_template.jinja", "bytes": 7764, "sha256": "e84f32a23fdda27689f868aa4a1a5621f41133e51a48d7f3efcbea2839574259"},
+        {"path": "provenance.json", "bytes": 6685, "sha256": "fe0d9701a696f7eb4b2c24160deb84ec0c0d051fa30617fe5d877a0d6a56f7ae"},
+        {"path": "tokenizer.json", "bytes": 19989343, "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"},
+        {"path": "lora.gguf", "bytes": 42433536, "sha256": "caa1df4a9393ec69d31a70d9eefee46276fd8744d3f8871515d9be6a2ce8e38e"},
+        {"path": "prerouter.gguf", "bytes": 138419360, "sha256": "7d2cb29d9989407e780e0ca4c25c72e9e69dd8ea11c12609975316fae57f9912"},
+        {"path": "base.gguf", "bytes": 21749830528, "sha256": "ffaf355b0ca34f38bce31abd9955d4c09d108fbacfc350cbe7dd62fa4c0f97f9"}
+      ]
     }
   ]
 }

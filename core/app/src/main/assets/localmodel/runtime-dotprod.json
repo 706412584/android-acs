@@ -1,0 +1,11 @@
+{
+  "package": "acs-llama-server-dotprod",
+  "version": "1.1.1-1+acs1",
+  "architecture": "aarch64",
+  "minSdk": 26,
+  "sourceCommit": "1579b02545274244eb159d204218d8dfab37baf0",
+  "file": "acs-llama-server-dotprod_1.1.1-1+acs1_aarch64.deb",
+  "bytes": 3782244,
+  "sha256": "d256b8edab4a561add2e9cfefffb5e14fce392d093d263609ba04c259784f4c7",
+  "executableSha256": "f68e5b36db9e58dcb08e47390e5a1fb2c5969c6e1ff4bf289c38ea909ed12920"
+}

@@ -2,6 +2,7 @@ package com.tom.rv2ide.services.localmodel.runtime
 
 import com.tom.rv2ide.ai.protocol.ModelCancellationToken
 import com.tom.rv2ide.ai.protocol.ModelConfig
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint
 import com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget
 import java.io.File
@@ -50,7 +51,8 @@ internal class LocalModelRuntime(
 
   fun start(
       executable: File, model: File, target: LocalModelRunTarget, options: LocalModelLaunchOptions,
-      cancellation: ModelCancellationToken,
+      cancellation: ModelCancellationToken, format: LocalModelFormat = LocalModelFormat.GGUF,
+      lora: File? = null,
   ): Session {
     val cancelled = cancellation::isCancelled
     if (cancelled()) throw CancellationException()
@@ -65,7 +67,10 @@ internal class LocalModelRuntime(
     val keyPath = createKeyFile(directory).toPath()
     try {
       keyPath.toFile().writeText("$key\n")
-      val builder = ProcessBuilder(options.argv(executable, model, target.model, keyPath.toFile()))
+      val command = if (format == LocalModelFormat.EDGE0)
+        options.edge0Argv(executable, model, target.model, keyPath.toFile())
+      else options.argv(executable, model, target.model, keyPath.toFile(), lora)
+      val builder = ProcessBuilder(command)
           .directory(directory).redirectErrorStream(true)
       builder.environment().apply {
         clear()
@@ -82,7 +87,7 @@ internal class LocalModelRuntime(
       val stopDuringStartup = Runnable { runCatching { process.destroy() } }
       cancellation.onCancel(stopDuringStartup)
       try {
-        return awaitReady(process, key, keyPath, target, options.decodeThreads, cancellation)
+        return awaitReady(process, key, keyPath, target, options.decodeThreads, cancellation, format)
       } finally {
         cancellation.removeOnCancel(stopDuringStartup)
       }
@@ -95,7 +100,8 @@ internal class LocalModelRuntime(
   }
 
   private fun awaitReady(process: Process, key: String, keyPath: java.nio.file.Path,
-      target: LocalModelRunTarget, threads: Int, cancellation: ModelCancellationToken): Session {
+      target: LocalModelRunTarget, threads: Int, cancellation: ModelCancellationToken,
+      format: LocalModelFormat): Session {
     val bound = AtomicBoolean(false)
     val bindFailed = AtomicBoolean(false)
     // 只提取本子进程的绑定信号，不保存 stdout。
@@ -103,14 +109,17 @@ internal class LocalModelRuntime(
       runCatching {
         process.inputStream.bufferedReader().useLines { lines ->
           lines.forEach { line ->
-            if (line.endsWith(": listening on ${LocalModelEndpoint.ORIGIN}")) bound.set(true)
+            if (if (format == LocalModelFormat.EDGE0) {
+                  line.contains("Listening: ${LocalModelEndpoint.ORIGIN} model=")
+                } else line.endsWith(": listening on ${LocalModelEndpoint.ORIGIN}")) bound.set(true)
             if (line.contains("couldn't bind HTTP server socket")) bindFailed.set(true)
           }
         }
       }
     }, "acs-llama-output").apply { isDaemon = true; start() }
 
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
+    // Edge0 首次加载 21.9GB 资产并预热比 llama 运行时慢。
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(if (format == LocalModelFormat.EDGE0) 300 else 120)
     fun checkStarting() {
       if (cancellation.isCancelled) throw CancellationException()
       if (bindFailed.get()) throw IOException("本地模型端口已被占用，未接管现有服务。")
@@ -129,7 +138,8 @@ internal class LocalModelRuntime(
     // 绑定成功时 llama-server 已读取 key-file；服务运行期间不再保留凭据文件。
     Files.deleteIfExists(keyPath)
     while (true) {
-      val health = probe("/health", null, null, 1_000)
+      // Edge0 在配置了 API key 后连回环健康检查也要鉴权（本仓库打的补丁）。
+      val health = probe("/health", key.takeIf { format == LocalModelFormat.EDGE0 }, null, 1_000)
       if (health?.status == 200 && JSONObject(health.body).optString("status") == "ok") break
       if (health != null && health.status != 503) throw IOException("内置模型健康检查失败。")
       process.waitFor(250, TimeUnit.MILLISECONDS)
@@ -145,10 +155,13 @@ internal class LocalModelRuntime(
     if (probe("/v1/chat/completions", null, "{}", 2_000)?.status != 401) {
       throw IOException("内置模型未通过回环鉴权检查。")
     }
-    val counted = probe("/v1/chat/completions/input_tokens", key, chat, 2_000)
-    val inputTokens = counted?.takeIf { it.status == 200 }?.let { JSONObject(it.body).optInt("input_tokens") } ?: 0
-    if (inputTokens !in 1..(target.model.contextTokens - 12)) {
-      throw IOException("内置模型未通过输入长度检查。")
+    // Edge0 没有 llama.cpp 的 OpenAI 预算端点；上下文长度由服务端在请求时校验。
+    if (format != LocalModelFormat.EDGE0) {
+      val counted = probe("/v1/chat/completions/input_tokens", key, chat, 2_000)
+      val inputTokens = counted?.takeIf { it.status == 200 }?.let { JSONObject(it.body).optInt("input_tokens") } ?: 0
+      if (inputTokens !in 1..(target.model.contextTokens - 12)) {
+        throw IOException("内置模型未通过输入长度检查。")
+      }
     }
     val smoke = probe("/v1/chat/completions", key, chat, 90_000)
     val reply = smoke?.takeIf { it.status == 200 }?.let { JSONObject(it.body).optJSONArray("choices") }

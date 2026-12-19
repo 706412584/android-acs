@@ -65,6 +65,9 @@ public final class GrepTool extends BaseTool {
   /** 可选的 ripgrep 加速后端；null = 无（纯进程内，历史行为）。 */
   private final RgBackend rg;
 
+  /** 只精简本机文本模型看到的说明；参数、权限和执行路径与默认工具共用。 */
+  private final boolean compactSchema;
+
   /** 单次返回给模型的行数上限（content 模式下是行，其它模式是条目）。 */
   private static final int DEFAULT_HEAD_LIMIT = 250;
 
@@ -103,7 +106,17 @@ public final class GrepTool extends BaseTool {
 
   /** 注入 ripgrep 加速后端；不可用时 GrepTool 自动回退进程内实现。 */
   public GrepTool(RgBackend rg) {
+    this(rg, false);
+  }
+
+  private GrepTool(RgBackend rg, boolean compactSchema) {
     this.rg = rg;
+    this.compactSchema = compactSchema;
+  }
+
+  /** 本机文本模型用：短英文说明、去掉逐参数说明；参数名、类型、必填项和执行不变。 */
+  public static GrepTool forManagedLocal(RgBackend rg) {
+    return new GrepTool(rg, true);
   }
 
   @Override
@@ -113,6 +126,10 @@ public final class GrepTool extends BaseTool {
 
   @Override
   public String getDescription() {
+    if (compactSchema) {
+      return "Search file contents by Java regex (not glob). path defaults to the project root; "
+          + "glob filters file names; output_mode: files_with_matches (default), content or count.";
+    }
     return "用正则表达式搜索文件内容（在进程内执行，不依赖设备上的 grep）。"
         + "与 glob 的分工：glob 按文件名找文件，本工具按内容找。"
         + "搜索代码符号的定义/引用请优先用 codegraph（更快更准）；"
@@ -147,7 +164,7 @@ public final class GrepTool extends BaseTool {
       modeHint.append("\n- ").append(e.getKey()).append(": ").append(e.getValue());
     }
 
-    return new JSONObject()
+    JSONObject schema = new JSONObject()
         .put("type", "object")
         .put(
             "properties",
@@ -216,6 +233,15 @@ public final class GrepTool extends BaseTool {
                         .put("type", "number")
                         .put("description", "跳过前 N 行/条目后再取（相当于 | tail -n +N | head -N）。默认 0")))
         .put("required", new org.json.JSONArray().put("pattern"));
+    if (compactSchema) stripPropertyDescriptions(schema);
+    return schema;
+  }
+
+  private static void stripPropertyDescriptions(JSONObject schema) throws org.json.JSONException {
+    JSONObject properties = schema.getJSONObject("properties");
+    for (java.util.Iterator<String> keys = properties.keys(); keys.hasNext(); ) {
+      properties.getJSONObject(keys.next()).remove("description");
+    }
   }
 
   @Override

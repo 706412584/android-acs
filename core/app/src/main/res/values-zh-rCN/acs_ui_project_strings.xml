@@ -103,6 +103,7 @@
   <string name="acs_local_disk_needed">尚需下载：%1$s · 需要可用磁盘：%2$s</string>
   <string name="acs_local_ram_needed">估计需要内存（含系统余量）：%1$s</string>
   <string name="acs_local_install_detail">完整下载：模型 %1$s · 运行时 %2$s\n会复用校验通过的文件并尽量续传。文件损坏或无法续传时可能需要重新下载整个文件。\n安装后会重新检查可用内存。内存充足时自动启动，否则保留模型，稍后可手动启动。安装不会改变当前服务商。</string>
+  <string name="acs_local_install_detail_bundled">完整下载：模型 %1$s（9 个文件，目录式资产）\n会复用校验通过的文件，并按文件续传。文件损坏时需要重新下载该文件。\n运行时随应用内置。安装后会重新检查可用内存，内存充足时自动启动，否则保留模型供稍后手动启动。</string>
   <string name="acs_local_selection_invalid">保存的内置模型不可用，请到「本地模型」重新选择。</string>
   <string name="acs_local_text_only">内置模型暂只支持文本，请移除图片附件再发送。</string>
   <string name="acs_local_managed_label">%1$s · 本机</string>
@@ -118,14 +119,20 @@
   <string name="acs_local_experimental">实验性</string>
   <string name="acs_local_experimental_detail">实验性模型尚未在 Android 设备上完成验证，即使内存充足，也可能无法启动或正常对话。</string>
   <string name="acs_local_abi_block">仅支持原生 arm64 设备及 arm64 APK。</string>
+  <string name="acs_local_cpu_block">该实验性模型需要支持 i8mm 的 ARMv8.6 CPU（骁龙 8 Gen 2 及以后）。</string>
   <string name="acs_local_disk_block">可用磁盘空间不足，请先清理存储空间。</string>
   <string name="acs_local_ram_block">设备物理内存不足，请选择更小的模型。</string>
   <string name="acs_local_ram_wait">当前可用内存不足，可以下载，暂不能启动。</string>
   <string name="acs_local_ram_start_block">当前可用内存不足，请释放内存后再启动。</string>
   <string name="acs_local_installed_not_started">安装已完成。因可用内存不足，未自动启动，请稍后手动启动。</string>
   <string name="acs_local_model_metadata">%1$s · %2$s 量化（Q4_K_M）· Apache-2.0 · %3$s</string>
+  <string name="acs_local_base_model">基础模型：%1$s</string>
   <string name="acs_local_device_metadata">%1$s 个 CPU 线程 · 可用内存 %2$s / %3$s · 可用磁盘 %4$s</string>
   <string name="acs_local_thermal_warning">设备温度较高，生成速度可能下降。</string>
+  <string name="acs_local_opencl">GPU 加速（OpenCL，实验性）</string>
+  <string name="acs_local_opencl_detail">用 GPU 运行整个模型，需要另装约 4.3 MB 的 OpenCL 运行时，下次启动模型时生效。实测 Q4_K_M 模型在 Adreno 740 上读提示更快，但生成速度只有 CPU 的约七分之一。</string>
+  <string name="acs_local_opencl_failed">%1$s
+当前开启了实验性 GPU（OpenCL）加速，可以在「本地模型」里关闭后改用 CPU 重试。</string>
   <string name="acs_local_continue_download">继续下载</string>
   <string name="acs_local_file_action_failed">无法更改模型文件，请先停服或等待当前操作结束。</string>
   <string name="acs_local_read_only">内置模式支持对话；仅在模型支持且权限允许时，读取已绑定项目内的文件。</string>

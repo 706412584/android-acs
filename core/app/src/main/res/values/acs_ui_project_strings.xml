@@ -103,6 +103,7 @@
   <string name="acs_local_disk_needed">Remaining download: %1$s · Required free storage: %2$s</string>
   <string name="acs_local_ram_needed">Estimated RAM including system reserve: %1$s</string>
   <string name="acs_local_install_detail">Full download: model %1$s · runtime %2$s\nVerified files are reused and partial downloads resume when possible. Damaged files or failed resumes may require a full download.\nAfter installation, the model starts automatically if enough RAM is available. Otherwise, it stays installed for you to start later. Installation does not change the selected provider.</string>
+  <string name="acs_local_install_detail_bundled">Full download: model %1$s (9 files, directory assets)\nVerified files are reused and partial downloads resume per file. Damaged files may need to be downloaded again.\nThe runtime is bundled with the app. After installation, the model starts automatically if enough RAM is available; otherwise it stays installed for you to start later.</string>
   <string name="acs_local_selection_invalid">The saved local model is no longer available. Re-select a model in Local models.</string>
   <string name="acs_local_text_only">The built-in model only accepts text. Remove image attachments before sending.</string>
   <string name="acs_local_managed_label">%1$s · On device</string>
@@ -118,14 +119,20 @@
   <string name="acs_local_experimental">Experimental</string>
   <string name="acs_local_experimental_detail">This experimental model has not been fully tested on Android. It may fail to start or respond even with enough RAM.</string>
   <string name="acs_local_abi_block">An arm64 device and arm64 APK are required.</string>
+  <string name="acs_local_cpu_block">This experimental model needs an ARMv8.6 CPU with i8mm (Snapdragon 8 Gen 2 or newer).</string>
   <string name="acs_local_disk_block">Not enough free storage. Free up space before installing.</string>
   <string name="acs_local_ram_block">Not enough physical RAM. Select a smaller model.</string>
   <string name="acs_local_ram_wait">You can download this model, but there is not enough available RAM to start it now.</string>
   <string name="acs_local_ram_start_block">Not enough available RAM. Free up memory before starting.</string>
   <string name="acs_local_installed_not_started">Installation complete. There was not enough available RAM to start the model. Start it manually later.</string>
   <string name="acs_local_model_metadata">%1$s · Q4_K_M by %2$s · Apache-2.0 · %3$s</string>
+  <string name="acs_local_base_model">Base model: %1$s</string>
   <string name="acs_local_device_metadata">%1$s CPU threads · %2$s of %3$s RAM available · %4$s free storage</string>
   <string name="acs_local_thermal_warning">Device heat may slow generation.</string>
+  <string name="acs_local_opencl">GPU acceleration (OpenCL, experimental)</string>
+  <string name="acs_local_opencl_detail">Runs the whole model on the GPU. Needs a separate OpenCL runtime of about 4.3 MB and takes effect the next time a model starts. On an Adreno 740 with Q4_K_M models, prompt reading was faster but generation was about one seventh of CPU speed.</string>
+  <string name="acs_local_opencl_failed">%1$s
+Experimental GPU (OpenCL) acceleration is on. Turn it off in Local models to retry on the CPU.</string>
   <string name="acs_local_continue_download">Continue download</string>
   <string name="acs_local_file_action_failed">Could not change model files. Stop the model or wait for the current operation.</string>
   <string name="acs_local_read_only">On-device mode can chat and, when available and permitted, read files in the bound project.</string>

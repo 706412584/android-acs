@@ -140,7 +140,7 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
             if (managed != null) {
                 tools = new ArrayList<>(tools);
                 tools.removeIf(tool -> !config.allowsManagedProjectRead()
-                        || !com.tom.rv2ide.ai.tool.api.ToolNames.FILE_READ.equals(tool.getName()));
+                        || !com.tom.rv2ide.ai.tool.api.ToolNames.isManagedLocalTool(tool.getName()));
                 body.put("stream_options", new JSONObject().put("include_usage", true));
             }
             if (!tools.isEmpty()) {
@@ -452,6 +452,8 @@ public final class OpenAiCompatibleProtocol extends AbstractHttpModelProtocol {
                                     ModelCancellationToken cancellationToken) throws Exception {
         if (config == null) return;
         body.put("max_tokens", config.getMaxOutputTokens());
+        // Edge0 没有 llama.cpp 的 input_tokens 端点，上下文由服务端在生成时校验。
+        if (!config.hasManagedTokenBudget()) return;
         // 和生成使用同一份消息、工具定义、模板；不用字符数冒充分词结果。
         String raw = postJson(ModelConfig.MANAGED_LOCAL_BASE_URL + "/chat/completions/input_tokens",
                 body, headers, cancellationToken, config);

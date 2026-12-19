@@ -157,12 +157,14 @@ final class AgentSessionTest {
   }
 
   @Test
-  void managedModelUsesOnlyAdvertisedStructuredRead(@TempDir Path workspace) throws Exception {
+  void managedModelUsesOnlyAdvertisedProjectTools(@TempDir Path workspace) throws Exception {
     Files.writeString(workspace.resolve("probe.txt"), "marker-for-local-test\n");
     ToolRegistry registry = fileRegistry();
+    RecordingStubTool shell = new RecordingStubTool("shell_execute");
+    registry.register(shell);
     ScriptedProtocol protocol = new ScriptedProtocol(true)
         .enqueue("", List.of(call("read1", "file_read", "{\"file_path\":\"probe.txt\",\"end_line\":1}"),
-            call("write1", "file_write", "{\"file_path\":\"not-created.txt\",\"content\":\"no\"}")))
+            call("shell1", "shell_execute", "{\"file_path\":\"not-created.txt\",\"content\":\"no\"}")))
         .enqueue("marker-for-local-test", List.of());
     ModelConfig config = ModelConfig.managedLocal("localllm", "test", "test", "test-only-key",
         "test-model", 4096, true, () -> true);
@@ -170,7 +172,8 @@ final class AgentSessionTest {
         .run(config, "rules", "read the first line", ToolContext.builder().homePath(workspace.toString()).build(),
             new ModelCancellationToken(), null);
     assertEquals(1, result.getToolCallCount());
-    assertEquals(List.of("file_read"), namesOf(protocol.receivedOptions.get(0).getTools()));
+    assertEquals(List.of("file_read", "file_write"), namesOf(protocol.receivedOptions.get(0).getTools()));
+    assertEquals(0, shell.calls);
     var reply = assertInstanceOf(ToolModelMessage.class, protocol.receivedMessages.get(1).get(3));
     assertEquals("read1", reply.getToolCallId());
     assertTrue(reply.getContent().contains("marker-for-local-test"));
@@ -191,6 +194,35 @@ final class AgentSessionTest {
     assertEquals(0, result.getToolCallCount());
     assertEquals(1, protocol.callCount);
     assertTrue(protocol.receivedOptions.get(0).getTools().isEmpty());
+  }
+
+  @Test
+  void managedToolDefinitionsStayWithinLocalBudget() throws Exception {
+    List<BaseTool> tools = List.of(FileReadTool.forManagedLocal(), new FileWriteTool(),
+        com.tom.rv2ide.ai.tool.FileEditTool.forManagedLocal(), new com.tom.rv2ide.ai.tool.GlobTool(),
+        com.tom.rv2ide.ai.tool.GrepTool.forManagedLocal(null), new com.tom.rv2ide.ai.tool.ListDirectoryTool());
+    for (BaseTool tool : tools) {
+      assertTrue(com.tom.rv2ide.ai.tool.api.ToolNames.isManagedLocalTool(tool.getName()), tool.getName());
+    }
+    int total = TokenEstimator.estimateTools(tools);
+    System.out.println("managed-tool-budget=" + total);
+    assertTrue(total <= 700, "本机模型工具定义估算 " + total + " token，超出 4K 窗口的预算");
+  }
+
+  /** 非白名单工具：记录是否被执行，用来确认本机模型拿不到它。 */
+  private static final class RecordingStubTool extends BaseTool {
+    private final String name;
+    int calls;
+
+    RecordingStubTool(String name) { this.name = name; }
+    @Override public String getName() { return name; }
+    @Override public String getDescription() { return "stub"; }
+    @Override public ToolCategory getCategory() { return ToolCategory.READ; }
+    @Override public JSONObject getParameters() { return new JSONObject(); }
+    @Override public ToolResult execute(JSONObject input, ToolContext context) {
+      calls++;
+      return ok("ran");
+    }
   }
 
   /** 最小延迟加载工具：只用于验证 tool_search 展开后进入 tools 数组。 */

@@ -72,9 +72,10 @@ class LocalModelHubTest {
     assertEquals(listOf("Q4_K_M", "Q8_0"), files.map { it.quantization })
     assertTrue(files[0].downloadUri().toString().contains("/resolve/$revision/sub/"))
     assertNotEquals(files[0].asset(28672).target, files[1].asset(28672).target)
-    assertFalse(files[0].asset(28672).allowReadTool)
+    assertTrue(files[0].asset(28672).allowReadTool)
     assertTrue(files[0].asset(28672).experimental)
-    assertEquals(listOf(files[0].downloadUri()), files[0].asset(28672).sources())
+    val hf = files[0].downloadUri()
+    assertEquals(listOf(hf, URI("https://hf-mirror.com${hf.path}")), files[0].asset(28672).sources())
   }
 
   @Test fun rejectsTraversalSplitsAndAuxiliaryFiles() {
@@ -118,7 +119,7 @@ class LocalModelHubTest {
     assertFalse(record.readText().contains("apiKey"))
   }
 
-  @Test fun sameDigestReusesBundledIdentityAndToolsAreNotGrantedByCommunity() {
+  @Test fun sameDigestReusesBundledIdentityAndTamperedAssetIsRejected() {
     val file = File(temporary.root, "community.json")
     val asset = model.asset(28672)
     val bundled = asset.copy(target = asset.target.copy(id = "built-in", alias = "acs-built-in"), community = null)
@@ -126,7 +127,7 @@ class LocalModelHubTest {
     assertEquals(bundled, catalogue.register(asset))
     assertFalse(file.exists())
     assertThrows(IllegalArgumentException::class.java) {
-      LocalModelCatalog(file, emptyList()).register(asset.copy(allowReadTool = true))
+      LocalModelCatalog(file, emptyList()).register(asset.copy(allowReadTool = false))
     }
   }
 

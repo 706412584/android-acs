@@ -69,6 +69,8 @@ public final class ModelConfig {
     private final java.util.Map<String, String> extraHeaders;
     private final java.util.function.BooleanSupplier managedLease;
     private final boolean managedProjectRead;
+    /** Edge0 等没有 llama.cpp input_tokens 端点的运行时由服务端校验上下文。 */
+    private final boolean managedTokenBudget;
 
     /**
      * 显式带上 contextSize 的构造函数。新代码请优先使用 {@link Builder}。
@@ -135,7 +137,7 @@ public final class ModelConfig {
     ) {
         this(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize,
-                groupId, slotRole, userAgent, extraHeaders, null, false);
+                groupId, slotRole, userAgent, extraHeaders, null, false, true);
     }
 
     private ModelConfig(
@@ -144,10 +146,11 @@ public final class ModelConfig {
             boolean compressionModelEnabled, boolean compressionModelAuto, String compressionModelId,
             int contextSize, String groupId, String slotRole, String userAgent,
             java.util.Map<String, String> extraHeaders, java.util.function.BooleanSupplier managedLease,
-            boolean managedProjectRead
+            boolean managedProjectRead, boolean managedTokenBudget
     ) {
         this.managedLease = managedLease;
         this.managedProjectRead = managedProjectRead;
+        this.managedTokenBudget = managedTokenBudget;
         this.id = Strings.nullToEmpty(id);
         this.name = Strings.nullToEmpty(name);
         this.protocolType = protocolType == null ? ModelProtocolType.OPENAI_COMPATIBLE : protocolType;
@@ -184,16 +187,27 @@ public final class ModelConfig {
     public static ModelConfig managedLocal(String id, String name, String label, String key,
                                            String alias, int contextSize, boolean allowProjectRead,
                                            java.util.function.BooleanSupplier lease) {
+        return managedLocal(id, name, label, key, alias, contextSize, allowProjectRead, lease, true);
+    }
+
+    /** checkTokenBudget=false 用于没有 llama.cpp input_tokens 端点、由服务端校验上下文的运行时。 */
+    public static ModelConfig managedLocal(String id, String name, String label, String key,
+                                           String alias, int contextSize, boolean allowProjectRead,
+                                           java.util.function.BooleanSupplier lease, boolean checkTokenBudget) {
         if (key == null || key.isEmpty() || contextSize <= MANAGED_LOCAL_OUTPUT_TOKENS || lease == null) {
             throw new IllegalArgumentException("内置模型缺少运行凭据或上下文配置");
         }
         return new ModelConfig(id, name, ModelProtocolType.OPENAI_COMPATIBLE, label,
                 MANAGED_LOCAL_BASE_URL, key, alias, 4, false, true, "", contextSize,
-                "", "", "", java.util.Collections.emptyMap(), lease, allowProjectRead);
+                "", "", "", java.util.Collections.emptyMap(), lease, allowProjectRead, checkTokenBudget);
     }
 
     public boolean isManagedLocal() {
         return managedLease != null;
+    }
+
+    public boolean hasManagedTokenBudget() {
+        return managedTokenBudget;
     }
 
     public boolean isManagedLocalReady() {
@@ -386,26 +400,26 @@ public final class ModelConfig {
     public ModelConfig withId(String nextId) {
         return new ModelConfig(nextId, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize, groupId, slotRole,
-                userAgent, extraHeaders, managedLease, managedProjectRead);
+                userAgent, extraHeaders, managedLease, managedProjectRead, managedTokenBudget);
     }
 
     public ModelConfig withModelId(String nextModelId) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, nextModelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize, groupId, slotRole,
-                userAgent, extraHeaders, managedLease, managedProjectRead);
+                userAgent, extraHeaders, managedLease, managedProjectRead, managedTokenBudget);
     }
 
     /** 返回一个更新了 contextSize 的副本。 */
     public ModelConfig withContextSize(int nextContextSize) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, nextContextSize, groupId, slotRole,
-                userAgent, extraHeaders, managedLease, managedProjectRead);
+                userAgent, extraHeaders, managedLease, managedProjectRead, managedTokenBudget);
     }
 
     public ModelConfig withGroup(String nextGroupId, String nextSlotRole) {
         return new ModelConfig(id, name, protocolType, providerLabel, baseUrl, apiKey, modelId, toolCallLimit,
                 compressionModelEnabled, compressionModelAuto, compressionModelId, contextSize,
-                nextGroupId, nextSlotRole, userAgent, extraHeaders, managedLease, managedProjectRead);
+                nextGroupId, nextSlotRole, userAgent, extraHeaders, managedLease, managedProjectRead, managedTokenBudget);
     }
 
     public JSONObject toJson() throws JSONException {

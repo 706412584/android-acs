@@ -15,17 +15,25 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-internal class LocalModelApt(context: Context, private val directory: File) {
+internal class LocalModelApt(context: Context, private val directory: File, val flavor: Flavor = Flavor.CPU) {
+  /** 运行时包。CPU 按指令集拆成通用/dotprod/i8mm 三包，OpenCL 另成一包，各自有可执行文件和清单。 */
+  enum class Flavor(val packageName: String, val executableName: String, val manifestAsset: String) {
+    CPU("acs-llama-server", "llama-server", "localmodel/runtime.json"),
+    CPU_DOTPROD("acs-llama-server-dotprod", "llama-server-dotprod", "localmodel/runtime-dotprod.json"),
+    CPU_I8MM("acs-llama-server-i8mm", "llama-server-i8mm", "localmodel/runtime-i8mm.json"),
+    OPENCL("acs-llama-server-opencl", "llama-server-opencl", "localmodel/runtime-opencl.json"),
+  }
+
   private val app = context.applicationContext
   private val prefix: File get() = Environment.PREFIX
   private val statusFile: File get() = File(prefix, "var/lib/dpkg/status")
-  private val executable: File get() = File(prefix, "bin/llama-server")
+  private val executable: File get() = File(prefix, "bin/${flavor.executableName}")
   private val manifest by lazy {
-    app.assets.open("localmodel/runtime.json").bufferedReader().use { reader ->
+    app.assets.open(flavor.manifestAsset).bufferedReader().use { reader ->
       val data = JSONObject(reader.readText())
       Manifest(data.getString("version"), data.getLong("bytes"), data.getString("sha256"),
-          data.getString("executableSha256")).also {
-        check(data.getString("package") == PACKAGE && data.getString("architecture") == ARCH &&
+          data.getString("executableSha256"), flavor.packageName).also {
+        check(data.getString("package") == flavor.packageName && data.getString("architecture") == ARCH &&
             data.getString("file") == it.filename)
       }
     }
@@ -51,12 +59,12 @@ internal class LocalModelApt(context: Context, private val directory: File) {
   fun verifiedExecutable(cancelled: () -> Boolean): File? {
     if (prefixState() != PrefixState.READY || !executable.canExecute() ||
         Files.isSymbolicLink(executable.toPath())) return null
-    val query = execute("dpkg-query", listOf("-W", "-f=\${Status}\\n\${Version}\\n\${Architecture}", PACKAGE),
+    val query = execute("dpkg-query", listOf("-W", "-f=\${Status}\\n\${Version}\\n\${Architecture}", flavor.packageName),
         prefix, cancelled = cancelled)
     if (query.exit != 0 || query.output.trim().lines() !=
         listOf("install ok installed", manifest.version, ARCH)) return null
     if (localModelSha256(executable, cancelled) != manifest.executableSha256) return null
-    if (execute("llama-server", listOf("--version"), prefix, cancelled = cancelled).exit != 0) {
+    if (execute(flavor.executableName, listOf("--version"), prefix, cancelled = cancelled).exit != 0) {
       throw IOException("运行时不能在此设备上执行。")
     }
     return executable
@@ -114,7 +122,7 @@ internal class LocalModelApt(context: Context, private val directory: File) {
       val attempt = File(work, "source-$position").apply { mkdir() }
       val config = aptConfig(attempt, source)
       if (execute("apt-get", listOf("update"), attempt, config, cancelled, 45).exit != 0) continue
-      if (execute("apt-get", listOf("download", "$PACKAGE=${manifest.version}"),
+      if (execute("apt-get", listOf("download", "${flavor.packageName}=${manifest.version}"),
               attempt, config, cancelled, 120).exit != 0) continue
       val deb = File(attempt, manifest.filename)
       if (!deb.isFile || Files.isSymbolicLink(deb.toPath()) || deb.length() != manifest.bytes ||
@@ -125,7 +133,7 @@ internal class LocalModelApt(context: Context, private val directory: File) {
       val header = execute("dpkg-deb", listOf("-f", deb.absolutePath, "Package", "Version", "Architecture"),
           attempt, cancelled = cancelled)
       if (header.exit == 0 && header.output.trim().lines().toSet() == setOf(
-              "Package: $PACKAGE", "Version: ${manifest.version}", "Architecture: $ARCH")) return deb
+              "Package: ${flavor.packageName}", "Version: ${manifest.version}", "Architecture: $ARCH")) return deb
       mismatch = true
     }
     throw IOException(if (mismatch) "运行时包未通过校验。" else "ACS apt 源暂不可用或尚未发布此版本。")
@@ -219,12 +227,12 @@ internal class LocalModelApt(context: Context, private val directory: File) {
   }
 
   private data class Result(val exit: Int, val output: String)
-  private data class Manifest(val version: String, val bytes: Long, val sha256: String, val executableSha256: String) {
-    val filename: String get() = "${PACKAGE}_${version}_${ARCH}.deb"
+  private data class Manifest(val version: String, val bytes: Long, val sha256: String, val executableSha256: String,
+      val packageName: String) {
+    val filename: String get() = "${packageName}_${version}_${ARCH}.deb"
   }
 
   companion object {
-    private const val PACKAGE = "acs-llama-server"
     private const val ARCH = "aarch64"
     private const val EXPECTED_PREFIX = "/data/data/dev.acs.ide/files/usr"
 

@@ -543,7 +543,7 @@ public final class AgentSession {
         for (ToolInfo tool : registry.getRequestableTools()) {
           if (visibilityContext.allowsTool(tool.getName()) && (!managedLocal
               || (config.allowsManagedProjectRead()
-                  && com.tom.rv2ide.ai.tool.api.ToolNames.FILE_READ.equals(tool.getName())))) {
+                  && com.tom.rv2ide.ai.tool.api.ToolNames.isManagedLocalTool(tool.getName())))) {
             cachedTools.add(tool);
           }
         }

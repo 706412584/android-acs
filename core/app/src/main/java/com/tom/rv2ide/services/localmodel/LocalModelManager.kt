@@ -11,14 +11,19 @@ import com.tom.rv2ide.ai.protocol.ModelConfig
 import com.tom.rv2ide.services.localmodel.assets.LocalModelAsset
 import com.tom.rv2ide.services.localmodel.assets.LocalModelCatalog
 import com.tom.rv2ide.services.localmodel.assets.LocalModelFiles
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint
 import com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget
 import com.tom.rv2ide.services.localmodel.contract.LocalModelTarget
+import com.tom.rv2ide.services.localmodel.contract.localModelSha256
 import com.tom.rv2ide.services.localmodel.install.LocalModelApt
 import com.tom.rv2ide.services.localmodel.preflight.LocalModelPreflight
 import com.tom.rv2ide.services.localmodel.runtime.LocalModelLaunchOptions
 import com.tom.rv2ide.services.localmodel.runtime.LocalModelRuntime
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
@@ -31,8 +36,28 @@ internal class LocalModelManager private constructor(private val app: Context) {
   private val folder = File(app.filesDir, "ai/local-models")
   val catalog by lazy { LocalModelCatalog(app) }
   val hub by lazy { com.tom.rv2ide.services.localmodel.assets.LocalModelHub() }
+  // 模型与社区 GGUF 一样放应用内部目录：Edge0 有 21.9GB，外部私有目录在 Android 10
+  // 及以下可被其它持有存储权限的应用改写，内部目录才能保证运行前校验到启动之间不被替换。
   val files = LocalModelFiles(folder)
-  val apt = LocalModelApt(app, File(folder, "apt"))
+  private val genericCpuApt = LocalModelApt(app, File(folder, "apt"), LocalModelApt.Flavor.CPU)
+  private val dotprodCpuApt = LocalModelApt(app, File(folder, "apt"), LocalModelApt.Flavor.CPU_DOTPROD)
+  private val i8mmCpuApt = LocalModelApt(app, File(folder, "apt"), LocalModelApt.Flavor.CPU_I8MM)
+  private val cpuApt: LocalModelApt by lazy {
+    when (LocalModelPreflight.cpuVariant()) {
+      LocalModelPreflight.CpuVariant.I8MM -> i8mmCpuApt
+      LocalModelPreflight.CpuVariant.DOTPROD -> dotprodCpuApt
+      LocalModelPreflight.CpuVariant.GENERIC -> genericCpuApt
+    }
+  }
+  private val openClApt = LocalModelApt(app, File(folder, "apt"), LocalModelApt.Flavor.OPENCL)
+  /** 实验性 GPU（OpenCL）开关。下次启动模型时生效；系统没有 OpenCL 库时视为关闭。 */
+  var openCl: Boolean
+    get() = settings().getBoolean(OPENCL_KEY, false) && LocalModelPreflight.hasOpenCl()
+    set(value) { settings().edit().putBoolean(OPENCL_KEY, value).apply() }
+  /** 按当前开关和 CPU 指令集选择运行时；界面和预检据此计算下载量和版本。 */
+  val apt: LocalModelApt get() = if (openCl) openClApt else cpuApt
+  /** 仅通用 CPU 包有同机型历史测速样本；变体和 GPU 不拿它做估算。 */
+  val runtimeEstimateVersion: String? get() = if (openCl || cpuApt.flavor != LocalModelApt.Flavor.CPU) null else cpuApt.version
   private val runtime = LocalModelRuntime(File(folder, "run"), Process.myPid())
   // PR_SET_PDEATHSIG 绑定创建者线程。使用常驻单线程，整个进程生命周期不换线程。
   private val worker = Executors.newSingleThreadExecutor { Thread(it, "acs-llama-worker") }
@@ -54,7 +79,7 @@ internal class LocalModelManager private constructor(private val app: Context) {
   )
 
   private class Operation(val target: LocalModelRunTarget, val asset: LocalModelAsset,
-      val allowInstall: Boolean, val meteredApproval: Boolean) {
+      val allowInstall: Boolean, val meteredApproval: Boolean, val openCl: Boolean) {
     val token = ModelCancellationToken()
     @Volatile var stopping = false
     var dispatched = false
@@ -77,7 +102,7 @@ internal class LocalModelManager private constructor(private val app: Context) {
     if (catalog.find(asset.target.id) != asset) return null
     active?.let { return it.target.takeIf { target -> !it.stopping && target.model == asset.target } }
     val target = LocalModelRunTarget(asset.target, UUID.randomUUID().toString())
-    val op = Operation(target, asset, allowInstall, meteredApproval)
+    val op = Operation(target, asset, allowInstall, meteredApproval, openCl)
     active = op
     state.value = Status(Stage.CHECKING, target)
     try {
@@ -135,9 +160,9 @@ internal class LocalModelManager private constructor(private val app: Context) {
     op.request = token
     val session = checkNotNull(op.session)
     return ModelConfig.managedLocal(LocalModelEndpoint.PROVIDER_ID, op.asset.name, "本地模型", session.key,
-        target.model.alias, target.model.contextTokens, op.asset.allowReadTool) {
-      synchronized(this) { active === op && !op.stopping && op.request === token && !token.isCancelled && session.isAlive() }
-    }
+        target.model.alias, target.model.contextTokens, op.asset.allowReadTool, {
+          synchronized(this) { active === op && !op.stopping && op.request === token && !token.isCancelled && session.isAlive() }
+        }, op.asset.format != LocalModelFormat.EDGE0)
   }
 
   @Synchronized
@@ -147,16 +172,18 @@ internal class LocalModelManager private constructor(private val app: Context) {
   }
 
   fun measure(target: LocalModelRunTarget, token: ModelCancellationToken): Double? {
-    val (threads, config) = synchronized(this) {
-      val session = active?.session?.takeIf { it.target == target } ?: return null
-      session.threads to (acquire(target, token) ?: return null)
+    val (threads, gpu, config) = synchronized(this) {
+      val op = active ?: return null
+      if (op.asset.format == LocalModelFormat.EDGE0) return null
+      val session = op.session?.takeIf { it.target == target } ?: return null
+      Triple(session.threads, op.openCl, acquire(target, token) ?: return null)
     }
     try {
       val sample = runtime.measure(config, target, token) ?: return null
       return synchronized(this) {
         if (!config.isManagedLocalReady) return null
         val seconds = sample.secondsPerToken
-        measurements().edit().putLong(measurementKey(target.model, threads), seconds.toRawBits()).apply()
+        measurements().edit().putLong(measurementKey(target.model, threads, gpu), seconds.toRawBits()).apply()
         seconds
       }
     } finally {
@@ -166,15 +193,27 @@ internal class LocalModelManager private constructor(private val app: Context) {
 
   @Synchronized
   fun measuredSeconds(model: LocalModelTarget, candidateThreads: Int): Pair<Double, Int>? {
-    val threads = active?.session?.takeIf { it.target.model == model }?.threads ?: candidateThreads
-    val bits = measurements().getLong(measurementKey(model, threads), 0L)
+    val running = active?.takeIf { it.session?.target?.model == model }
+    val threads = running?.session?.threads ?: candidateThreads
+    val bits = measurements().getLong(measurementKey(model, threads, running?.openCl ?: openCl), 0L)
     return Double.fromBits(bits).takeIf { it.isFinite() && it > 0 }?.let { it to threads }
   }
 
   private fun measurements() = app.getSharedPreferences("acs_local_model_speed", Context.MODE_PRIVATE)
 
-  private fun measurementKey(model: LocalModelTarget, threads: Int) =
-      "${apt.version}:${model.sha256}:${model.contextTokens}:cpu-f16:$threads"
+  private fun settings() = app.getSharedPreferences("acs_local_model", Context.MODE_PRIVATE)
+
+  // CPU 通用包的键保持原样，已有测速记录继续有效；变体和 GPU 各用独立键，不混用。
+  private fun measurementKey(model: LocalModelTarget, threads: Int, openCl: Boolean) =
+      if (openCl) "${openClApt.version}:${model.sha256}:${model.contextTokens}:opencl-f16:$threads"
+      else {
+        val tag = when (cpuApt.flavor) {
+          LocalModelApt.Flavor.CPU_DOTPROD -> "cpu-dotprod-f16"
+          LocalModelApt.Flavor.CPU_I8MM -> "cpu-i8mm-f16"
+          else -> "cpu-f16"
+        }
+        "${cpuApt.version}:${model.sha256}:${model.contextTokens}:$tag:$threads"
+      }
 
   @Synchronized
   fun delete(asset: LocalModelAsset): Boolean {
@@ -186,10 +225,44 @@ internal class LocalModelManager private constructor(private val app: Context) {
     return true
   }
 
+  /** Edge0 引擎随 APK 分发，与 ACS 终端底座无关；首次使用时释放到应用内部目录并校验。 */
+  private fun edge0Executable(cancelled: () -> Boolean): File {
+    val directory = File(folder, "runtime")
+    val target = File(directory, "edge0-infer")
+    if (target.isFile && target.canExecute() && localModelSha256(target, cancelled) == EDGE0_EXECUTABLE_SHA) {
+      return target
+    }
+    if (!directory.mkdirs() && !directory.isDirectory) throw IOException("无法创建内置模型运行目录。")
+    val temp = File(directory, "edge0-infer.tmp")
+    try {
+      app.assets.open("localmodel/edge0/edge0-infer").use { input ->
+        temp.outputStream().use { output ->
+          input.copyTo(output)
+          output.fd.sync()
+        }
+      }
+      if (cancelled()) throw CancellationException()
+      if (localModelSha256(temp, cancelled) != EDGE0_EXECUTABLE_SHA) {
+        throw IOException("内置 Edge0 运行时校验失败。")
+      }
+      Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING)
+    } finally {
+      Files.deleteIfExists(temp.toPath())
+    }
+    if (!target.setExecutable(true, true) || !target.canExecute()) throw IOException("内置 Edge0 运行时不可执行。")
+    return target
+  }
+
   private fun run(op: Operation) {
     val target = op.target
     val asset = op.asset
+    val edge0 = asset.format == LocalModelFormat.EDGE0
+    val bundle = asset.format == LocalModelFormat.GGUF_BUNDLE
+    val apt = if (op.openCl && !edge0) openClApt else cpuApt
     var terminal = Status(Stage.STOPPED, target)
+    // GPU 失败不悄悄退回 CPU，免得用户以为还在用 GPU；提示关掉开关后重试。
+    fun hint(message: String): String =
+        if (op.openCl && !edge0) app.getString(R.string.acs_local_opencl_failed, message) else message
     try {
       fun cancelled(): Boolean = op.stopping || op.token.isCancelled
       fun checkCancelled() { if (cancelled()) throw CancellationException() }
@@ -197,20 +270,26 @@ internal class LocalModelManager private constructor(private val app: Context) {
       checkCancelled()
       val device = LocalModelPreflight.device(app)
       if (!device.arm64) throw Failure(app.getString(R.string.acs_local_abi_block))
-      if (apt.prefixState() != LocalModelApt.PrefixState.READY) throw Failure("ACS 终端底座未就绪。未修改现有环境。")
-      val runtimeFile = apt.verifiedExecutable(::cancelled)
+      if (!edge0 && apt.prefixState() != LocalModelApt.PrefixState.READY) {
+        throw Failure("ACS 终端底座未就绪。未修改现有环境。")
+      }
+      val runtimeFile = if (edge0) edge0Executable(::cancelled) else apt.verifiedExecutable(::cancelled)
       publish(op, Stage.VERIFYING)
       val modelFile = files.verified(asset, ::cancelled)
       if (runtimeFile == null || modelFile == null) {
         if (!op.allowInstall) throw Failure("本地运行时或模型未通过校验，请在本地模型管理中安装或修复。")
         val preflight = LocalModelPreflight.assess(asset, device,
             if (modelFile != null) 0 else files.remaining(asset, includeInstalled = false),
-            if (runtimeFile != null) 0 else apt.downloadBytes + 64L * 1024 * 1024)
+            if (edge0 || runtimeFile != null) 0 else apt.downloadBytes + 64L * 1024 * 1024)
         preflight.installBlock?.let { throw Failure(app.getString(it.messageRes)) }
       }
-      val executable = runtimeFile ?: run {
-        publish(op, Stage.RUNTIME_DOWNLOAD)
-        apt.install(::cancelled, ::permittedNetwork) { publish(op, Stage.RUNTIME_INSTALL) }
+      val executable = when {
+        runtimeFile != null -> runtimeFile
+        edge0 -> throw Failure("内置 Edge0 运行时缺失，请重新安装应用。")
+        else -> {
+          publish(op, Stage.RUNTIME_DOWNLOAD)
+          apt.install(::cancelled, ::permittedNetwork) { publish(op, Stage.RUNTIME_INSTALL) }
+        }
       }
       val file = modelFile ?: run {
         publish(op, Stage.DOWNLOADING, asset.bytes - files.remaining(asset, includeInstalled = false), asset.bytes)
@@ -219,8 +298,18 @@ internal class LocalModelManager private constructor(private val app: Context) {
         }
       }
       checkCancelled()
+      val modelPath: File
+      val adapterPath: File?
+      if (bundle) {
+        val directory = file
+        modelPath = File(directory, requireNotNull(asset.bundle?.baseFile))
+        adapterPath = File(directory, requireNotNull(asset.bundle?.adapterFile))
+      } else {
+        modelPath = file
+        adapterPath = null
+      }
       if (asset.community != null) {
-        val info = file.inputStream().buffered().use {
+        val info = modelPath.inputStream().buffered().use {
           com.tom.rv2ide.services.localmodel.assets.GgufMetadata.read(it, ::checkCancelled)
         }
         if (info.kvBytesPerToken != asset.kvBytesPerTokenF16) throw Failure("模型元数据与安装记录不一致，未启动模型。")
@@ -235,7 +324,9 @@ internal class LocalModelManager private constructor(private val app: Context) {
         throw Failure(app.getString(block.messageRes))
       }
       publish(op, Stage.STARTING)
-      val session = runtime.start(executable, file, target, LocalModelLaunchOptions(current.threads), op.token)
+      val session = runtime.start(executable, modelPath, target, LocalModelLaunchOptions(current.threads,
+          backend = if (op.openCl && !edge0) LocalModelLaunchOptions.Backend.OPENCL else LocalModelLaunchOptions.Backend.CPU),
+          op.token, asset.format, adapterPath)
       synchronized(this) {
         checkCancelled()
         if (!session.isAlive()) throw Failure("内置模型进程已退出。")
@@ -248,11 +339,11 @@ internal class LocalModelManager private constructor(private val app: Context) {
       // 手动暂停和计费网络切换可能同时被传输线程观察到，手动暂停不提示网络变更。
       terminal = Status(Stage.PAUSED, target, detail = e.message.takeUnless { op.stopping })
     } catch (e: Failure) {
-      terminal = Status(Stage.FAILED, target, detail = e.message)
+      terminal = Status(Stage.FAILED, target, detail = e.message?.let(::hint))
     } catch (e: java.io.IOException) {
       terminal = if (op.stopping) Status(Stage.PAUSED, target)
-          else Status(Stage.FAILED, target, detail = e.message?.takeUnless { it.contains('/') || it.contains('\\') }
-              ?: "内置模型读写或启动失败。")
+          else Status(Stage.FAILED, target, detail = hint(e.message?.takeUnless { it.contains('/') || it.contains('\\') }
+              ?: "内置模型读写或启动失败。"))
     } catch (_: Exception) {
       terminal = Status(Stage.FAILED, target, detail = "内置模型未能安装或启动，请重试。")
     } finally {
@@ -278,6 +369,9 @@ internal class LocalModelManager private constructor(private val app: Context) {
 
   companion object {
     @Volatile private var instance: LocalModelManager? = null
+    private const val OPENCL_KEY = "opencl"
+    // stripped edge0-infer（android-cpu, NDK r30, armv8.6-a+dotprod+i8mm+fp16）的 SHA-256。
+    private const val EDGE0_EXECUTABLE_SHA = "4a114369e4e4610ef362a844214a784cc485b121ddb46df73824af94ff5ef17b"
 
     @JvmStatic
     fun get(context: Context): LocalModelManager = instance ?: synchronized(this) {

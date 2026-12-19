@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -61,6 +62,7 @@ import com.tom.rv2ide.artificial.agent.manage.ideThemeColor
 import com.tom.rv2ide.services.localmodel.LocalModelManager
 import com.tom.rv2ide.services.localmodel.LocalModelManager.Stage
 import com.tom.rv2ide.services.localmodel.assets.LocalModelAsset
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import com.tom.rv2ide.services.localmodel.contract.LocalModelEndpoint.PROVIDER_ID
 import com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget
 import com.tom.rv2ide.services.localmodel.install.LocalModelApt
@@ -81,13 +83,16 @@ private data class ModelRow(
     val speed: Pair<Double, Int>?,
 )
 
-private data class Catalog(val device: LocalModelPreflight.Device, val rows: List<ModelRow>)
+/** openCl 为 null 表示系统没有 OpenCL 库，不显示开关。 */
+private data class Catalog(val device: LocalModelPreflight.Device, val rows: List<ModelRow>, val openCl: Boolean? = null)
 
 private fun loadCatalog(context: Context, manager: LocalModelManager): Catalog {
   val device = LocalModelPreflight.device(context)
-  val space = if (manager.apt.hasRuntimeCandidate()) 0L else manager.apt.downloadBytes + 64L * 1024 * 1024
-  return Catalog(device, manager.catalog.models.map { asset ->
+  val runtimeSpace = if (manager.apt.hasRuntimeCandidate()) 0L else manager.apt.downloadBytes + 64L * 1024 * 1024
+  val openCl = if (LocalModelPreflight.hasOpenCl()) manager.openCl else null
+  return Catalog(device, openCl = openCl, rows = manager.catalog.models.map { asset ->
     val left = manager.files.remaining(asset)
+    val space = if (asset.format == LocalModelFormat.EDGE0) 0L else runtimeSpace
     ModelRow(asset, manager.files.installed(asset), LocalModelPreflight.assess(asset, device, left, space),
         manager.measuredSeconds(asset.target, device.threads))
   })
@@ -163,18 +168,21 @@ internal fun LocalModelPanel(onBack: () -> Unit) {
 
   fun bytes(value: Long) = Formatter.formatFileSize(context, value)
   fun start(asset: LocalModelAsset, install: Boolean) = dispatch {
-    when (withContext(Dispatchers.IO) { manager.apt.prefixState() }) {
-      LocalModelApt.PrefixState.EMPTY -> {
-        confirmation = Confirmation(asset.name, context.getString(R.string.acs_local_setup_explain),
-            R.string.acs_local_setup_terminal) {
-          if (withContext(Dispatchers.IO) { manager.apt.prefixState() } == LocalModelApt.PrefixState.EMPTY) {
-            context.startActivity(Intent(context, TerminalActivity::class.java))
-          } else error = R.string.acs_local_setup_damaged
+    // Edge0 运行时随 APK 分发，不依赖 ACS 终端底座。
+    if (asset.format != LocalModelFormat.EDGE0) {
+      when (withContext(Dispatchers.IO) { manager.apt.prefixState() }) {
+        LocalModelApt.PrefixState.EMPTY -> {
+          confirmation = Confirmation(asset.name, context.getString(R.string.acs_local_setup_explain),
+              R.string.acs_local_setup_terminal) {
+            if (withContext(Dispatchers.IO) { manager.apt.prefixState() } == LocalModelApt.PrefixState.EMPTY) {
+              context.startActivity(Intent(context, TerminalActivity::class.java))
+            } else error = R.string.acs_local_setup_damaged
+          }
+          return@dispatch
         }
-        return@dispatch
+        LocalModelApt.PrefixState.DAMAGED -> { error = R.string.acs_local_setup_damaged; return@dispatch }
+        LocalModelApt.PrefixState.READY -> Unit
       }
-      LocalModelApt.PrefixState.DAMAGED -> { error = R.string.acs_local_setup_damaged; return@dispatch }
-      LocalModelApt.PrefixState.READY -> Unit
     }
     val current = manager.status.value
     val previous = current.runTarget?.takeIf { current.stage.active && it.model != asset.target }
@@ -193,8 +201,14 @@ internal fun LocalModelPanel(onBack: () -> Unit) {
       // 只授权页面明确展示过的计费下载和停服代次，网络变化仍由下载器暂停。
       val detail = listOfNotNull(
           if (asset.experimental) context.getString(R.string.acs_local_experimental_detail) else null,
-          if (install) context.getString(R.string.acs_local_install_detail,
-              bytes(asset.bytes), bytes(manager.apt.downloadBytes)) else null,
+          if (install) {
+            if (asset.format == LocalModelFormat.EDGE0) {
+              context.getString(R.string.acs_local_install_detail_bundled, bytes(asset.bytes))
+            } else {
+              context.getString(R.string.acs_local_install_detail, bytes(asset.bytes),
+                  bytes(manager.apt.downloadBytes))
+            }
+          } else null,
           if (metered) context.getString(R.string.acs_local_metered) else null,
           if (previous != null) context.getString(R.string.acs_local_switch, asset.name) else null,
       ).joinToString("\n\n")
@@ -299,6 +313,20 @@ internal fun LocalModelPanel(onBack: () -> Unit) {
           LinearProgressIndicator(progress = { (device.availableRam.toDouble() / device.totalRam.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
               modifier = Modifier.fillMaxWidth())
           if ((device.thermal ?: 0) >= 2) Detail(stringResource(R.string.acs_local_thermal_warning))
+          data.openCl?.let { enabled ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.acs_local_opencl), style = MaterialTheme.typography.bodyMedium)
+                Detail(stringResource(R.string.acs_local_opencl_detail))
+              }
+              Switch(checked = enabled, enabled = !busy, onCheckedChange = { value ->
+                dispatch {
+                  withContext(Dispatchers.IO) { manager.openCl = value }
+                  revision++
+                }
+              })
+            }
+          }
           val name = data.rows.firstOrNull { it.asset.target == status.runTarget?.model }?.asset?.name
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -355,12 +383,16 @@ internal fun LocalModelPanel(onBack: () -> Unit) {
             Text(listOfNotNull(title, tag).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
             Detail(listOf(asset.parameters, asset.quantization, bytes(asset.bytes), asset.publisher,
                 asset.license.ifBlank { context.getString(R.string.acs_hub_unknown_license) }).joinToString(" · "))
+            if (asset.baseModel.isNotBlank()) {
+              Detail(stringResource(R.string.acs_local_base_model, asset.baseModel))
+            }
             if (!row.installed) {
               Detail(stringResource(R.string.acs_local_disk_needed, bytes(row.assessment.modelBytesLeft),
                   bytes(row.assessment.requiredDisk)))
               Detail(stringResource(R.string.acs_local_ram_needed, bytes(row.assessment.requiredRam)))
             }
-            if (row.installed) Speed(row, device, manager.apt.version)
+            // 同机型估算只来自通用 CPU 包实测；变体或 GPU 不显示。
+            if (row.installed) Speed(row, device, manager.runtimeEstimateVersion.takeUnless { data.openCl == true })
             if (ready != null) {
               Button(enabled = !busy && measurement == null, onClick = {
                 dispatch {
@@ -370,9 +402,11 @@ internal fun LocalModelPanel(onBack: () -> Unit) {
                   } else error = R.string.acs_local_run_expired
                 }
               }) { Text(stringResource(R.string.acs_local_start_chat)) }
-              TextButton(enabled = !busy && measurement == null, onClick = { measure(ready) }) {
-                Text(stringResource(if (measurement == null) R.string.acs_local_measure_speed
-                    else R.string.acs_local_measuring_speed))
+              if (asset.format != LocalModelFormat.EDGE0) {
+                TextButton(enabled = !busy && measurement == null, onClick = { measure(ready) }) {
+                  Text(stringResource(if (measurement == null) R.string.acs_local_measure_speed
+                      else R.string.acs_local_measuring_speed))
+                }
               }
             } else {
               if (row.installed) Detail(stringResource(R.string.acs_local_installed))
@@ -426,9 +460,9 @@ private fun Detail(value: String) {
 }
 
 @Composable
-private fun Speed(row: ModelRow, device: LocalModelPreflight.Device, version: String) {
+private fun Speed(row: ModelRow, device: LocalModelPreflight.Device, version: String?) {
   val speed = row.speed
-  val estimate = LocalModelPreflight.estimateDecodeSeconds(row.asset.target, device, version)
+  val estimate = version?.let { LocalModelPreflight.estimateDecodeSeconds(row.asset.target, device, it) }
   Detail(when {
     speed != null -> stringResource(R.string.acs_local_speed_measured, speed.first, speed.second)
     estimate != null -> stringResource(R.string.acs_local_speed_estimated,

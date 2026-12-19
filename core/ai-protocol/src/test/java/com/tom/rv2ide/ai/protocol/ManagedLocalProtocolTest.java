@@ -85,18 +85,20 @@ final class ManagedLocalProtocolTest {
     assertEquals(4, requests.get());
   }
 
-  @Test void streamsOnlyTheReadToolAndReturnsItsOriginalCallId() throws Exception {
+  @Test void streamsOnlyWhitelistedToolsAndReturnsOriginalCallId() throws Exception {
     var client = new ModelClient();
     var model = ModelConfig.managedLocal("localllm", "test", "本地模型", "test-only-key",
         "test-model", 4096, true, ready::get);
     var options = new ModelRequestOptions("high", true, List.of(
-        OpenAiCompatibleProtocolTest.stubTool("file_read"), OpenAiCompatibleProtocolTest.stubTool("file_write")));
+        OpenAiCompatibleProtocolTest.stubTool("file_read"), OpenAiCompatibleProtocolTest.stubTool("file_write"),
+        OpenAiCompatibleProtocolTest.stubTool("shell_execute")));
     var user = new UserModelMessage("读取第一行");
     var response = client.stream(model, List.of(user), null, null, options);
     assertEquals(countedBody.get(), generatedBody.get());
     var tools = new JSONObject(generatedBody.get()).getJSONArray("tools");
-    assertEquals(1, tools.length());
+    assertEquals(2, tools.length());
     assertEquals("file_read", tools.getJSONObject(0).getJSONObject("function").getString("name"));
+    assertEquals("file_write", tools.getJSONObject(1).getJSONObject("function").getString("name"));
     assertEquals(1, response.getToolCalls().size());
     var call = response.getToolCalls().get(0);
     assertEquals("read-1", call.getId());
@@ -135,6 +137,17 @@ final class ManagedLocalProtocolTest {
     assertThrows(ModelCompletionException.class, () -> client.complete(model(), messages));
     assertEquals(2, requests.get());
     assertEquals(0, completions.get());
+  }
+
+  @Test void edge0ConfigSkipsInputTokenEndpointAndStillGenerates() throws Exception {
+    ModelConfig model = ModelConfig.managedLocal("localllm", "test", "本地模型", "test-only-key",
+        "test-model", 32768, true, ready::get, false);
+    assertFalse(model.hasManagedTokenBudget());
+    ModelCompletionResponse response = new ModelClient().complete(model, List.of(new UserModelMessage("hi")));
+    assertEquals("Ready", response.getText());
+    assertEquals(1, requests.get());
+    assertEquals(1, completions.get());
+    assertEquals(512, new JSONObject(generatedBody.get()).getInt("max_tokens"));
   }
 
   @Test void cannotSerializeEphemeralConfigOrInferItFromUrl() {

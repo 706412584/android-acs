@@ -35,7 +35,7 @@ internal class LocalModelHub(private val open: (URI) -> HttpURLConnection = Loca
       return LocalModelAsset(LocalModelTarget(id, sha256, "acs-$id", 4096),
           "${repo.substringAfter('/').removeSuffix("-GGUF")} · $quantization", parameterLabel(parameters),
           repo.substringBefore('/'), if (site == Site.HF) "${site.origin}/$repo" else "${site.origin}/models/$repo",
-          bytes, kv, experimental = true, allowReadTool = false, hf = null, modelScope = null,
+          bytes, kv, experimental = true, allowReadTool = true, hf = null, modelScope = null,
           quantization = quantization, license = license, community = this)
     }
     fun toJson(): JSONObject = JSONObject().put("site", site.name).put("repo", repo).put("revision", revision)

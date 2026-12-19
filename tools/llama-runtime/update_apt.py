@@ -13,14 +13,22 @@ def digest(path, algorithm):
         return hashlib.file_digest(stream, algorithm).hexdigest()
 
 
-def update(apt, artifacts, app_assets):
-    manifest_path = artifacts / "runtime.json"
+MANIFESTS = {
+    "acs-llama-server": "runtime.json",
+    "acs-llama-server-dotprod": "runtime-dotprod.json",
+    "acs-llama-server-i8mm": "runtime-i8mm.json",
+    "acs-llama-server-opencl": "runtime-opencl.json",
+}
+
+
+def update(apt, artifacts, app_assets, package="acs-llama-server"):
+    manifest_path = artifacts / MANIFESTS[package]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     name = manifest["package"]
     version = manifest["version"]
     arch = manifest["architecture"]
     filename = f"{name}_{version}_{arch}.deb"
-    if (name, arch) != ("acs-llama-server", "aarch64") or manifest["file"] != filename:
+    if (name, arch) != (package, "aarch64") or manifest["file"] != filename:
         raise SystemExit("不是 ACS arm64 运行时产物")
     deb = artifacts / filename
     if deb.stat().st_size != manifest["bytes"] or digest(deb, "sha256") != manifest["sha256"]:
@@ -60,7 +68,7 @@ def update(apt, artifacts, app_assets):
         for path in indexes:
             release_text += f" {digest(path, algorithm)} {path.stat().st_size:16d} {path.relative_to(stable).as_posix()}\n"
     release.write_bytes(release_text.encode("utf-8"))
-    shutil.copyfile(manifest_path, app_assets / "runtime.json")
+    shutil.copyfile(manifest_path, app_assets / manifest_path.name)
     print(f"已更新本地索引：{dest}")
 
 
@@ -69,5 +77,6 @@ if __name__ == "__main__":
     parser.add_argument("apt", type=Path)
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("app_assets", type=Path)
+    parser.add_argument("--package", choices=sorted(MANIFESTS), default="acs-llama-server")
     args = parser.parse_args()
-    update(args.apt, args.artifacts, args.app_assets)
+    update(args.apt, args.artifacts, args.app_assets, args.package)

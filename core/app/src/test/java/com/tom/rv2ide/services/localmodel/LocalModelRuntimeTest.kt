@@ -2,6 +2,7 @@ package com.tom.rv2ide.services.localmodel
 
 import com.tom.rv2ide.ai.protocol.ModelCancellationToken
 import com.tom.rv2ide.ai.protocol.ModelConfig
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import com.tom.rv2ide.services.localmodel.contract.LocalModelRunTarget
 import com.tom.rv2ide.services.localmodel.contract.LocalModelTarget
 import com.tom.rv2ide.services.localmodel.install.LocalModelApt
@@ -52,6 +53,22 @@ class LocalModelRuntimeTest {
         cpu.copy(speculation = LocalModelLaunchOptions.Speculation.NGRAM),
         cpu.copy(speculation = LocalModelLaunchOptions.Speculation.DRAFT))) {
       assertThrows(IllegalArgumentException::class.java) { launchArgs(options) }
+    }
+  }
+
+  @Test fun openClProfileOnlyOffloadsLayersAndRejectsOtherBackends() {
+    val cpu = launchArgs(LocalModelLaunchOptions(4))
+    val gpu = launchArgs(LocalModelLaunchOptions(4, backend = LocalModelLaunchOptions.Backend.OPENCL))
+    val expected = cpu.toMutableList().also {
+      it[it.indexOf("--device") + 1] = "GPUOpenCL"
+      it[it.indexOf("--gpu-layers") + 1] = "99"
+    }
+    assertEquals(expected, gpu)
+    for (backend in listOf(LocalModelLaunchOptions.Backend.VULKAN, LocalModelLaunchOptions.Backend.HEXAGON)) {
+      assertThrows(IllegalArgumentException::class.java) { launchArgs(LocalModelLaunchOptions(4, backend = backend)) }
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      launchArgs(LocalModelLaunchOptions(4, backend = LocalModelLaunchOptions.Backend.OPENCL, repack = true))
     }
   }
 
@@ -208,6 +225,49 @@ class LocalModelRuntimeTest {
     })
     assertThrows(CancellationException::class.java) { start(runtime, token) }
     assertEquals(1, child.stops)
+  }
+
+  @Test fun llamaBundleAddsLoraAdapterArgument() {
+    val lora = File(temporary.root, "lora.gguf")
+    val argv = LocalModelLaunchOptions(2).argv(
+        File(temporary.root, "bin/llama-server"), File(temporary.root, "base.gguf"),
+        target.model, File(temporary.root, "key.txt"), lora)
+    assertEquals("--lora", argv[argv.indexOf("--lora")])
+    assertEquals(lora.absolutePath, argv[argv.indexOf("--lora") + 1])
+  }
+
+  @Test fun edge0LaunchUsesServeArgumentsAndCpuOnly() {
+    val argv = LocalModelLaunchOptions(4).edge0Argv(
+        File(temporary.root, "runtime/edge0-infer"), File(temporary.root, "edge0-35b"),
+        target.model, File(temporary.root, "key.txt"))
+    assertEquals("serve", argv[1])
+    assertEquals("cpu", argv[argv.indexOf("--device") + 1])
+    assertEquals("4096", argv[argv.indexOf("--context") + 1])
+    assertEquals("off", argv[argv.indexOf("--thinking") + 1])
+    assertEquals("acs-fixture", argv[argv.indexOf("--alias") + 1])
+    assertThrows(IllegalArgumentException::class.java) {
+      LocalModelLaunchOptions(4, backend = LocalModelLaunchOptions.Backend.OPENCL)
+          .edge0Argv(File(temporary.root, "edge0-infer"), File(temporary.root, "model"),
+              target.model, File(temporary.root, "key.txt"))
+    }
+  }
+
+  @Test fun edge0ReadinessUsesItsListeningLineAndSkipsInputTokenBudget() {
+    val process = Child("Listening: http://127.0.0.1:38080 model=acs-fixture\n")
+    val requests = mutableListOf<String>()
+    val modelList = Reply(200, """{"data":[{"id":"acs-fixture"}]}""")
+    val generation = Reply(200, """{"choices":[{"message":{"content":"OK"}}]}""")
+    val replies = listOf(Reply(200, """{"status":"ok"}"""), modelList, Reply(401), generation).iterator()
+    val runtime = runtime(launch = { builder ->
+      assertEquals("serve", builder.command()[1])
+      process
+    }, open = { path -> requests.add(path); replies.next() })
+    val session = runtime.start(File(temporary.root, "runtime/edge0-infer"), File(temporary.root, "edge0-35b"),
+        LocalModelRunTarget(target.model.copy(contextTokens = 32768), "first"),
+        LocalModelLaunchOptions(2), ModelCancellationToken(), LocalModelFormat.EDGE0)
+    assertEquals(listOf("/health", "/v1/models", "/v1/chat/completions", "/v1/chat/completions"), requests)
+    assertEquals("Bearer ${session.key}", modelList.headers["Authorization"])
+    runtime.stop()
   }
 
   @Test fun runtimePackageMustDeclareNoRelations() {

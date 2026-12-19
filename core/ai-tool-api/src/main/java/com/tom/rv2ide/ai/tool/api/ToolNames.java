@@ -548,4 +548,15 @@ public final class ToolNames {
     public static boolean isCustomMcpToolName(String name) {
         return name != null && name.startsWith(CUSTOM_MCP_PREFIX);
     }
+
+    /**
+     * 内置本机模型可用的项目工具白名单。编排层注册、会话层筛选和协议层发请求共用这一份；
+     * 子代理、终端、MCP 等其它工具都不对本机模型开放。
+     */
+    private static final java.util.Set<String> MANAGED_LOCAL_TOOLS = java.util.Collections.unmodifiableSet(
+            new java.util.HashSet<>(java.util.Arrays.asList(FILE_READ, FILE_WRITE, FILE_EDIT, GLOB, GREP, LIST_DIR)));
+
+    public static boolean isManagedLocalTool(String name) {
+        return name != null && MANAGED_LOCAL_TOOLS.contains(name);
+    }
 }

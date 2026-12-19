@@ -11,6 +11,7 @@ import com.tom.rv2ide.R
 import com.tom.rv2ide.app.configuration.CpuArch
 import com.tom.rv2ide.app.configuration.IDEBuildConfigProvider
 import com.tom.rv2ide.services.localmodel.assets.LocalModelAsset
+import com.tom.rv2ide.services.localmodel.assets.LocalModelFormat
 import java.io.File
 
 internal object LocalModelPreflight {
@@ -19,6 +20,8 @@ internal object LocalModelPreflight {
   private const val SYSTEM_RESERVE = 512 * MIB
   // 黑鲨 4K 单 slot、F16 KV、ubatch=128 服务峰值分别约 881/1563 MiB，仍保留缓冲余量。
   private const val CPU_BUFFERS = 384 * MIB
+  // Edge0 35B 的专家权重按需从存储读取；PJA110 32K 上下文实测峰值约 4.5–5.7 GiB。
+  private const val EDGE0_RAM = 6L * 1024 * MIB
   private const val BLACK_SHARK_2 = "Snapdragon 855 (SKW-A0)"
 
   data class CpuCluster(val cores: Int, val maxKhz: Long, val currentKhz: Long?, val capacity: Long?)
@@ -34,6 +37,7 @@ internal object LocalModelPreflight {
       val clusters: List<CpuCluster>,
       val threads: Int,
       val thermal: Int?,
+      val cpuVariant: CpuVariant = CpuVariant.GENERIC,
   )
 
   data class Assessment(
@@ -46,10 +50,13 @@ internal object LocalModelPreflight {
 
   enum class Block(@StringRes val messageRes: Int) {
     ABI(R.string.acs_local_abi_block),
+    CPU(R.string.acs_local_cpu_block),
     DISK(R.string.acs_local_disk_block),
     TOTAL_RAM(R.string.acs_local_ram_block),
     AVAILABLE_RAM(R.string.acs_local_ram_start_block),
   }
+
+  enum class CpuVariant { GENERIC, DOTPROD, I8MM }
 
   fun device(context: Context): Device {
     val memory = ActivityManager.MemoryInfo().also {
@@ -69,21 +76,46 @@ internal object LocalModelPreflight {
         StatFs(context.filesDir.absolutePath).availableBytes, soc, clusters,
         threadsFor(Runtime.getRuntime().availableProcessors(), clusters),
         if (Build.VERSION.SDK_INT >= 29) context.getSystemService(PowerManager::class.java)?.currentThermalStatus else null,
+        cpuVariant(),
     )
   }
 
   fun assess(asset: LocalModelAsset, device: Device, modelBytesLeft: Long, runtimeSpace: Long): Assessment {
     val disk = modelBytesLeft + runtimeSpace + DISK_RESERVE
-    val ram = asset.bytes + asset.kvBytesPerTokenF16 * asset.target.contextTokens + CPU_BUFFERS +
-        maxOf(device.lowRamThreshold, SYSTEM_RESERVE)
+    val ram = if (asset.format == LocalModelFormat.EDGE0) EDGE0_RAM
+        else asset.bytes + asset.kvBytesPerTokenF16 * asset.target.contextTokens + CPU_BUFFERS +
+            maxOf(device.lowRamThreshold, SYSTEM_RESERVE)
     val commonBlock = when {
       !device.arm64 -> Block.ABI
+      asset.format == LocalModelFormat.EDGE0 && device.cpuVariant != CpuVariant.I8MM -> Block.CPU
       device.totalRam < ram -> Block.TOTAL_RAM
       else -> null
     }
     return Assessment(modelBytesLeft, disk, ram,
         commonBlock ?: Block.DISK.takeIf { device.availableDisk < disk },
         commonBlock ?: Block.AVAILABLE_RAM.takeIf { device.lowMemory || device.availableRam < ram })
+  }
+
+  /** 只判断系统有没有 OpenCL 库；能不能真正跑起来由运行时自检和启动检查决定。 */
+  fun hasOpenCl(): Boolean = File("/vendor/lib64/libOpenCL.so").isFile
+
+  /** 按 /proc/cpuinfo 的 Features 选择已编译的 CPU 变体；识别不了时回退通用包。 */
+  fun cpuVariant(): CpuVariant {
+    val features = runCatching {
+      File("/proc/cpuinfo").useLines { lines ->
+        lines.firstOrNull { it.startsWith("Features") }?.substringAfter(':', "")
+      }
+    }.getOrNull()
+    return classifyCpuFeatures(features)
+  }
+
+  internal fun classifyCpuFeatures(features: String?): CpuVariant {
+    val set = features.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
+    return when {
+      "i8mm" in set && "asimddp" in set && "asimdhp" in set -> CpuVariant.I8MM
+      "asimddp" in set && "asimdhp" in set -> CpuVariant.DOTPROD
+      else -> CpuVariant.GENERIC
+    }
   }
 
   internal fun threadsFor(available: Int, clusters: List<CpuCluster>): Int {

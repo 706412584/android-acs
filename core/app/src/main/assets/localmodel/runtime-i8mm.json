@@ -1,0 +1,11 @@
+{
+  "package": "acs-llama-server-i8mm",
+  "version": "1.1.1-1+acs1",
+  "architecture": "aarch64",
+  "minSdk": 26,
+  "sourceCommit": "1579b02545274244eb159d204218d8dfab37baf0",
+  "file": "acs-llama-server-i8mm_1.1.1-1+acs1_aarch64.deb",
+  "bytes": 3764940,
+  "sha256": "f30988e445aec9f3c21ceb3204ac9b648f2215d797888da762868e2c8d9a4df7",
+  "executableSha256": "14390da4f47a38e349285e310a02eb7660500f21bda86b554005fc691bdda395"
+}

@@ -1,0 +1,11 @@
+{
+  "package": "acs-llama-server-opencl",
+  "version": "1.1.1-1+acs1",
+  "architecture": "aarch64",
+  "minSdk": 26,
+  "sourceCommit": "1579b02545274244eb159d204218d8dfab37baf0",
+  "file": "acs-llama-server-opencl_1.1.1-1+acs1_aarch64.deb",
+  "bytes": 4298264,
+  "sha256": "4052a84ff272a60f1971e26a2c5ea21af19053c1bc1716dc67698df853b4a1c3",
+  "executableSha256": "c6040c8f686791e282f8cc60244e85e9d9c1d326b52c66fde17e3f0223e72817"
+}

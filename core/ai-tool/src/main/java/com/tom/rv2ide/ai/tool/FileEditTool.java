@@ -34,6 +34,22 @@ import org.json.JSONObject;
 public final class FileEditTool extends BaseTool {
     public static final String NAME = "file_edit";
 
+    /** 只精简本机文本模型看到的说明；参数、权限、差异记录和执行路径与默认工具共用。 */
+    private final boolean compactSchema;
+
+    public FileEditTool() {
+        this(false);
+    }
+
+    private FileEditTool(boolean compactSchema) {
+        this.compactSchema = compactSchema;
+    }
+
+    /** 本机文本模型用：短说明、去掉逐参数说明；参数名、类型、必填项和执行不变。 */
+    public static FileEditTool forManagedLocal() {
+        return new FileEditTool(true);
+    }
+
     @Override
     public String getName() {
         return NAME;
@@ -41,6 +57,10 @@ public final class FileEditTool extends BaseTool {
 
     @Override
     public String getDescription() {
+        if (compactSchema) {
+            return "Replace old_string with new_string; old_string must match exactly once unless replace_all. "
+                    + "Or pass edits [{old_string,new_string}] to apply all or nothing.";
+        }
         return "Edit file contents. Search and replace via old_string/new_string, "
                 + "or pass an edits array to apply several replacements in one atomic call "
                 + "(all-or-nothing: nothing is written if any entry fails to match).";
@@ -63,7 +83,7 @@ public final class FileEditTool extends BaseTool {
 
     @Override
     public JSONObject getParameters() throws org.json.JSONException {
-        return new JSONObject()
+        JSONObject schema = new JSONObject()
                 .put("type", "object")
                 .put("properties", new JSONObject()
                         .put("file_path", new JSONObject().put("type", "string").put("description", "Absolute or relative file path"))
@@ -89,6 +109,15 @@ public final class FileEditTool extends BaseTool {
                                         .put("required", new org.json.JSONArray()
                                                 .put("old_string").put("new_string")))))
                 .put("required", new org.json.JSONArray().put("file_path"));
+        if (compactSchema) stripPropertyDescriptions(schema);
+        return schema;
+    }
+
+    private static void stripPropertyDescriptions(JSONObject schema) throws org.json.JSONException {
+        JSONObject properties = schema.getJSONObject("properties");
+        for (java.util.Iterator<String> keys = properties.keys(); keys.hasNext(); ) {
+            properties.getJSONObject(keys.next()).remove("description");
+        }
     }
 
     @Override

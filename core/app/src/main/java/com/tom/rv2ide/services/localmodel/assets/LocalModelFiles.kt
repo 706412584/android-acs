@@ -14,6 +14,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.Comparator
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicReference
@@ -25,23 +26,62 @@ internal class LocalModelFiles(
   private fun modelFile(asset: LocalModelAsset) = File(root, "${asset.target.sha256}.gguf")
   private fun partialFile(asset: LocalModelAsset) = File(root, "${asset.target.sha256}.part")
   private fun resumeFile(asset: LocalModelAsset) = File(root, "${asset.target.sha256}.resume")
+  private fun bundleDirectory(asset: LocalModelAsset) = File(root, asset.target.id)
 
-  fun installed(asset: LocalModelAsset): Boolean = validLength(modelFile(asset), asset.bytes)
+  fun installed(asset: LocalModelAsset): Boolean = asset.bundle?.let { bundleInstalled(asset, it) }
+      ?: validLength(modelFile(asset), asset.bytes)
 
   fun remaining(asset: LocalModelAsset, includeInstalled: Boolean = true): Long {
+    asset.bundle?.let { bundle ->
+      val directory = bundleDirectory(asset)
+      return bundle.files.sumOf { entry ->
+        if (includeInstalled && validLength(File(directory, entry.path), entry.bytes)) 0L
+        else entry.bytes - partialLength(File(directory, "${entry.path}.part"), entry.bytes)
+      }
+    }
     if (includeInstalled && installed(asset)) return 0
     val part = partialFile(asset)
-    return asset.bytes - if (Files.isRegularFile(part.toPath(), NOFOLLOW_LINKS)) {
-      part.length().takeIf { it <= asset.bytes } ?: 0L
-    } else 0L
+    return asset.bytes - partialLength(part, asset.bytes)
   }
 
   // 真正启动前再次核对，不将文件存在或文件名当作验证记录。
-  fun verified(asset: LocalModelAsset, cancelled: () -> Boolean): File? =
-      modelFile(asset).takeIf { validModel(it, asset, cancelled) }
+  fun verified(asset: LocalModelAsset, cancelled: () -> Boolean): File? = asset.bundle?.let { bundle ->
+    val directory = bundleDirectory(asset)
+    directory.takeIf {
+      bundle.files.all { entry ->
+        val file = File(directory, entry.path)
+        validLength(file, entry.bytes) && localModelSha256(file, cancelled) == entry.sha256
+      }
+    }
+  } ?: modelFile(asset).takeIf { validModel(it, asset, cancelled) }
+
+  private fun bundleInstalled(asset: LocalModelAsset, bundle: LocalModelBundle): Boolean {
+    val directory = bundleDirectory(asset)
+    return bundle.files.all { validLength(File(directory, it.path), it.bytes) }
+  }
+
+  private fun partialLength(part: File, size: Long): Long =
+      if (Files.isRegularFile(part.toPath(), NOFOLLOW_LINKS)) part.length().takeIf { it <= size } ?: 0L else 0L
+
+  /** 部分存储（如 FUSE）不支持 ATOMIC_MOVE；失败时退化为普通替换。 */
+  private fun moveAtomically(source: File, target: File) {
+    try {
+      Files.move(source.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+      Files.move(source.toPath(), target.toPath(), REPLACE_EXISTING)
+    }
+  }
 
   @Synchronized
   fun delete(asset: LocalModelAsset) {
+    asset.bundle?.let { bundle ->
+      val directory = bundleDirectory(asset)
+      if (!directory.exists()) return
+      Files.walk(directory.toPath()).use { paths ->
+        paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+      }
+      return
+    }
     Files.deleteIfExists(modelFile(asset).toPath())
     Files.deleteIfExists(partialFile(asset).toPath())
     Files.deleteIfExists(resumeFile(asset).toPath())
@@ -55,6 +95,7 @@ internal class LocalModelFiles(
       permittedNetwork: () -> Boolean,
       progress: (Long, Long) -> Unit,
   ): File {
+    asset.bundle?.let { return downloadBundle(asset, it, cancellation, permittedNetwork, progress) }
     verified(asset, cancellation::isCancelled)?.let { return it }
     if (!root.mkdirs() && !root.isDirectory) throw IOException("无法创建本地模型目录。")
     val part = partialFile(asset)
@@ -93,11 +134,99 @@ internal class LocalModelFiles(
           throw IOException("模型校验失败，损坏的下载已清除，请重试。")
         }
         if (cancellation.isCancelled) throw CancellationException()
-        Files.move(part.toPath(), modelFile(asset).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        moveAtomically(part, modelFile(asset))
         Files.deleteIfExists(meta.toPath())
         return modelFile(asset)
       }
       throw IOException("模型下载中断，可保留进度重试。")
+    } finally {
+      cancellation.removeOnCancel(disconnect)
+    }
+  }
+
+  /** 目录式资产：逐文件续传与校验，进度按整包累计；已完成文件不会再下第二遍。 */
+  private fun downloadBundle(
+      asset: LocalModelAsset,
+      bundle: LocalModelBundle,
+      cancellation: ModelCancellationToken,
+      permittedNetwork: () -> Boolean,
+      progress: (Long, Long) -> Unit,
+  ): File {
+    verified(asset, cancellation::isCancelled)?.let { return it }
+    val directory = bundleDirectory(asset)
+    if (!directory.mkdirs() && !directory.isDirectory) throw IOException("无法创建本地模型目录。")
+    val connection = AtomicReference<HttpURLConnection>()
+    val disconnect = Runnable { runCatching { connection.getAndSet(null)?.disconnect() } }
+    cancellation.onCancel(disconnect)
+    val total = asset.bytes
+    var completed = 0L
+    try {
+      for (entry in bundle.files) {
+        if (cancellation.isCancelled) throw CancellationException()
+        val destination = File(directory, entry.path)
+        val part = File(directory, "${entry.path}.part")
+        val meta = File(directory, "${entry.path}.resume")
+        requireNotNull(part.parentFile).mkdirs()
+        if (validLength(destination, entry.bytes)) {
+          if (localModelSha256(destination, cancellation::isCancelled) == entry.sha256) {
+            completed += entry.bytes
+            progress(completed, total)
+            continue
+          }
+          // 已落盘文件内容不符：清掉重下，不影响其它文件的续传进度。
+          Files.deleteIfExists(destination.toPath())
+        }
+        if (!Files.isRegularFile(part.toPath(), NOFOLLOW_LINKS) || part.length() > entry.bytes) {
+          Files.deleteIfExists(part.toPath())
+          Files.deleteIfExists(meta.toPath())
+        }
+        var lastError: IOException? = null
+        var downloaded = false
+        for (source in bundle.sources(entry)) {
+          if (cancellation.isCancelled) throw CancellationException()
+          try {
+            var restarted = false
+            while (part.length() < entry.bytes) {
+              if (cancellation.isCancelled) throw CancellationException()
+              val base = completed
+              val moved = runCatching {
+                transfer(source, part, meta, entry.bytes, cancellation, permittedNetwork,
+                    { received, _ -> progress(base + received, total) }, connection)
+              }.getOrElse { error ->
+                checkTransfer(cancellation, permittedNetwork)
+                if (part.length() == entry.bytes) {
+                  Files.deleteIfExists(part.toPath())
+                  Files.deleteIfExists(meta.toPath())
+                }
+                throw error as? IOException ?: IOException(error)
+              }
+              if (!moved) {
+                if (restarted) throw IOException("模型源反复要求重置续传。")
+                restarted = true
+                progress(completed, total)
+              }
+            }
+            downloaded = true
+            break
+          } catch (error: IOException) {
+            // 换源时保留 .part 续传进度；整包校验仍在所有源都失败后单独处理。
+            checkTransfer(cancellation, permittedNetwork)
+            lastError = error
+          }
+        }
+        if (!downloaded) throw IOException("模型文件 ${entry.path} 下载中断，可保留进度重试。", lastError)
+        if (localModelSha256(part, cancellation::isCancelled) != entry.sha256) {
+          Files.deleteIfExists(part.toPath())
+          Files.deleteIfExists(meta.toPath())
+          throw IOException("模型文件 ${entry.path} 校验失败，损坏的下载已清除，请重试。")
+        }
+        if (cancellation.isCancelled) throw CancellationException()
+        moveAtomically(part, destination)
+        Files.deleteIfExists(meta.toPath())
+        completed += entry.bytes
+        progress(completed, total)
+      }
+      return directory
     } finally {
       cancellation.removeOnCancel(disconnect)
     }
@@ -173,7 +302,7 @@ internal class LocalModelFiles(
           val tempMeta = File(meta.parentFile, "${meta.name}.tmp")
           Files.deleteIfExists(tempMeta.toPath())
           tempMeta.writeText(identity + tag.orEmpty())
-          Files.move(tempMeta.toPath(), meta.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+          moveAtomically(tempMeta, meta)
           http.inputStream.use { input ->
             val buffer = ByteArray(128 * 1024)
             var written = 0L
@@ -233,6 +362,7 @@ internal class LocalModelFiles(
       val host = uri.host?.lowercase(Locale.ROOT) ?: return false
       return uri.scheme == "https" && uri.userInfo == null && (uri.port == -1 || uri.port == 443) &&
           (host == "huggingface.co" || host.endsWith(".hf.co") || host.endsWith(".huggingface.co") ||
+              host == "hf-mirror.com" || host.endsWith(".hf-mirror.com") ||
               host == "modelscope.cn" || host.endsWith(".modelscope.cn"))
     }
 
