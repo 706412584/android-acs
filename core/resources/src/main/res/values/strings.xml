@@ -543,6 +543,8 @@
   <string name="manage_provider_url_hint_openai">OpenAI-compatible protocols usually need the version segment (e.g. .../v1).</string>
   <string name="manage_provider_slots_hint">The main model is used for chat; leave the other three empty to reuse it. Tap “Fetch models” to load the real list from the provider\'s /models endpoint.</string>
   <string name="manage_provider_slot_same_hint">Leave empty = same as main</string>
+  <string name="manage_provider_key_unreadable">The saved API key can no longer be read on this device (the Keystore key was invalidated or the stored data is damaged). Re-enter the key to use this provider again.</string>
+  <string name="manage_provider_key_unavailable">The Keystore is temporarily unavailable, so the saved API key could not be decrypted. The ciphertext is kept; try again later.</string>
   <string name="manage_provider_1m_context">1M context</string>
 
   <!-- CodeGraph 语义索引 -->

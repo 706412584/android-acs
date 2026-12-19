@@ -534,6 +534,8 @@
   <string name="manage_provider_url_hint_openai">OpenAI 兼容协议通常需要带版本段（如 .../v1）。</string>
   <string name="manage_provider_slots_hint">主模型用于对话；其余三个留空表示「与主模型相同」。点「拉取模型」从服务商的 /models 取真实清单。</string>
   <string name="manage_provider_slot_same_hint">留空 = 与主模型相同</string>
+  <string name="manage_provider_key_unreadable">已保存的 API 密钥无法在本机读取（密钥库密钥已失效或密文损坏），请重新输入密钥后再使用该服务商。</string>
+  <string name="manage_provider_key_unavailable">密钥库暂时不可用，已保存的 API 密钥未能解密；密文仍保留，请稍后重试。</string>
   <string name="manage_provider_1m_context">1M 上下文</string>
 
   <!-- CodeGraph 语义索引 -->

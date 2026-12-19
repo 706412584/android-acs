@@ -19,9 +19,39 @@ package com.tom.rv2ide.artificial.agent
 
 import android.content.Context
 import com.tom.rv2ide.ai.tool.api.ErrorLog
-import java.io.File
+import org.appdevforall.codeonthego.plugins.security.KeystoreSecretStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** 读取服务商密钥时遇到的问题：不可读是永久性的（需重新输入），暂不可用可稍后重试。 */
+enum class ProviderKeyIssue {
+  UNREADABLE,
+  UNAVAILABLE,
+}
+
+/**
+ * 服务商密钥的加解密抽象。
+ *
+ * <p>生产实现包装 [KeystoreSecretStore]；单测注入内存假实现，避免依赖 Android Keystore。
+ */
+internal interface ProviderSecretCipher {
+  fun encrypt(plain: String): String
+
+  fun decryptStored(stored: String?): KeystoreSecretStore.Stored
+
+  companion object {
+    fun keystore(alias: String): ProviderSecretCipher {
+      val store = KeystoreSecretStore(alias)
+      return object : ProviderSecretCipher {
+        override fun encrypt(plain: String): String = store.encrypt(plain)
+
+        override fun decryptStored(stored: String?): KeystoreSecretStore.Stored = store.decryptStored(stored)
+      }
+    }
+  }
+}
 
 /**
  * 服务商配置的持久化。
@@ -39,9 +69,20 @@ import org.json.JSONObject
  * 等），且 7 个 OpenAI 兼容服务商共用一个键。首次读取时把这些键搬进记录，
  * 让用户已配的密钥不丢——迁移只做一次，之后以文件为准。
  */
-class ProviderConfigStore(private val context: Context) {
+class ProviderConfigStore internal constructor(
+  private val context: Context,
+  private val cipherFactory: (String) -> ProviderSecretCipher,
+) {
+  constructor(context: Context) : this(
+    context,
+    { providerId -> ProviderSecretCipher.keystore(aliasFor(providerId)) },
+  )
 
-  /** 用户配置的服务商记录。 */
+  private val ciphers = HashMap<String, ProviderSecretCipher>()
+
+  private fun cipherFor(providerId: String): ProviderSecretCipher = ciphers.getOrPut(providerId) { cipherFactory(providerId) }
+
+  /** 用户配置的服务商记录。读取时解密密钥，旧明文会原子迁移为密文。 */
   fun load(): List<ProviderConfig> {
     val file = configFile()
     if (!file.exists()) {
@@ -53,19 +94,27 @@ class ProviderConfigStore(private val context: Context) {
       return migrated
     }
 
-    val records =
-        try {
-          val array = JSONArray(file.readText())
-          (0 until array.length()).mapNotNull { index ->
-            array.optJSONObject(index)?.let { ProviderConfig.fromJson(it) }
-          }
-        } catch (e: Throwable) {
-          // 文件损坏（半截写入、手工编辑出错）不能让服务商列表整个不可用。
-          // 记一笔错误后返回空列表，界面会显示「没有服务商」而不是崩溃。
-          ErrorLog.record("provider", "读取服务商配置失败", e, null)
-          emptyList()
-        }
-    return records
+    return try {
+      val array = JSONArray(file.readText())
+      val records = ArrayList<ProviderConfig>(array.length())
+      val issues = HashMap<String, ProviderKeyIssue>()
+      var needsMigration = false
+      for (index in 0 until array.length()) {
+        val raw = array.optJSONObject(index) ?: continue
+        val providerId = raw.optString("id", "")
+        val (decrypted, migrated) = decryptRecord(providerId, raw, issues)
+        if (migrated) needsMigration = true
+        records.add(ProviderConfig.fromJson(decrypted))
+      }
+      updateIssues(issues)
+      if (needsMigration) migratePlaintextOnDisk()
+      records
+    } catch (e: Throwable) {
+      // 文件损坏（半截写入、手工编辑出错）不能让服务商列表整个不可用。
+      // 记一笔错误后返回空列表，界面会显示「没有服务商」而不是崩溃。
+      ErrorLog.record("provider", "读取服务商配置失败", e, null)
+      emptyList()
+    }
   }
 
   /**
@@ -76,55 +125,254 @@ class ProviderConfigStore(private val context: Context) {
    * 可重入，upsert 内部调用 save 不会死锁。load 不加锁——tmp+rename 保证读者
    * 只会看到旧文件或新文件。
    */
-  fun save(configs: List<ProviderConfig>) = synchronized(writeLock) { saveLocked(configs) }
+  fun save(configs: List<ProviderConfig>) {
+    synchronized(writeLock) { saveLocked(configs) }
+  }
 
-  private fun saveLocked(configs: List<ProviderConfig>) {
+  /**
+   * 逐条加密后整表写入。返回失败原因（成功为 null）；失败时保留磁盘上的旧文件。
+   *
+   * <p>加密失败**绝不**退化成写明文：宁可本次保存失败并向调用方报错，也不能把
+   * 密钥以明文落盘。
+   */
+  private fun saveLocked(configs: List<ProviderConfig>): Throwable? {
     val array = JSONArray()
     for (config in configs) {
-      try {
-        array.put(config.toJson())
-      } catch (e: Throwable) {
-        ErrorLog.record("provider", "序列化服务商失败: ${config.getId()}", e, null)
+      val json =
+        try {
+          config.toJson()
+        } catch (e: Throwable) {
+          ErrorLog.record("provider", "序列化服务商失败: ${config.getId()}", e, null)
+          continue
+        }
+      val encrypted =
+        try {
+          encryptRecord(config.getId(), json)
+        } catch (e: Throwable) {
+          ErrorLog.record("provider", "加密服务商密钥失败: ${config.getId()}", e, null)
+          keyIssues[config.getId()] = ProviderKeyIssue.UNAVAILABLE
+          return e
+        }
+      array.put(encrypted)
+    }
+    if (!writeJsonFile(array)) {
+      return java.io.IOException("写入服务商配置失败")
+    }
+    for (config in configs) {
+      keyIssues.remove(config.getId())
+    }
+    // 写盘成功后广播变更：服务商管理页新增/删除服务商后，已打开的助手视图
+    // 需要重读清单才能在选择器里看到它（此前要重启应用——实测反馈）。
+    notifyChanged()
+    return null
+  }
+
+  /** 新增或更新一条（按 id 匹配）。返回更新后的整表。 */
+  fun upsert(config: ProviderConfig): List<ProviderConfig> =
+    synchronized(writeLock) {
+      val current = load().toMutableList()
+      val index = current.indexOfFirst { it.getId() == config.getId() }
+      if (index >= 0) {
+        current[index] = config
+      } else {
+        current.add(config)
+      }
+      saveLocked(current)?.let {
+        throw IllegalStateException("保存服务商配置失败: ${it.message ?: it.javaClass.simpleName}", it)
+      }
+      current
+    }
+
+  /** 删除一条。返回更新后的整表。 */
+  fun delete(id: String): List<ProviderConfig> =
+    synchronized(writeLock) {
+      val current = load().filterNot { it.getId() == id }
+      saveLocked(current)
+      current
+    }
+
+  private fun decryptRecord(
+    providerId: String,
+    raw: JSONObject,
+    issues: MutableMap<String, ProviderKeyIssue>,
+  ): Pair<JSONObject, Boolean> {
+    var needsMigration = false
+    var issue: ProviderKeyIssue? = null
+    val cipher by lazy { cipherFor(providerId) }
+
+    fun decryptValue(value: String): String {
+      if (value.isEmpty()) return ""
+      if (!value.startsWith(ENC_PREFIX)) {
+        needsMigration = true
+        return value
+      }
+      return when (val stored = cipher.decryptStored(value)) {
+        is KeystoreSecretStore.Stored.Value -> {
+          stored.plain
+        }
+
+        KeystoreSecretStore.Stored.Absent -> {
+          ""
+        }
+
+        KeystoreSecretStore.Stored.Unreadable -> {
+          issue = mergeIssue(issue, ProviderKeyIssue.UNREADABLE)
+          ""
+        }
+
+        KeystoreSecretStore.Stored.Unavailable -> {
+          issue = mergeIssue(issue, ProviderKeyIssue.UNAVAILABLE)
+          ""
+        }
       }
     }
+
+    val decrypted = JSONObject(raw.toString())
+    val keys = raw.optJSONArray("keys")
+    if (keys != null && keys.length() > 0) {
+      val outKeys = JSONArray()
+      for (index in 0 until keys.length()) {
+        val rawKey = keys.optJSONObject(index)
+        if (rawKey == null) {
+          outKeys.put(JSONObject.NULL)
+          continue
+        }
+        val outKey = JSONObject(rawKey.toString())
+        val rawValue = rawKey.optString("value", rawKey.optString("key", ""))
+        outKey.put("value", decryptValue(rawValue))
+        outKeys.put(outKey)
+      }
+      decrypted.put("keys", outKeys)
+      // keys 存在时 apiKey 只是兼容镜像，不参与还原，但要识别明文以便迁移。
+      val mirror = raw.optString("apiKey", "")
+      if (mirror.isNotEmpty() && !mirror.startsWith(ENC_PREFIX)) {
+        needsMigration = true
+      }
+    } else {
+      decrypted.put("apiKey", decryptValue(raw.optString("apiKey", "")))
+    }
+    issue?.let { issues[providerId] = mergeIssue(issues[providerId], it) }
+    return decrypted to needsMigration
+  }
+
+  private fun mergeIssue(
+    current: ProviderKeyIssue?,
+    incoming: ProviderKeyIssue,
+  ): ProviderKeyIssue = if (current == ProviderKeyIssue.UNREADABLE) ProviderKeyIssue.UNREADABLE else incoming
+
+  private fun updateIssues(issues: Map<String, ProviderKeyIssue>) {
+    keyIssues.clear()
+    keyIssues.putAll(issues)
+  }
+
+  private fun encryptRecord(
+    providerId: String,
+    json: JSONObject,
+  ): JSONObject {
+    val cipher = cipherFor(providerId)
+    val apiKey = json.optString("apiKey", "")
+    if (apiKey.isNotEmpty()) {
+      json.put("apiKey", cipher.encrypt(apiKey))
+    }
+    val keys = json.optJSONArray("keys")
+    if (keys != null) {
+      for (index in 0 until keys.length()) {
+        val key = keys.optJSONObject(index) ?: continue
+        val value = key.optString("value", "")
+        if (value.isNotEmpty()) {
+          key.put("value", cipher.encrypt(value))
+        }
+      }
+    }
+    return json
+  }
+
+  /**
+   * 把旧版明文密钥原地迁移为密文后整表写回（原子替换）。
+   *
+   * <p>在写锁内重新读文件，避免覆盖迁移期间其他线程刚保存的新配置；只加密仍是
+   * 明文的字段，已有密文（包括暂时无法解密的）原样保留。加密失败时不写文件，
+   * 连同失败原因记入 ErrorLog，下次读取会重试。
+   */
+  private fun migratePlaintextOnDisk() {
+    synchronized(writeLock) {
+      val file = configFile()
+      if (!file.isFile) return
+      try {
+        val array = JSONArray(file.readText())
+        var changed = false
+        for (index in 0 until array.length()) {
+          val raw = array.optJSONObject(index) ?: continue
+          if (encryptPlaintextFields(raw.optString("id", ""), raw)) {
+            changed = true
+          }
+        }
+        if (changed && !writeJsonFile(array)) {
+          ErrorLog.record("provider", "迁移服务商明文密钥失败", null, null)
+        }
+      } catch (e: Throwable) {
+        ErrorLog.record("provider", "迁移服务商明文密钥失败", e, null)
+      }
+    }
+  }
+
+  private fun encryptPlaintextFields(
+    providerId: String,
+    json: JSONObject,
+  ): Boolean {
+    var changed = false
+
+    fun encryptField(
+      field: String,
+      value: String,
+    ): String {
+      if (value.isEmpty() || value.startsWith(ENC_PREFIX)) return value
+      changed = true
+      return cipherFor(providerId).encrypt(value)
+    }
+
+    val apiKey = json.optString("apiKey", "")
+    val encryptedApiKey = encryptField("apiKey", apiKey)
+    if (encryptedApiKey != apiKey) {
+      json.put("apiKey", encryptedApiKey)
+    }
+    val keys = json.optJSONArray("keys")
+    if (keys != null) {
+      for (index in 0 until keys.length()) {
+        val key = keys.optJSONObject(index) ?: continue
+        for (field in listOf("value", "key")) {
+          if (!key.has(field)) continue
+          val value = key.optString(field, "")
+          val encrypted = encryptField(field, value)
+          if (encrypted != value) {
+            key.put(field, encrypted)
+          }
+        }
+      }
+    }
+    return changed
+  }
+
+  /** 原子写入配置数组；失败返回 false 并记录错误（不抛出，调用方决定是否提示）。 */
+  private fun writeJsonFile(array: JSONArray): Boolean {
     val file = configFile()
     file.parentFile?.mkdirs()
     val tmp = File(file.parentFile, file.name + ".tmp")
-    try {
+    return try {
       tmp.writeText(array.toString())
       // rename 是原子的：要么看到旧文件，要么看到新文件，不会看到半截内容。
       if (!tmp.renameTo(file)) {
         // 某些文件系统上 rename 到已存在的目标会失败，退回「先删再改名」。
         file.delete()
         tmp.renameTo(file)
+      } else {
+        true
       }
-      // 写盘成功后广播变更：服务商管理页新增/删除服务商后，已打开的助手视图
-      // 需要重读清单才能在选择器里看到它（此前要重启应用——实测反馈）。
-      notifyChanged()
     } catch (e: Throwable) {
       ErrorLog.record("provider", "写入服务商配置失败", e, null)
       tmp.delete()
+      false
     }
-  }
-
-  /** 新增或更新一条（按 id 匹配）。返回更新后的整表。 */
-  fun upsert(config: ProviderConfig): List<ProviderConfig> = synchronized(writeLock) {
-    val current = load().toMutableList()
-    val index = current.indexOfFirst { it.getId() == config.getId() }
-    if (index >= 0) {
-      current[index] = config
-    } else {
-      current.add(config)
-    }
-    saveLocked(current)
-    current
-  }
-
-  /** 删除一条。返回更新后的整表。 */
-  fun delete(id: String): List<ProviderConfig> = synchronized(writeLock) {
-    val current = load().filterNot { it.getId() == id }
-    saveLocked(current)
-    current
   }
 
   /** 按 id 取一条；不存在返回 null。 */
@@ -142,18 +390,19 @@ class ProviderConfigStore(private val context: Context) {
    */
   private fun migrateLegacyKeys(): List<ProviderConfig> {
     val prefs = com.tom.rv2ide.preferences.internal.prefManager
+
     fun key(name: String): String = prefs.getString(name, "").orEmpty()
 
     // 旧键 → 预设 id。只有这几个服务商有独立键，其余共用兼容键。
     val dedicated =
-        mapOf(
-            "openai" to key("ai_agent_openai_api_key"),
-            "deepseek" to key("ai_agent_deepseek_api_key"),
-            "grok" to key("ai_agent_grok_api_key"),
-            "claude" to key("ai_agent_anthropic_api_key"),
-            "gemini" to key("ai_agent_gemini_api_key"),
-            "custom" to key("ai_agent_custom_api_key"),
-        )
+      mapOf(
+        "openai" to key("ai_agent_openai_api_key"),
+        "deepseek" to key("ai_agent_deepseek_api_key"),
+        "grok" to key("ai_agent_grok_api_key"),
+        "claude" to key("ai_agent_anthropic_api_key"),
+        "gemini" to key("ai_agent_gemini_api_key"),
+        "custom" to key("ai_agent_custom_api_key"),
+      )
 
     val currentProvider = key("ai_provider_name").ifBlank { ProviderPresets.DEFAULT_PROVIDER_ID }
     val sharedCompatibleKey = key("ai_agent_openai_compatible_api_key")
@@ -171,8 +420,9 @@ class ProviderConfigStore(private val context: Context) {
 
     // 共用键归给当前选中的服务商（仅当它是 OpenAI 兼容类且尚无独立密钥）。
     if (sharedCompatibleKey.isNotBlank() &&
-        currentProvider != "custom" &&
-        !dedicated.containsKey(currentProvider)) {
+      currentProvider != "custom" &&
+      !dedicated.containsKey(currentProvider)
+    ) {
       ProviderPresets.find(currentProvider)?.let { preset ->
         records.add(presetToConfig(preset, sharedCompatibleKey))
       }
@@ -184,14 +434,14 @@ class ProviderConfigStore(private val context: Context) {
     if (customBaseUrl.isNotBlank() || customModel.isNotBlank()) {
       val index = records.indexOfFirst { it.getId() == "custom" }
       val merged =
-          ProviderConfig(
-              "custom",
-              "自定义端点",
-              com.tom.rv2ide.ai.protocol.ModelProtocolType.OPENAI_COMPATIBLE,
-              customBaseUrl,
-              key("ai_agent_custom_api_key"),
-              arrayOf(customModel, "", "", ""),
-          )
+        ProviderConfig(
+          "custom",
+          "自定义端点",
+          com.tom.rv2ide.ai.protocol.ModelProtocolType.OPENAI_COMPATIBLE,
+          customBaseUrl,
+          key("ai_agent_custom_api_key"),
+          arrayOf(customModel, "", "", ""),
+        )
       if (index >= 0) records[index] = merged else records.add(merged)
     }
 
@@ -199,8 +449,25 @@ class ProviderConfigStore(private val context: Context) {
   }
 
   companion object {
-    /** 进程内写锁：save/upsert/delete 共用（单进程写入，无跨进程诉求）。 */
+    /** 进程内写锁：save/upsert/delete/迁移共用（单进程写入，无跨进程诉求）。 */
     private val writeLock = Any()
+
+    /** 与 [KeystoreSecretStore] 落盘格式一致的密文前缀；用于识别需迁移的旧明文。 */
+    private const val ENC_PREFIX = "enc:v1:"
+
+    /** 每个服务商独立 alias（跨版本稳定；插件与宿主凭据隔离）。 */
+    internal fun aliasFor(providerId: String): String = "acs_ai_provider_${providerId}_v1"
+
+    private val keyIssues = ConcurrentHashMap<String, ProviderKeyIssue>()
+
+    /**
+     * 最近一次读取该服务商时密钥解密的问题；正常为 null。
+     *
+     * <p>[ProviderKeyIssue.UNREADABLE] 需提示用户重新输入密钥（本机 Keystore 密钥已失效
+     * 或密文损坏）；[ProviderKeyIssue.UNAVAILABLE] 为暂时不可达，密文仍在盘上，稍后重试。
+     */
+    @JvmStatic
+    fun keyIssue(providerId: String): ProviderKeyIssue? = keyIssues[providerId]
 
     /** 全局默认出站 User-Agent 的偏好键（服务商未单独设置时用它）。 */
     const val GLOBAL_USER_AGENT_KEY = "ai_agent_global_user_agent"
@@ -208,15 +475,15 @@ class ProviderConfigStore(private val context: Context) {
     /** 全局默认出站 User-Agent；空串表示用运行时默认。 */
     @JvmStatic
     fun globalUserAgent(): String =
-        com.tom.rv2ide.preferences.internal.prefManager
-            .getString(GLOBAL_USER_AGENT_KEY, "")
-            .orEmpty()
+      com.tom.rv2ide.preferences.internal.prefManager
+        .getString(GLOBAL_USER_AGENT_KEY, "")
+        .orEmpty()
 
     /** 设置全局默认出站 User-Agent（空串清除）。 */
     @JvmStatic
     fun setGlobalUserAgent(value: String) {
       com.tom.rv2ide.preferences.internal.prefManager
-          .putString(GLOBAL_USER_AGENT_KEY, value.orEmpty())
+        .putString(GLOBAL_USER_AGENT_KEY, value.orEmpty())
     }
 
     /** 全局默认额外请求头（每行 Key: Value）的偏好键。 */
@@ -225,28 +492,31 @@ class ProviderConfigStore(private val context: Context) {
     /** 全局默认额外请求头原文；空串表示无。 */
     @JvmStatic
     fun globalExtraHeaders(): String =
-        com.tom.rv2ide.preferences.internal.prefManager
-            .getString(GLOBAL_EXTRA_HEADERS_KEY, "")
-            .orEmpty()
+      com.tom.rv2ide.preferences.internal.prefManager
+        .getString(GLOBAL_EXTRA_HEADERS_KEY, "")
+        .orEmpty()
 
     /** 设置全局默认额外请求头原文（空串清除）。 */
     @JvmStatic
     fun setGlobalExtraHeaders(value: String) {
       com.tom.rv2ide.preferences.internal.prefManager
-          .putString(GLOBAL_EXTRA_HEADERS_KEY, value.orEmpty())
+        .putString(GLOBAL_EXTRA_HEADERS_KEY, value.orEmpty())
     }
 
     /** 把预设转成一条用户记录（密钥可后补）。界面「从预设添加」也走这里。 */
     @JvmStatic
-    fun presetToConfig(preset: ProviderPresets.Preset, apiKey: String): ProviderConfig =
-        ProviderConfig(
-            preset.getId(),
-            preset.getLabel(),
-            preset.getProtocolType(),
-            preset.getBaseUrl(),
-            apiKey.orEmpty(),
-            preset.getSlotModels(),
-        )
+    fun presetToConfig(
+      preset: ProviderPresets.Preset,
+      apiKey: String,
+    ): ProviderConfig =
+      ProviderConfig(
+        preset.getId(),
+        preset.getLabel(),
+        preset.getProtocolType(),
+        preset.getBaseUrl(),
+        apiKey.orEmpty(),
+        preset.getSlotModels(),
+      )
 
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<OnProviderConfigChanged>()
 
