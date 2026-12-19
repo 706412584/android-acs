@@ -257,6 +257,61 @@ class ProviderConfigStoreEncryptionTest {
   }
 
   @Test
+  fun savingAnotherProviderPreservesUnavailableCiphertext() {
+    val normal = FakeCipher()
+    val encryptedAlpha = normal.encrypt("sk-alpha")
+    val encryptedBeta = normal.encrypt("sk-beta")
+    val store = ProviderConfigStore(context) { normal }
+    store.upsert(multiKeyConfig())
+    store.upsert(
+      ProviderConfig(
+        "p2",
+        "Provider Two",
+        ModelProtocolType.OPENAI_COMPATIBLE,
+        "https://api.example.com/v1",
+        "sk-p2-old",
+        arrayOf("m", "", "", ""),
+      ),
+    )
+
+    val flaky =
+      object : ProviderSecretCipher {
+        var down = true
+        private val delegate = FakeCipher()
+
+        override fun encrypt(plain: String): String = delegate.encrypt(plain)
+
+        override fun decryptStored(stored: String?): KeystoreSecretStore.Stored = if (down) KeystoreSecretStore.Stored.Unavailable else delegate.decryptStored(stored)
+      }
+    val flakyStore = ProviderConfigStore(context) { flaky }
+    val loaded = flakyStore.load().associateBy { it.id }
+    val p2 = loaded.getValue("p2").withApiKey("sk-p2-new")
+    flakyStore.upsert(p2)
+
+    val onDisk = dir.readText()
+    assertTrue("p1 ciphertext must survive saving p2", onDisk.contains(encryptedAlpha))
+    assertTrue("p1 ciphertext must survive saving p2", onDisk.contains(encryptedBeta))
+    assertFalse("new p2 key must be encrypted", onDisk.contains("sk-p2-new"))
+
+    flaky.down = false
+    val reloaded = ProviderConfigStore(context) { FakeCipher() }.load().associateBy { it.id }
+    assertEquals("sk-beta", reloaded.getValue("p1").apiKey)
+    assertEquals("sk-p2-new", reloaded.getValue("p2").apiKey)
+  }
+
+  @Test
+  fun stalePlaintextTempFileIsRemoved() {
+    writeProvidersJson("[]")
+    val tmp = File(dir.parentFile, dir.name + ".tmp")
+    tmp.writeText("""[{"apiKey":"sk-old-plaintext"}]""")
+    tmp.setLastModified(dir.lastModified() - 60_000)
+
+    ProviderConfigStore(context) { FakeCipher() }.load()
+
+    assertFalse("stale plaintext temp file must be deleted", tmp.exists())
+  }
+
+  @Test
   fun encryptionFailureAbortsSaveWithoutOverwritingOldFile() {
     ProviderConfigStore(context) { FakeCipher() }.upsert(multiKeyConfig())
     val before = dir.readText()

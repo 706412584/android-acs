@@ -53,11 +53,12 @@ OK (3 tests)
   （中英）。
 
 ### 验证
-- JVM 单测 `ProviderConfigStoreEncryptionTest` 7 项（`core/app`，注入内存假 cipher）：
+- JVM 单测 `ProviderConfigStoreEncryptionTest` 9 项（`core/app`，注入内存假 cipher）：
   - `saveEncryptsBothMirrorAndKeyListThenReloads`：磁盘无明文、`enc:v1:` 落盘、重启（新实例）还原多 key；
   - `legacyPlaintextMigratesOnFirstLoadAndSurvivesRestart`：旧 `apiKey` / `keys[].value` 明文首次读取即迁移；
   - `unreadableKeyIsReportedAndCiphertextIsKept` / `unavailableKeyKeepsCiphertextAndClearsIssueAfterRetry`：四态与密文保留；
-  - `savingWhileKeyUnavailablePreservesCiphertext`：Keystore 暂不可用期间保存其它字段，原密文与 `activeKeyId` 不被清空；
+  - `savingWhileKeyUnavailablePreservesCiphertext` / `savingAnotherProviderPreservesUnavailableCiphertext`：Keystore 暂不可用期间保存同一/其它服务商，原密文与 `activeKeyId` 不被清空；
+  - `stalePlaintextTempFileIsRemoved`：旧版遗留的含明文 `providers.json.tmp` 被清理；
   - `encryptionFailureAbortsSaveWithoutOverwritingOldFile`：加密失败不覆盖旧文件、不落明文；
   - `aliasIsStableAndProviderScoped`：alias 规则。
 - 设备端（黑鲨 9c18cb30，覆盖安装 debug APK）：
@@ -71,3 +72,5 @@ OK (3 tests)
 ## 未做（阶段 3 其余部分）
 - `ai.ui` 与 `CapabilityStatus` 能力状态展示（UI 会话/后续）。
 - 设置页公网明文 URL 拦截的最终视觉验收（逻辑与提示已接线，见 `ProviderUrlValidatorTest`）。
+- 旧 AI 路径（`ApiKey.kt` / `agents/*`）仍直接读取 `ai_agent_*_api_key` 明文偏好键——它属于旧版
+  助手入口，本阶段只迁移 `ProviderConfigStore` 的新路径；清理旧键需同时迁移旧路径，留待后续。

@@ -85,6 +85,7 @@ class ProviderConfigStore internal constructor(
   /** 用户配置的服务商记录。读取时解密密钥，旧明文会原子迁移为密文。 */
   fun load(): List<ProviderConfig> {
     val file = configFile()
+    cleanupStaleTemp(file)
     if (!file.exists()) {
       // 首次运行：先迁移旧密钥，再按预设生成默认记录。
       val migrated = migrateLegacyKeys()
@@ -447,6 +448,25 @@ class ProviderConfigStore internal constructor(
   fun find(id: String): ProviderConfig? = load().firstOrNull { it.getId() == id }
 
   private fun configFile(): File = File(File(context.filesDir, "ai"), "providers.json")
+
+  /**
+   * 清理旧版本遗留的 `.tmp`：旧实现把含明文密钥的整表写进临时文件，若进程在
+   * rename 前被杀，该文件会一直留在磁盘上且不被任何逻辑读取。仅在临时文件明显
+   * 早于正式文件（或已存在数分钟且正式文件不存在）时删除，避免打断并发写入。
+   */
+  private fun cleanupStaleTemp(file: File) {
+    val tmp = File(file.parentFile, file.name + ".tmp")
+    if (!tmp.isFile) return
+    val stale =
+      if (file.isFile) {
+        tmp.lastModified() < file.lastModified()
+      } else {
+        tmp.lastModified() < System.currentTimeMillis() - 5 * 60_000
+      }
+    if (stale) {
+      runCatching { tmp.delete() }
+    }
+  }
 
   /**
    * 把旧版本的固定密钥槽位迁移成服务商记录。
