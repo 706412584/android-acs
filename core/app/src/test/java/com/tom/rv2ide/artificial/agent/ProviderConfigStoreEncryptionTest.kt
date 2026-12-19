@@ -207,6 +207,56 @@ class ProviderConfigStoreEncryptionTest {
   }
 
   @Test
+  fun savingWhileKeyUnavailablePreservesCiphertext() {
+    val normal = FakeCipher()
+    val encryptedAlpha = normal.encrypt("sk-alpha")
+    val encryptedBeta = normal.encrypt("sk-beta")
+    ProviderConfigStore(context) { normal }.upsert(multiKeyConfig())
+
+    val flaky =
+      object : ProviderSecretCipher {
+        var down = true
+        private val delegate = FakeCipher()
+
+        override fun encrypt(plain: String): String = delegate.encrypt(plain)
+
+        override fun decryptStored(stored: String?): KeystoreSecretStore.Stored = if (down) KeystoreSecretStore.Stored.Unavailable else delegate.decryptStored(stored)
+      }
+    val store = ProviderConfigStore(context) { flaky }
+    val loaded = store.load().single()
+    assertEquals("", loaded.apiKey)
+    assertEquals(ProviderKeyIssue.UNAVAILABLE, ProviderConfigStore.keyIssue("p1"))
+
+    // 密钥库暂时不可用期间，用户只改模型名后保存：不能把原密文清空。
+    val modified =
+      ProviderConfig(
+        loaded.id,
+        loaded.label,
+        loaded.protocolType,
+        loaded.baseUrl,
+        loaded.apiKeys,
+        loaded.activeKeyId,
+        loaded.isKeyRotationEnabled,
+        loaded.rotationStatusCodes,
+        loaded.rotationStrategy,
+        loaded.userAgent,
+        loaded.extraHeaders,
+        arrayOf("new-model", "", "", ""),
+      )
+    store.upsert(modified)
+
+    val onDisk = dir.readText()
+    assertTrue("original ciphertext must survive a save while unavailable", onDisk.contains(encryptedAlpha))
+    assertTrue("original ciphertext must survive a save while unavailable", onDisk.contains(encryptedBeta))
+
+    flaky.down = false
+    val restored = ProviderConfigStore(context) { flaky }.load().single()
+    assertEquals("sk-beta", restored.apiKey)
+    assertEquals("new-model", restored.mainModel)
+    assertNull(ProviderConfigStore.keyIssue("p1"))
+  }
+
+  @Test
   fun encryptionFailureAbortsSaveWithoutOverwritingOldFile() {
     ProviderConfigStore(context) { FakeCipher() }.upsert(multiKeyConfig())
     val before = dir.readText()

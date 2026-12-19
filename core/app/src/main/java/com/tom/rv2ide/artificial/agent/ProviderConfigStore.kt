@@ -137,6 +137,9 @@ class ProviderConfigStore internal constructor(
    */
   private fun saveLocked(configs: List<ProviderConfig>): Throwable? {
     val array = JSONArray()
+    // 读一次旧文件：当某个服务商的密文本次读取失败（keyIssue 非空）时，用它保留
+    // 无法解密但仍在盘上的密文，避免「改个模型名」把密钥顺手清空。
+    val existing = readRawRecords()
     for (config in configs) {
       val json =
         try {
@@ -145,6 +148,9 @@ class ProviderConfigStore internal constructor(
           ErrorLog.record("provider", "序列化服务商失败: ${config.getId()}", e, null)
           continue
         }
+      if (keyIssues[config.getId()] != null) {
+        preserveSecrets(config.getId(), json, existing[config.getId()])
+      }
       val encrypted =
         try {
           encryptRecord(config.getId(), json)
@@ -265,13 +271,75 @@ class ProviderConfigStore internal constructor(
     keyIssues.putAll(issues)
   }
 
+  /**
+   * 把旧记录里仍在盘上的密文补回 [json] 的空密钥位（仅当该服务商本次读取出现
+   * `Unreadable`/`Unavailable` 时调用）。用 key id 对齐，用户新填的值优先；
+   * 用户显式删除的 key 不会被复活。
+   */
+  private fun preserveSecrets(
+    providerId: String,
+    json: JSONObject,
+    existing: JSONObject?,
+  ) {
+    if (existing == null) return
+    if (json.optString("apiKey", "").isEmpty()) {
+      val oldApiKey = existing.optString("apiKey", "")
+      if (oldApiKey.isNotEmpty()) {
+        json.put("apiKey", oldApiKey)
+      }
+    }
+    // 解密失败时所有 key 都不可用，activeKeyId 会被规范化成空；保留原主 key 选择。
+    if (json.optString("activeKeyId", "").isEmpty()) {
+      val oldActive = existing.optString("activeKeyId", "")
+      if (oldActive.isNotEmpty()) {
+        json.put("activeKeyId", oldActive)
+      }
+    }
+    val keys = json.optJSONArray("keys") ?: return
+    val oldKeys = existing.optJSONArray("keys") ?: return
+    val oldById = HashMap<String, JSONObject>()
+    for (index in 0 until oldKeys.length()) {
+      val oldKey = oldKeys.optJSONObject(index) ?: continue
+      oldById[oldKey.optString("id", "")] = oldKey
+    }
+    for (index in 0 until keys.length()) {
+      val key = keys.optJSONObject(index) ?: continue
+      if (key.optString("value", "").isNotEmpty()) continue
+      val oldKey = oldById[key.optString("id", "")] ?: continue
+      val oldValue = oldKey.optString("value", oldKey.optString("key", ""))
+      if (oldValue.isNotEmpty()) {
+        key.put("value", oldValue)
+      }
+    }
+  }
+
+  /** 读取磁盘上的原始记录（不解密），按 id 索引；文件缺失/损坏时返回空表。 */
+  private fun readRawRecords(): Map<String, JSONObject> {
+    val file = configFile()
+    if (!file.isFile) return emptyMap()
+    return try {
+      val array = JSONArray(file.readText())
+      buildMap {
+        for (index in 0 until array.length()) {
+          val raw = array.optJSONObject(index) ?: continue
+          val id = raw.optString("id", "")
+          if (id.isNotEmpty()) put(id, raw)
+        }
+      }
+    } catch (e: Throwable) {
+      ErrorLog.record("provider", "读取服务商配置失败", e, null)
+      emptyMap()
+    }
+  }
+
   private fun encryptRecord(
     providerId: String,
     json: JSONObject,
   ): JSONObject {
     val cipher = cipherFor(providerId)
     val apiKey = json.optString("apiKey", "")
-    if (apiKey.isNotEmpty()) {
+    // 已是密文的值（preserveSecrets 补回的旧密文）不能二次加密。
+    if (apiKey.isNotEmpty() && !apiKey.startsWith(ENC_PREFIX)) {
       json.put("apiKey", cipher.encrypt(apiKey))
     }
     val keys = json.optJSONArray("keys")
@@ -279,7 +347,7 @@ class ProviderConfigStore internal constructor(
       for (index in 0 until keys.length()) {
         val key = keys.optJSONObject(index) ?: continue
         val value = key.optString("value", "")
-        if (value.isNotEmpty()) {
+        if (value.isNotEmpty() && !value.startsWith(ENC_PREFIX)) {
           key.put("value", cipher.encrypt(value))
         }
       }

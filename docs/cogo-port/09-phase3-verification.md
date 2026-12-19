@@ -53,10 +53,11 @@ OK (3 tests)
   （中英）。
 
 ### 验证
-- JVM 单测 `ProviderConfigStoreEncryptionTest` 6 项（`core/app`，注入内存假 cipher）：
+- JVM 单测 `ProviderConfigStoreEncryptionTest` 7 项（`core/app`，注入内存假 cipher）：
   - `saveEncryptsBothMirrorAndKeyListThenReloads`：磁盘无明文、`enc:v1:` 落盘、重启（新实例）还原多 key；
   - `legacyPlaintextMigratesOnFirstLoadAndSurvivesRestart`：旧 `apiKey` / `keys[].value` 明文首次读取即迁移；
   - `unreadableKeyIsReportedAndCiphertextIsKept` / `unavailableKeyKeepsCiphertextAndClearsIssueAfterRetry`：四态与密文保留；
+  - `savingWhileKeyUnavailablePreservesCiphertext`：Keystore 暂不可用期间保存其它字段，原密文与 `activeKeyId` 不被清空；
   - `encryptionFailureAbortsSaveWithoutOverwritingOldFile`：加密失败不覆盖旧文件、不落明文；
   - `aliasIsStableAndProviderScoped`：alias 规则。
 - 设备端（黑鲨 9c18cb30，覆盖安装 debug APK）：
