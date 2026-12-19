@@ -346,8 +346,17 @@ object CodeGraphInstaller {
   fun extract(
       archive: File,
       onProgress: ((Int) -> Unit)? = null,
+  ): Int = extractTo(archive, installDir(), onProgress)
+
+  /**
+   * 同 [extract]，但把归档解到显式 [target]（JVM 测试使用临时目录；生产传 [installDir]）。
+   */
+  @JvmOverloads
+  fun extractTo(
+      archive: File,
+      target: File,
+      onProgress: ((Int) -> Unit)? = null,
   ): Int {
-    val target = installDir()
     // 解包前清掉旧目录：否则旧版本残留的文件会与新版本混在一起，
     // 出现「删过的文件还在」这类难查的问题。
     target.deleteRecursively()

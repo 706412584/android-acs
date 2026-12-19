@@ -114,6 +114,10 @@ public class SlimBuildRequestTest {
       }
     }
     for (String key : keys) {
+      if (key.equals("abi")) {
+        // abi 是可选参数：仅当请求显式传了 abis 时才生成。
+        continue;
+      }
       assertTrue("init script 读取了请求没有提供的属性：acs.slim." + key, produced.contains(key));
     }
   }

@@ -1,5 +1,10 @@
 pluginManagement {
     includeBuild("../../../plugin-api/plugin-builder")
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 
 dependencyResolutionManagement {

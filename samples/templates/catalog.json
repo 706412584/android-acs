@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "updatedAt": "2026-12-19T04:00:00Z",
+  "keyId": "acs-templates-v1",
+  "templates": [
+    {
+      "id": "hello-template",
+      "name": "Hello Template",
+      "description": "Minimal Android project generated from a .cgt archive (sample).",
+      "version": "1.0.0",
+      "fileName": "HelloTemplate.cgt",
+      "sha256": "fdff3681fe58bdf3df2ed8b4a13ed4777cc6953db6681d34b7d259bb0f32414c",
+      "size": 1458,
+      "minFormat": 1,
+      "minAcsVersionCode": 0,
+      "experimental": false,
+      "category": "android"
+    }
+  ],
+  "signature": "MEYCIQD17GrY5UwPAFmky905cvC/VZa3ZV0XNqgHOE+/Nt7PKgIhAPNZkIZPbdo6dypYnzE5w4sx+ZWOhu26IWiGwfQkI4FE"
+}

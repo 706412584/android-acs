@@ -66,6 +66,12 @@ OK (4 tests)
 
 ## 未做 / 留给后续
 - Manager 的远程目录/更新/离线状态页面（阶段 2 的 UI 工作，按约定留到 UI 确认后接入）。
-- `templates-v1` Release 资产（`catalog.json` + `.cgt`）尚未发布：发布时用上述私钥签名并
-  按三源同步规则（GitHub + Gitee 同名同内容）上传。
 - 已下载 `.cgt` 的 LRU 离线缓存（设计中的可选项）未实现；已安装归档与缓存目录本身离线可用。
+
+## 发布记录（2026-12-19）
+- `templates-v1` 已发布到 GitHub Release 与 Gitee 镜像 Release（`android-acs-mirror`），资产同名同内容：
+  - `HelloTemplate.cgt`（1458 bytes，sha256 `fdff3681…f32414c`）
+  - `catalog.json`（686 bytes，sha256 `ba0aa75f…117496b`，`keyId=acs-templates-v1`，使用
+    `D:/android/keys/template-catalog-signing-private.pem` 对规范化 JSON 做 ECDSA P-256 签名，
+    `openssl dgst -sha256 -verify` 验证通过）
+- 已从两侧 Release 下载并按 sha256 核对，与本地产物一致。

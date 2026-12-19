@@ -67,7 +67,7 @@ public final class ToolApiContractTest {
 
   @Test
   public void displayCategoryEnumExposesAllDeclaredValues() {
-    assertEquals(10, ToolDisplayCategory.values().length);
+    assertEquals(11, ToolDisplayCategory.values().length);
     assertEquals(ToolDisplayCategory.WRITE, ToolDisplayCategory.valueOf("WRITE"));
   }
 

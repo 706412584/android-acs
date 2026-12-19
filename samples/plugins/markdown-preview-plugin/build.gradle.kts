@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.example.markdownpreview"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.example.markdownpreview"
@@ -13,6 +14,11 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {

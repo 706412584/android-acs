@@ -50,14 +50,13 @@ jobs:
       - name: Change Gradle wrapper permissions
         run: chmod +x ./gradlew
 
-      # core/ai-tool/build.gradle.kts 用本机绝对路径声明 sqlite-jdbc（不入库）：
-      #   testRuntimeOnly(files("D:/android/libs/sqlite-jdbc-3.45.0.0.jar"))
-      # Linux runner 上 "D:/..." 按相对 core/ai-tool 的路径解析；把 jar 放到那里，
+      # core/ai-tool/build.gradle.kts 用 files() 声明 sqlite-jdbc（不入库）：
+      # 本机从 D:/android/libs 读取，CI 放到 core/ai-tool/libs（Linux 下避免 "D:" 路径歧义）。
       # 否则 RedteamSchemaTest 会因 sqlite-jdbc not on test classpath 失败。
       - name: Provide sqlite-jdbc for core:ai-tool tests
         run: |
           set -e
-          dest="core/ai-tool/D:/android/libs"
+          dest="core/ai-tool/libs"
           mkdir -p "$dest"
           curl -fsSL -o "$dest/sqlite-jdbc-3.45.0.0.jar" \
             "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.45.0.0/sqlite-jdbc-3.45.0.0.jar"

@@ -81,8 +81,8 @@ python tools/plugin-api-abi-dump.py --check --jar <classes.jar>         # plugin
   `plugin-api` 源码快照与二进制 ABI 快照分别用 `tools/plugin-api-snapshot.py` /
   `tools/plugin-api-abi-dump.py --check` 校验。
 - 已知环境依赖：`core/ai-tool` 的 `RedteamSchemaTest` 需要本机路径
-  `D:/android/libs/sqlite-jdbc-3.45.0.0.jar`（不入库）；CI 在运行前按相对路径下载到
-  `core/ai-tool/D:/android/libs/`。
+  `D:/android/libs/sqlite-jdbc-3.45.0.0.jar`（不入库）；CI 在运行前下载到
+  `core/ai-tool/libs/`（构建脚本优先检查该路径）。
 - `:core:app:testDebugUnitTest` **在 CI 中运行、不排除**；如出现既有失败，需在此处显式
   记录原因并修复，不得静默跳过。
 - `asm_build.yml` 保持只负责构建/发布，不改动。

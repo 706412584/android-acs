@@ -3,7 +3,7 @@
 > 契约文档：`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`PLUGIN_API_CHANGELOG.md`。
 > 工作流：`.github/workflows/release-plugin-api.yml`（手工触发，发布到 `plugin-api-latest`）。
 
-## 1. 发布资产（待构建/上传）
+## 1. 发布资产（已发布）
 
 | 资产 | 来源 | 说明 |
 |---|---|---|
@@ -16,7 +16,10 @@
 GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽样下载校验 `checksums.txt` 与
 `plugin-api/api/plugin-api.api` 的 ABI 快照。
 
-> 当前状态：workflow/打包脚本/ABI 快照已就绪；**实际 Release 资产上传与三源同步待构建窗口/网络环境执行**。
+> 当前状态（2026-12-19）：`Release plugin-api (manual)` 工作流已成功执行，GitHub Release
+> `plugin-api-latest` 与 Gitee 镜像仓库 Release 均已上传同名同内容资产；GitHub 侧 `checksums.txt`
+> 校验通过（`plugin-api.jar` 451067 bytes、`gradle-plugin.jar` 46629 bytes、
+> `plugin-maven-repo.zip` 451328 bytes）。
 
 ## 2. 兼容矩阵（发布前验证）
 

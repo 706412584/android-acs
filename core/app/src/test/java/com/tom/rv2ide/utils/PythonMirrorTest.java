@@ -41,27 +41,28 @@ public class PythonMirrorTest {
   }
 
   @Test
-  public void closureIsEightDebsInDependencyOrder() throws Exception {
+  public void closureIsNineDebsInDependencyOrder() throws Exception {
     // 闭包由 NEEDED 扫描 + 黑鲨实机验证共同定下（声明依赖与符号级 ABI 是扫描
-    // 覆盖不到的两个维度）：5 个缺库 + ui-libs + 本体 + wheels。
+    // 覆盖不到的两个维度）：libsqlite + 5 个缺库 + ui-libs + 本体 + wheels。
     // 顺序是 dpkg 解包顺序：库必须先于 python 本体。
     List<Object> pkgs = packages();
-    assertEquals(8, pkgs.size());
-    assertEquals("libandroid-posix-semaphore", PythonMirror.debName((String) field(pkgs.get(0), "fileName")));
-    assertEquals("libcrypt", PythonMirror.debName((String) field(pkgs.get(1), "fileName")));
-    assertEquals("libexpat", PythonMirror.debName((String) field(pkgs.get(2), "fileName")));
-    assertEquals("gdbm", PythonMirror.debName((String) field(pkgs.get(3), "fileName")));
-    assertEquals("ncurses", PythonMirror.debName((String) field(pkgs.get(4), "fileName")));
-    assertEquals("ncurses-ui-libs", PythonMirror.debName((String) field(pkgs.get(5), "fileName")));
-    assertEquals("python", PythonMirror.debName((String) field(pkgs.get(6), "fileName")));
-    assertEquals("python-ensurepip-wheels", PythonMirror.debName((String) field(pkgs.get(7), "fileName")));
+    assertEquals(9, pkgs.size());
+    assertEquals("libsqlite", PythonMirror.debName((String) field(pkgs.get(0), "fileName")));
+    assertEquals("libandroid-posix-semaphore", PythonMirror.debName((String) field(pkgs.get(1), "fileName")));
+    assertEquals("libcrypt", PythonMirror.debName((String) field(pkgs.get(2), "fileName")));
+    assertEquals("libexpat", PythonMirror.debName((String) field(pkgs.get(3), "fileName")));
+    assertEquals("gdbm", PythonMirror.debName((String) field(pkgs.get(4), "fileName")));
+    assertEquals("ncurses", PythonMirror.debName((String) field(pkgs.get(5), "fileName")));
+    assertEquals("ncurses-ui-libs", PythonMirror.debName((String) field(pkgs.get(6), "fileName")));
+    assertEquals("python", PythonMirror.debName((String) field(pkgs.get(7), "fileName")));
+    assertEquals("python-ensurepip-wheels", PythonMirror.debName((String) field(pkgs.get(8), "fileName")));
   }
 
   @Test
   public void libexpatCheckIsVersionBasedNotPackageBased() throws Exception {
     // pyexpat 需要 2.8+ 的 XML_SetHashSalt16Bytes；设备 2.7.1 同包名，按包名
     // 跳过会让 pip 整链瘫。第 3 个 deb 的判装必须按版本（>=2.8），不能 isDpkgInstalled。
-    Object libexpatDeb = packages().get(2);
+    Object libexpatDeb = packages().get(3);
     assertTrue(((String) field(libexpatDeb, "fileName")).startsWith("libexpat"));
     // 判装函数存在且为 libexpat 专用版本判读——通过反射确认 KDoc 提到的语义仍在。
     // Kotlin object 的成员方法非 static：必须传 INSTANCE。

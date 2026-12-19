@@ -58,6 +58,7 @@ object AssistantToolGroupSummary {
   private const val CATEGORY_TODO = "TODO"
   private const val CATEGORY_IMAGE_GENERATION = "IMAGE_GENERATION"
   private const val CATEGORY_PHONE_CONTROL = "PHONE_CONTROL"
+  private const val CATEGORY_PLUGIN = "PLUGIN"
   private const val CATEGORY_GENERIC = "GENERIC"
 
   /** [ToolDisplayCategory] 当前的全部取值（外加兜底 GENERIC）。 */
@@ -72,6 +73,7 @@ object AssistantToolGroupSummary {
           CATEGORY_TODO,
           CATEGORY_IMAGE_GENERATION,
           CATEGORY_PHONE_CONTROL,
+          CATEGORY_PLUGIN,
           CATEGORY_GENERIC,
       )
 
@@ -186,6 +188,7 @@ object AssistantToolGroupSummary {
         CATEGORY_TODO -> "更新 $count 次待办"
         CATEGORY_IMAGE_GENERATION -> "生成 $count 张图片"
         CATEGORY_PHONE_CONTROL -> "操作手机 $count 次"
+        CATEGORY_PLUGIN -> "调用插件工具 $count 次"
         // GENERIC 与所有未知分类：不把英文枚举名拼进中文句子里
         // （「调用 3 次 BROWSER」在中英混排时很像渲染错误），只报数量。
         else -> "调用 $count 次工具"

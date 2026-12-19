@@ -80,11 +80,10 @@ public class CodeGraphInstallerTest {
     File archive = makeArchive(dir);
     File target = temp.newFolder("install");
 
-    // extract 写到 CodeGraphInstaller.INSTANCE.installDir()（设备路径），所以这里只断言
-    // 「跳过了什么」这一层——通过条目计数间接验证。
+    // extractTo 解到显式 temp 目录，避免 JVM 测试访问设备上的 /data/data 路径。
     // 保留项：codegraph.js / tree-sitter-kotlin.wasm / bin/codegraph / package.json = 4
     // 跳过项：node / lib/kernel/codegraph-kernel.node = 2
-    int written = CodeGraphInstaller.INSTANCE.extract(archive, null);
+    int written = CodeGraphInstaller.INSTANCE.extractTo(archive, target);
     assertEquals("应只解出 4 个条目（跳过 node 与 kernel）", 4, written);
     assertTrue(target.exists());
   }
@@ -93,10 +92,11 @@ public class CodeGraphInstallerTest {
   public void extractPreservesExecutableBit() throws IOException {
     File dir = temp.newFolder();
     File archive = makeArchive(dir);
+    File target = temp.newFolder("install");
 
-    CodeGraphInstaller.INSTANCE.extract(archive, null);
+    CodeGraphInstaller.INSTANCE.extractTo(archive, target);
 
-    File shim = new File(CodeGraphInstaller.INSTANCE.packageDir(), "bin/codegraph");
+    File shim = new File(target, "package/bin/codegraph");
     assertTrue("bin/codegraph 应被解出", shim.isFile());
     assertTrue("可执行位应保留（否则 AI 无法调用）", shim.canExecute());
   }
@@ -111,11 +111,12 @@ public class CodeGraphInstallerTest {
       addFile(tar, "package/../../escaped.txt", "escaped", 0644);
       addFile(tar, "package/ok.txt", "ok", 0644);
     }
+    File target = temp.newFolder("install");
 
-    int written = CodeGraphInstaller.INSTANCE.extract(archive, null);
+    int written = CodeGraphInstaller.INSTANCE.extractTo(archive, target);
 
     assertEquals("越界条目应被跳过，只解出 ok.txt", 1, written);
-    File escaped = new File(CodeGraphInstaller.INSTANCE.installDir().getParentFile().getParentFile(), "escaped.txt");
+    File escaped = new File(target.getParentFile(), "escaped.txt");
     assertFalse("越界文件不应被写出", escaped.exists());
   }
 

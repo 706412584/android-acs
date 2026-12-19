@@ -265,7 +265,7 @@ public class FlutterSourcesTest {
     // 云端（x86-64）保持 Flutter 默认 NDK：设备上找不到 arm64 NDK 时同样回退。
     assertTrue(g.contains("ndkVersion = deviceNdk ?: flutter.ndkVersion"));
     // 实测可用的版本组合（arm64 主机）
-    assertTrue(g.contains("\"4.1.2\", \"4.5.1\""));
+    assertTrue(g.contains("\"4.5.1\", \"4.1.2\""));
     assertTrue(g.contains("\"29.0.14033849\", \"31.0.16996043\""));
     // 旧终端会话没有 ANDROID_HOME 时用 HOME 兜底
     assertTrue(g.contains("System.getenv(\"HOME\")"));

@@ -39,7 +39,7 @@
 - [~] P1 宿主服务全量与工作区事件（部分：`PluginWorkspaceReporter` 接入项目打开/关闭与文件保存（实机日志见 `01-p1-workspace-verification.md`）；插件片段贡献接入 Java/XML 补全（`SnippetRegistry` + `PluginSnippetBridge`）；插件终端桥 `PluginTerminalLauncher` 与插件语法 `PluginLanguageSupport`/`PluginTreeSitterLanguage` 完成，设备测试 22 项通过，见 `01-p1-terminal-language-verification.md`；**已写待验证**：构建动作/工具栏桥接 `PluginBuildActionItem` + `EditorActivityActions.refreshPluginBuildActions` + `PluginHostRuntime` 刷新（上一轮）；服务权限矩阵与未实现方法返回约定测试 `PluginServicePermissionMatrixTest`（本轮））
 - [~] P2 文档/装饰/搜索/语言服务器/工具链生态（非 UI 代码完成、定向单测通过，见 `01-09-06-03-04-nonui-verification.md`：外部 LSP `PluginExternalLanguageServer` + `ProcessLanguageServer` 钩子 + `LspOnlyLanguageRegistry` + `PluginLanguagesChangedEvent`；装饰 `EditorDecorationRegistry`/`LineSpansGenerator` 合并/`EditorDecorationBridge`；搜索 `PluginProjectSearchBridge`；项目扩展 `PluginProjectExtensionBridge`（纯聚合重载 + `PluginProjectExtensionBridgeTest` 5 项）；`LspOnlyLanguageRegistryTest` 3 项、`EditorDecorationRegistryTest` 1 项；`markdown-preview-plugin` 示例；二进制 ABI `tools/plugin-api-abi-dump.py` + `plugin-api/api/plugin-api.api` + CI；`plugin-builder` 上一轮已写待验证。UI 面板/向导接线待 UI 会话）
 - [~] P3 跨插件共享服务与 AI 生态（部分：09 宿主契约与适配器；`SharedServiceRegistryTest` 覆盖按 provider 隔离/清理/生命周期异常隔离；示例 `ai-echo-backend`/`ai-echo-tools` 已写待验证；权限矩阵含 debugger/system.commands）
-- [~] P4 兼容治理与发布（部分：源码级快照 + CI、`PLUGIN_API_CHANGELOG.md`、`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`docs/plugin-api-release.md`（发布/兼容/安全评审/性能基线清单）；`plugin-builder`/版本依赖门禁/`tools/plugin-sdk-package.py`/`release-plugin-api.yml` 已写待验证；二进制 ABI 快照已生成并通过本地 `--check`；**未做**：实际 Release 资产上传与 Gitee 三源同步、性能/崩溃基线实测、安全评审签字、示例插件实机）
+- [~] P4 兼容治理与发布（部分：源码级快照 + CI、`PLUGIN_API_CHANGELOG.md`、`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`docs/plugin-api-release.md`（发布/兼容/安全评审/性能基线清单）；`plugin-builder`/版本依赖门禁/`tools/plugin-sdk-package.py`/`release-plugin-api.yml` 已写待验证；二进制 ABI 快照已生成并通过本地 `--check`；**2026-12-19**：`Release plugin-api (manual)` 成功发布 `plugin-api-latest` 到 GitHub 与 Gitee（同名同内容 4 个资产，GitHub checksums 校验通过）；示例插件 `ai-echo-backend`/`ai-echo-tools`/`markdown-preview-plugin` 已本地构建出 `.cgp`（示例 settings 补 pluginManagement 仓库、build.gradle 补 compileSdkMinor=2 与关闭 release lint）；**未做**：性能/崩溃基线实测、安全评审签字、示例插件实机验收）
 
 ## 09 AI 插件化接口
 - [x] 阶段 1 可插拔 LLM 后端闭环（HostLlmInferenceService + PluginBackendProtocol + ModelProtocolFactory 路由钩子 + PluginLlmAdapters；单测通过）
@@ -51,8 +51,8 @@
 - [x] 阶段 0 模板内核与 .cgt 解析执行（pebble、templates-api/impl、Zip 模板、单测 30 通过）
 - [x] 阶段 1 首期闭环（最小）：CgtTemplateAdapter + TemplateRegistry 合并 + TemplateManagerActivity 导入/卸载；实机向导可见并创建工程（动态用户参数 UI 与完整 Manager 未做）
 - [~] 阶段 2 Manager 完整功能与文件来源（**非 UI 数据层已完成，定向单测 11 项通过**：`templates/manager` 的 `TemplateRepositoryImpl`/`TemplateCollectionRepositoryImpl`/`DownloadFilesRepositoryImpl`/`AddonFiles`/模型 + `TemplateRepositoriesTest` 11 项（含损坏归档跳过、已安装优先、冲突保留源、仅删未安装下载、集合重载与 `installs` 事件）；Manager UI/外部安装 Activity/动态参数表单归 UI 会话）
-- [x] 阶段 3 远程模板目录/校验/签名/更新/离线/CN（运行时完成，见 `06-phase3-verification.md`；Manager 目录 UI 随阶段 2 UI 后接）
-- [~] 阶段 4 插件贡献、导出工具与生态（部分：`PluginHostRuntime` 接模板重载监听、插件 `.cgt` 提取/清理与 `extensions.jar` 默认禁用，设备测试 2 项通过，见 `04-06-phase4-verification.md`；本轮 `tools/cgt-export/cgt_export.py` + 自检 5 项通过 + `samples/templates/HelloTemplate.cgt` golden + `docs/templates.md` 已写；**未做**：示例 `.cgt` 三源实际发布、示例 `.cgt` 实机安装创建工程）
+- [x] 阶段 3 远程模板目录/校验/签名/更新/离线/CN（运行时完成，见 `06-phase3-verification.md`；`templates-v1` 已于 2026-12-19 发布 GitHub/Gitee 同内容资产并签名验签；Manager 目录 UI 随阶段 2 UI 后接）
+- [~] 阶段 4 插件贡献、导出工具与生态（部分：`PluginHostRuntime` 接模板重载监听、插件 `.cgt` 提取/清理与 `extensions.jar` 默认禁用，设备测试 2 项通过，见 `04-06-phase4-verification.md`；本轮 `tools/cgt-export/cgt_export.py` + 自检 5 项通过 + `samples/templates/HelloTemplate.cgt` golden + `docs/templates.md` 已写；**2026-12-19**：示例 `.cgt` 与签名 `catalog.json` 已发布 `templates-v1`（GitHub/Gitee 同名同内容并下载校验）；**未做**：示例 `.cgt` 实机安装创建工程）
 
 ## 04 离线文档库
 - [x] Phase 0 契约冻结与内容工具链（`tools/docdb`、`core/documentation` 工具类与单测、`documentation.db`/`.br` 构建与校验）
@@ -95,9 +95,9 @@
 - [x] 汇报
 
 ## 尚未完成的阶段（后续继续）
-- 01 P1–P4：非 UI 代码已完成，定向单测/编译通过（见 `01-09-06-03-04-nonui-verification.md` §3）；剩余为 UI 面板/向导接线、实际 Release 资产三源同步、性能/崩溃基线与安全评审签字、实机验收
-- 09 阶段 3–4：`ProviderUrlPolicy`/示例 AI 插件/ABI 快照已完成；`ProviderConfigStore` 加密迁移被另一会话修改阻塞；Release 资产上传与可选扩展未做
-- 06 阶段 2/4：非 UI 数据层与 `tools/cgt-export`/示例 `.cgt`/文档已完成，定向单测通过；Manager UI、外部安装页、示例 `.cgt` 三源发布未做
+- 01 P1–P4：非 UI 代码已完成，定向单测/编译通过（见 `01-09-06-03-04-nonui-verification.md` §3）；Release `plugin-api-latest` 已完成 GitHub/Gitee 同步；剩余为 UI 面板/向导接线、性能/崩溃基线与安全评审签字、示例插件实机验收
+- 09 阶段 3–4：`ProviderUrlPolicy`/示例 AI 插件/ABI 快照/Release 资产已完成；`ProviderConfigStore` 加密迁移待做；`PromptTemplateEngine` 可选适配未做
+- 06 阶段 2/4：非 UI 数据层与 `tools/cgt-export`/示例 `.cgt`/文档/`templates-v1` 三源发布已完成；示例 `.cgt` 实机安装创建工程未做
 - 04 阶段 3–4：非 UI 部分（内容包更新/idetooltips 数据层/brotli4j/Pebble/API 参考/bookshelf）已完成；弹窗/长按/补全 UI 与检查更新入口归 UI 会话
 - 03 Phase 4：插件键位层/插件命令已完成，定向单测通过；文档已补
 - 07b 阶段 5：Spotless 全量 style pass（受另一会话未提交文件影响，**本轮阻塞跳过**）
