@@ -25,7 +25,10 @@ import com.tom.rv2ide.quickbuild.service.provision.InstallBroadcast
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -40,8 +43,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class QuickBuildInstallReceiverTest {
-
-  private class RecordingContext(base: Context) : ContextWrapper(base) {
+  private class RecordingContext(
+    base: Context,
+  ) : ContextWrapper(base) {
     var started: Intent? = null
 
     override fun startActivity(intent: Intent?) {
@@ -49,43 +53,92 @@ class QuickBuildInstallReceiverTest {
     }
   }
 
-  private fun statusIntent(status: Int, confirm: Intent? = null) =
-      Intent().apply {
-        putExtra(PackageInstaller.EXTRA_STATUS, status)
-        putExtra(PackageInstaller.EXTRA_SESSION_ID, 7)
-        if (confirm != null) putExtra(Intent.EXTRA_INTENT, confirm)
-      }
+  private fun statusIntent(
+    status: Int,
+    confirm: Intent? = null,
+  ) = Intent().apply {
+    putExtra(PackageInstaller.EXTRA_STATUS, status)
+    putExtra(PackageInstaller.EXTRA_SESSION_ID, 7)
+    if (confirm != null) putExtra(Intent.EXTRA_INTENT, confirm)
+  }
 
   @Test
   fun pendingUserActionLaunchesConfirmationIntentAndEmitsPendingStatus() =
-      runBlocking {
-        val context = RecordingContext(RuntimeEnvironment.getApplication())
-        val confirm = Intent("test.CONFIRM_INSTALL")
-        val broadcast = async(start = CoroutineStart.UNDISPATCHED) {
+    runBlocking {
+      val context = RecordingContext(RuntimeEnvironment.getApplication())
+      val confirm = Intent("test.CONFIRM_INSTALL")
+      val broadcast =
+        async(start = CoroutineStart.UNDISPATCHED) {
           QuickBuildInstallBroadcasts.broadcasts.first()
         }
 
-        QuickBuildInstallReceiver()
-            .onReceive(
-                context,
-                statusIntent(PackageInstaller.STATUS_PENDING_USER_ACTION, confirm),
-            )
+      QuickBuildInstallReceiver()
+        .onReceive(
+          context,
+          statusIntent(PackageInstaller.STATUS_PENDING_USER_ACTION, confirm),
+        )
 
-        val started = context.started
-        assertNotNull("confirmation intent must be launched", started)
-        assertTrue((started!!.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
-        val emitted: InstallBroadcast = broadcast.await()
-        assertEquals(InstallBroadcast.Status.PENDING_USER_ACTION, emitted.status)
-        assertEquals(7, emitted.sessionId)
-      }
+      val started = context.started
+      assertNotNull("confirmation intent must be launched", started)
+      assertTrue((started!!.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+      val emitted: InstallBroadcast = broadcast.await()
+      assertEquals(InstallBroadcast.Status.PENDING_USER_ACTION, emitted.status)
+      assertEquals(7, emitted.sessionId)
+    }
 
   @Test
   fun nonPendingStatusDoesNotStartAnyActivity() {
     val context = RecordingContext(RuntimeEnvironment.getApplication())
 
     QuickBuildInstallReceiver()
-        .onReceive(context, statusIntent(PackageInstaller.STATUS_SUCCESS))
+      .onReceive(context, statusIntent(PackageInstaller.STATUS_SUCCESS))
 
     assertNull(context.started)
   }
+
+  @Test
+  fun receiverMapsSuccessAbortedAndFailureStatusesForTheSession() =
+    runBlocking {
+      val context = RecordingContext(RuntimeEnvironment.getApplication())
+      val collected =
+        async(start = CoroutineStart.UNDISPATCHED) {
+          QuickBuildInstallBroadcasts.broadcasts.take(3).toList()
+        }
+
+      val receiver = QuickBuildInstallReceiver()
+      receiver.onReceive(
+        context,
+        Intent().apply {
+          putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
+          putExtra(PackageInstaller.EXTRA_SESSION_ID, 11)
+          putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "dev.acs.proxy")
+        },
+      )
+      receiver.onReceive(
+        context,
+        Intent().apply {
+          putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+          putExtra(PackageInstaller.EXTRA_SESSION_ID, 12)
+          putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "user declined")
+        },
+      )
+      receiver.onReceive(
+        context,
+        Intent().apply {
+          putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+          putExtra(PackageInstaller.EXTRA_SESSION_ID, 13)
+          putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "signature mismatch")
+        },
+      )
+
+      val events = withTimeout(2_000) { collected.await() }
+      assertEquals(InstallBroadcast.Status.SUCCESS, events[0].status)
+      assertEquals(11, events[0].sessionId)
+      assertEquals("dev.acs.proxy", events[0].packageName)
+      assertEquals(InstallBroadcast.Status.ABORTED, events[1].status)
+      assertEquals("user declined", events[1].message)
+      assertEquals(InstallBroadcast.Status.FAILURE, events[2].status)
+      assertEquals("signature mismatch", events[2].message)
+      assertNull(context.started)
+    }
 }
