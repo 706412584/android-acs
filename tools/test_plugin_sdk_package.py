@@ -80,6 +80,7 @@ class PluginSdkPackagingTest(unittest.TestCase):
                 self.assertEqual(names, sorted(names))
                 for info in archive.infolist():
                     self.assertEqual(info.date_time, (1980, 2, 1, 0, 0, 0))
+                    self.assertEqual(info.create_system, 3)
 
     def test_write_and_check_detect_stale_zip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

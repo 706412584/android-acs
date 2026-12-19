@@ -161,6 +161,9 @@ class CgtTemplate:
                 info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o644 << 16
+                # ZipInfo defaults create_system by host OS (Windows 0 / Unix 3), which
+                # changes the central-directory bytes and breaks the committed golden on Linux.
+                info.create_system = 3
                 archive.writestr(info, data)
 
             add("templates.json", index_json.encode("utf-8"))

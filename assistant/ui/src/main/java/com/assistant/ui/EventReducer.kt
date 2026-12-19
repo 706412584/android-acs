@@ -118,6 +118,10 @@ class EventReducer(private val timeline: MessageTimeline) {
       AgentEvent.Type.STREAM_RETRYING -> {
         retryAttempt = event.retryAttempt
       }
+      AgentEvent.Type.KEY_SWITCHED -> {
+        // 换 key 与断流重试一样会重发整轮请求；在本 App 与 STREAM_RETRYING 共用重试序号状态。
+        retryAttempt = event.retryAttempt
+      }
       AgentEvent.Type.CONTEXT_COMPACTION -> onContextCompaction(event)
       AgentEvent.Type.COMPLETED, AgentEvent.Type.FAILED -> onTerminal(event)
       // TURN_STARTED 没有渲染意义：它只是「开始请求模型」，用户看不到任何东西。

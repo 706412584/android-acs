@@ -92,6 +92,8 @@ def zip_bytes(entries: dict[str, bytes]) -> bytes:
             info = zipfile.ZipInfo(name, date_time=FIXED_ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
+            # Pin Unix create_system so the archive is byte-identical on Windows and Linux runners.
+            info.create_system = 3
             archive.writestr(info, entries[name])
     return buffer.getvalue()
 

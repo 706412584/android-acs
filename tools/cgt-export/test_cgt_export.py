@@ -39,6 +39,8 @@ class CgtExportTest(unittest.TestCase):
             self.assertEqual(metadata["name"], "Hello Template")
             self.assertIn("packageName", metadata["parameters"]["required"])
             self.assertIn("system", metadata)
+            for info in archive.infolist():
+                self.assertEqual(info.create_system, 3)
 
     def test_build_is_deterministic_and_leaves_identical_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
