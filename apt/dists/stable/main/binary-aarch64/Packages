@@ -11,6 +11,66 @@ SHA1: d523ee4e1b4ad4f4324c8c85926d842b0ae88c1e
 SHA256: 82cd953897e2ad144cb04e82e15bd37cb2e042438f87a9ce2103480b5e21d27c
 Description: Abseil C++ Common Libraries
 
+Package: acs-llama-server
+Version: 1.1.1-1+acs1
+Architecture: aarch64
+Maintainer: AndroidIDE-ACS
+Section: utils
+Priority: optional
+Installed-Size: 13182
+Homepage: https://github.com/ggml-org/llama.cpp
+Filename: pool/acs-llama-server_1.1.1-1+acs1_aarch64.deb
+Size: 3785956
+MD5sum: 00f88bff02e94f59e321463d12edbba0
+SHA1: bce2102b73461e1606a84b1ce2a687e2a46eb65d
+SHA256: 52ed7b8654528c84ada531aef27fd0b2044fffb72e68c7e21840566417ad7ce1
+Description: CPU-only llama.cpp server for the AndroidIDE-ACS private prefix
+
+Package: acs-llama-server-dotprod
+Version: 1.1.1-1+acs1
+Architecture: aarch64
+Maintainer: AndroidIDE-ACS
+Section: utils
+Priority: optional
+Installed-Size: 13181
+Homepage: https://github.com/ggml-org/llama.cpp
+Filename: pool/acs-llama-server-dotprod_1.1.1-1+acs1_aarch64.deb
+Size: 3782244
+MD5sum: 826b52077be989caf6aae6600c81eb4b
+SHA1: a520d5ead021e357f80bdb78db1dda54c09fdfb2
+SHA256: d256b8edab4a561add2e9cfefffb5e14fce392d093d263609ba04c259784f4c7
+Description: ARMv8.2 dotprod CPU llama.cpp server for the AndroidIDE-ACS private prefix
+
+Package: acs-llama-server-i8mm
+Version: 1.1.1-1+acs1
+Architecture: aarch64
+Maintainer: AndroidIDE-ACS
+Section: utils
+Priority: optional
+Installed-Size: 13101
+Homepage: https://github.com/ggml-org/llama.cpp
+Filename: pool/acs-llama-server-i8mm_1.1.1-1+acs1_aarch64.deb
+Size: 3764940
+MD5sum: de00c07cbc3a737c2d23351a3a3b6c28
+SHA1: f9e9b263bbdc9e107ab79c6c347199622beef418
+SHA256: f30988e445aec9f3c21ceb3204ac9b648f2215d797888da762868e2c8d9a4df7
+Description: ARMv8.6 i8mm CPU llama.cpp server for the AndroidIDE-ACS private prefix
+
+Package: acs-llama-server-opencl
+Version: 1.1.1-1+acs1
+Architecture: aarch64
+Maintainer: AndroidIDE-ACS
+Section: utils
+Priority: optional
+Installed-Size: 17065
+Homepage: https://github.com/ggml-org/llama.cpp
+Filename: pool/acs-llama-server-opencl_1.1.1-1+acs1_aarch64.deb
+Size: 4298264
+MD5sum: de95fba1b5024c4d082db2359b8416c9
+SHA1: 4a87b3a37403be31b84dbc8edc875c334ab21772
+SHA256: 4052a84ff272a60f1971e26a2c5ea21af19053c1bc1716dc67698df853b4a1c3
+Description: Experimental OpenCL (Adreno) llama.cpp server for the AndroidIDE-ACS private prefix
+
 Package: alsa-lib
 Version: 1.2.16.1
 Architecture: aarch64
