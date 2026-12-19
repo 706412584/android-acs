@@ -49,3 +49,21 @@ GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽
 - 编辑器打开大文件（如 5k 行 Java）时插件语法/装饰/语言服务器对首帧与输入延迟的影响。
 - 插件搜索超时（5s）与语言服务器崩溃重启次数（≤3）日志基线；崩溃记录进入 `PluginCrashTracker`。
 - 基线结果记录在 `docs/cogo-port/01-09-06-03-04-nonui-verification.md` 的后续实测节。
+
+### 实测（2026-12-19，黑鲨 9c18cb30 / Android 10，debug APK）
+
+| 场景 | 结果 |
+|---|---|
+| 3 个示例插件冷启动 | 进程启动 → `Plugins loaded: 3 installed` **约 746 ms**（`12:54:10.597` → `12:54:11.343`）；插件加载异步，`MainActivity` 显示 +797 ms |
+| 插件装载后的 crash tracker | `files/plugin_crash_counts.properties` 无任何条目（0 次崩溃） |
+| 禁用/启用清理 | `markdown-preview` 禁用 `Disabled plugin`、装饰注册移除，启用后 `decorations active` 恢复；`ai-echo-backend` 注册/注销幂等 |
+
+未测：0/10 插件规模、5k 行 Java 编辑延迟、搜索超时/语言服务器崩溃重启基线（需更大样本与设备时段）。
+
+### 安全评审自动化核对（2026-12-19）
+
+- `PluginServicePermissionMatrixTest`（构建/命令/共享服务/调试端点越权）通过；
+- `PluginPathAllowlist`/`PluginWorkingDirectory` 路径拒绝、插件 LSP 空命令校验、`.cgt` 保留名/穿越拒绝、
+  `extensions.jar` 默认禁用均有定向测试（见 `01-09-06-03-04-nonui-verification.md` §2/§3）；
+- 插件密钥 alias 隔离（`acs_plugin_<id>_v1`）与 AI 服务商 alias（`acs_ai_provider_<id>_v1`）分离；
+- 人工评审签字仍待评审人执行（本表不代替签字）。

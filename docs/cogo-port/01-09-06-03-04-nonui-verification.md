@@ -167,10 +167,10 @@
 - 其他脚本验证：`plugin-api-snapshot.py --check`、`gen_api_reference.py --check`、`cgt-export`/`plugin-sdk-package`
   unittest 均通过。
 
-## 4. 待实机验证（黑鲨设备归 UI 会话，未操作）
+## 4. 待实机验证
 
-1. 安装 `ai-echo-backend`/`ai-echo-tools` `.cgp`，确认后端/工具注册与禁用清理。
-2. 安装 `markdown-preview-plugin` `.cgp`，确认装饰叠加与主题切换刷新。
+1. ~~安装 `ai-echo-backend`/`ai-echo-tools` `.cgp`，确认后端/工具注册与禁用清理。~~ 已完成，见 §6。
+2. ~~安装 `markdown-preview-plugin` `.cgp`，确认装饰叠加与主题切换刷新。~~ 已完成（装饰激活/禁用/启用），见 §6。
 3. 安装声明外部 server 的测试插件，确认需 `system.commands`、启动/崩溃重启/禁用卸载。
 4. 插件键位：`keybindings.json` 绑定 `plugin.<id>.<item>`、`-` 解绑插件层、插件卸载后键位清理。
 5. 模板管理数据层：导入 `.cgt` 后列表/安装/卸载刷新（UI 接线由 UI 会话完成）。
@@ -178,9 +178,32 @@
 
 ## 5. 阻塞与未做
 
-- `ProviderConfigStore.kt` 加密迁移：被另一会话修改，跳过并记录。
-- `07b 阶段 5` Spotless 全量 style pass：其他会话未提交文件存在风格违规，跳过并记录。
-- 实际 `plugin-api-latest` Release 资产上传与 Gitee 三源同步：需网络/发布窗口。
+- ~~`ProviderConfigStore.kt` 加密迁移：被另一会话修改，跳过并记录。~~ 已完成（`enc:v1:` 落盘、旧明文迁移、
+  `Unreadable`/`Unavailable` 提示、黑鲨实机迁移与重启验证，见 `09-phase3-verification.md` 补充节）。
+- ~~`07b 阶段 5` Spotless 全量 style pass：其他会话未提交文件存在风格违规，跳过并记录。~~
+  已完成：`./gradlew spotlessCheck --offline` 通过（ratchet 范围内全部 Kotlin/Gradle 文件）。
+- 实际 `plugin-api-latest` Release 资产上传与 Gitee 三源同步：已完成（2026-12-19）。
 - `ProjectSearchExtension` 搜索面板分区展示、`ProjectExtension` 模板向导 UI、`IdeTooltipService` 弹窗、
   模板 Manager UI：属 UI 会话/后续 UI 工作。
-- `01 P4` 性能/崩溃基线实测与安全评审签字：待示例插件构建与设备可用后补。
+- `01 P4` 安全评审人工签字：自动化覆盖已通过，签字待评审人确认；性能基线见 `plugin-api-release.md` §4。
+
+## 6. 示例插件实机验收（2026-12-19，黑鲨 9c18cb30 / Android 10）
+
+- 构建：`ai-echo-backend.cgp` 641152 B、`ai-echo-tools.cgp` 642132 B、`markdown-preview-plugin.cgp`
+  639604 B（本地 `plugin-maven-repo` 离线构建，`assemblePlugin`）。
+- 验收过程中发现并修复宿主缺陷：`PluginLoader.getPluginMetadata()` 只在**异常**时回退
+  `plugin.json`，而 plugin-builder 产物把元数据放在 APK 根 `plugin.json`（AndroidManifest 无
+  `plugin.*` meta-data）——正常返回但缺 `main_class` 时直接返回 null，导致这类 `.cgp` 无法安装。
+  现改为：无 meta-data/缺 `main_class` 时同样走 `PluginManifestParser.parseFromJar`；新增
+  `PluginJsonManifestFallbackTest`（Robolectric，1 项）钉住。
+- 安装与运行（`PluginManagerActivity`「从文件安装插件」→ 确认权限页 → 确认安装）：
+  - `markdown-preview-plugin`：`Markdown preview decorations active`；禁用后状态「已禁用」且
+    `Disabled plugin: sample.markdown-preview`，重新启用后再次 `decorations active`；
+  - `ai-echo-backend`：`LlmBackendRegistration: registered 'sample.ai-echo'` + `Echo backend registered`；
+  - `ai-echo-tools`：加载成功（未出现 `Echo tools waiting for the AI router plugin`，说明已解析到
+    `ToolSourceRegistry` 并注册；成功路径本身不打日志）；
+  - 插件管理页最终显示「已安装 3 个 · 正常启用 3 个 · 异常 0」；`plugin_crash_counts.properties`
+    无任何崩溃计数。
+- 冷启动基线（3 个示例插件，进程启动 12:54:10.597 → `Plugins loaded: 3 installed` 12:54:11.343）：
+  插件加载耗时约 **746 ms**（含宿主初始化；异步，不阻塞 `MainActivity` 显示 +797 ms）。
+- 验收后已从 `/sdcard/Download` 删除三个 `.cgp`；设备保留已安装插件用于后续回归。

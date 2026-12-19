@@ -20,7 +20,7 @@
 - [x] 阶段 2 Experiment：Experiment/FeatureFlags + IDEApplication 初始化 + MainActivity 标题点/列表 + EXPERIMENTS.md + stale-experiments.yml + 单测；实机 on/off 日志与标题点验证通过
 - [x] 阶段 3 StrictMode：8 源文件 + 8 条 vendor 规则 + 5 测试；黑鲨 `am instrument` 41 tests OK；IDEApplication 异步安装（pardon 旗标）
 - [x] 阶段 4 文档/ADR（ARCHITECTURE/AGENTS/REVIEW/SECURITY/CONTRIBUTING/DEVELOPMENT/docs/adr 0001-0005/features/process/learnings；清理 0 字节占位；CLAUDE.md 文档索引）
-- [~] 阶段 5 Spotless/钩子：配置/`.editorconfig`/`.githooks`/安装脚本/ADR 0008/checks.yml 已加；spotless 插件已解析、`help` 通过（修了 clean 任务冲突）；`spotlessCheck` 尚有 ktlint 1.8.0 风格违规（含其他会话文件）——**本轮阻塞跳过**（其他会话仍在修改/未提交文件），待他人停手后 `spotlessApply`
+- [x] 阶段 5 Spotless/钩子：配置/`.editorconfig`/`.githooks`/安装脚本/ADR 0008/checks.yml 已加；`spotlessCheck --offline` 通过（ratchet 相对 `origin/dev` 的 Kotlin/Gradle 文件全部格式化，2026-12-19）
 - [x] 阶段 6/7 扩展测试 + flox 决策（`docs/DEVELOPMENT.md` 记录不引入 flox 理由；testing/android 可选未做）
 
 ## 03 命令与键位
@@ -38,13 +38,13 @@
 - [x] P0 最小纵向切片：`plugin-api` + `plugin-manager` 移植编译通过；`PluginHostRuntime` + `PluginManagerActivity` + `PluginRepositoryImpl` + 设置入口；实机加载 0 插件与 Manager 页面验证（见 `01-09-06-04-verification.md`）
 - [~] P1 宿主服务全量与工作区事件（部分：`PluginWorkspaceReporter` 接入项目打开/关闭与文件保存（实机日志见 `01-p1-workspace-verification.md`）；插件片段贡献接入 Java/XML 补全（`SnippetRegistry` + `PluginSnippetBridge`）；插件终端桥 `PluginTerminalLauncher` 与插件语法 `PluginLanguageSupport`/`PluginTreeSitterLanguage` 完成，设备测试 22 项通过，见 `01-p1-terminal-language-verification.md`；**已写待验证**：构建动作/工具栏桥接 `PluginBuildActionItem` + `EditorActivityActions.refreshPluginBuildActions` + `PluginHostRuntime` 刷新（上一轮）；服务权限矩阵与未实现方法返回约定测试 `PluginServicePermissionMatrixTest`（本轮））
 - [~] P2 文档/装饰/搜索/语言服务器/工具链生态（非 UI 代码完成、定向单测通过，见 `01-09-06-03-04-nonui-verification.md`：外部 LSP `PluginExternalLanguageServer` + `ProcessLanguageServer` 钩子 + `LspOnlyLanguageRegistry` + `PluginLanguagesChangedEvent`；装饰 `EditorDecorationRegistry`/`LineSpansGenerator` 合并/`EditorDecorationBridge`；搜索 `PluginProjectSearchBridge`；项目扩展 `PluginProjectExtensionBridge`（纯聚合重载 + `PluginProjectExtensionBridgeTest` 5 项）；`LspOnlyLanguageRegistryTest` 3 项、`EditorDecorationRegistryTest` 1 项；`markdown-preview-plugin` 示例；二进制 ABI `tools/plugin-api-abi-dump.py` + `plugin-api/api/plugin-api.api` + CI；`plugin-builder` 上一轮已写待验证。UI 面板/向导接线待 UI 会话）
-- [~] P3 跨插件共享服务与 AI 生态（部分：09 宿主契约与适配器；`SharedServiceRegistryTest` 覆盖按 provider 隔离/清理/生命周期异常隔离；示例 `ai-echo-backend`/`ai-echo-tools` 已写待验证；权限矩阵含 debugger/system.commands）
-- [~] P4 兼容治理与发布（部分：源码级快照 + CI、`PLUGIN_API_CHANGELOG.md`、`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`docs/plugin-api-release.md`（发布/兼容/安全评审/性能基线清单）；`plugin-builder`/版本依赖门禁/`tools/plugin-sdk-package.py`/`release-plugin-api.yml` 已写待验证；二进制 ABI 快照已生成并通过本地 `--check`；**2026-12-19**：`Release plugin-api (manual)` 成功发布 `plugin-api-latest` 到 GitHub 与 Gitee（同名同内容 4 个资产，GitHub checksums 校验通过）；示例插件 `ai-echo-backend`/`ai-echo-tools`/`markdown-preview-plugin` 已本地构建出 `.cgp`（示例 settings 补 pluginManagement 仓库、build.gradle 补 compileSdkMinor=2 与关闭 release lint）；**未做**：性能/崩溃基线实测、安全评审签字、示例插件实机验收）
+- [~] P3 跨插件共享服务与 AI 生态（部分：09 宿主契约与适配器；`SharedServiceRegistryTest` 覆盖按 provider 隔离/清理/生命周期异常隔离；示例 `ai-echo-backend`/`ai-echo-tools` 已在黑鲨实机安装并注册（后端 `sample.ai-echo`、工具源加载无等待告警）；权限矩阵含 debugger/system.commands）
+- [~] P4 兼容治理与发布（部分：源码级快照 + CI、`PLUGIN_API_CHANGELOG.md`、`docs/plugin-api.md`、`docs/PLUGIN_AUTHORING.md`、`docs/plugin-api-release.md`（发布/兼容/安全评审/性能基线清单）；`plugin-builder`/版本依赖门禁/`tools/plugin-sdk-package.py`/`release-plugin-api.yml` 已完成；二进制 ABI 快照通过本地 `--check`；**2026-12-19**：`Release plugin-api (manual)` 成功发布 `plugin-api-latest` 到 GitHub 与 Gitee（同名同内容 4 个资产，GitHub checksums 校验通过）；示例插件 `ai-echo-backend`/`ai-echo-tools`/`markdown-preview-plugin` 已本地构建出 `.cgp` 并在黑鲨实机安装验收（3 插件加载 746ms、0 崩溃；见 `01-09-06-03-04-nonui-verification.md` §6 / `plugin-api-release.md` §4）；**未做**：安全评审人工签字）
 
 ## 09 AI 插件化接口
 - [x] 阶段 1 可插拔 LLM 后端闭环（HostLlmInferenceService + PluginBackendProtocol + ModelProtocolFactory 路由钩子 + PluginLlmAdapters；单测通过）
 - [x] 阶段 2 可插拔工具来源闭环（HostToolSourceRegistry + PluginToolSourceAdapter + PluginToolBridge + AgentOrchestrator 注入；单测通过）
-- [~] 阶段 3 安全与设置闭环（部分：`KeystoreSecretStore.decryptStored` + `ProviderUrlValidator` + 本轮 `ProviderUrlPolicy`（服务商/MCP URL 统一校验，`ProviderUrlPolicyTest` 3 项）完成，设备测试见 `09-phase3-verification.md`；**阻塞**：`ProviderConfigStore` 明文密钥加密迁移（`ProviderConfigStore.kt` 被另一会话修改，跳过）；设置页校验/状态标签 UI 归 UI 会话）
+- [~] 阶段 3 安全与设置闭环（部分：`KeystoreSecretStore.decryptStored` + `ProviderUrlValidator` + `ProviderUrlPolicy`（服务商/MCP URL 统一校验，`ProviderUrlPolicyTest` 3 项）完成；**2026-12-19 完成 `ProviderConfigStore` 加密迁移**：独立 alias `acs_ai_provider_<id>_v1`、`enc:v1:` 落盘、旧明文首次读取原子迁移、`Unreadable`/`Unavailable` 提示；`ProviderConfigStoreEncryptionTest` 6 项 + 黑鲨实机迁移/重启/损坏密文验证通过（见 `09-phase3-verification.md` 补充节）；`ai.ui`/`CapabilityStatus` 状态标签 UI 归后续）
 - [~] 阶段 4 生态与兼容治理（部分：`docs/plugin-api.md` / `PLUGIN_AUTHORING.md` / `docs/plugin-api-release.md` / 源码+二进制 ABI 快照 CI；示例 AI 插件 `samples/plugins/ai-echo-backend`、`ai-echo-tools` 已写待验证；**本轮**：加法式 `ReasoningCapableBackend`/`ReasoningStreamCallback` 契约 + `PluginBackendProtocol` 推理增量/历史路由 + `PluginAiHostTest` 新增 4 项（含完成失败/已取消失败），定向单测通过，源码快照/ABI 快照/API 参考页/CHANGELOG/文档已更新；**未做**：Release 资产实际上传/三源同步、示例 `.cgp` 实机构建安装、`PromptTemplateEngine` 适配（可选））
 
 ## 06 模板体系
@@ -95,10 +95,11 @@
 - [x] 汇报
 
 ## 尚未完成的阶段（后续继续）
-- 01 P1–P4：非 UI 代码已完成，定向单测/编译通过（见 `01-09-06-03-04-nonui-verification.md` §3）；Release `plugin-api-latest` 已完成 GitHub/Gitee 同步；剩余为 UI 面板/向导接线、性能/崩溃基线与安全评审签字、示例插件实机验收
-- 09 阶段 3–4：`ProviderUrlPolicy`/示例 AI 插件/ABI 快照/Release 资产已完成；`ProviderConfigStore` 加密迁移待做；`PromptTemplateEngine` 可选适配未做
+- 01 P1–P4：非 UI 代码已完成，定向单测/编译通过（见 `01-09-06-03-04-nonui-verification.md` §3）；Release `plugin-api-latest` 已完成 GitHub/Gitee 同步；示例插件实机安装/装饰/后端验收已完成（同文 §6）；剩余为 UI 面板/向导接线、安全评审人工签字
+- 09 阶段 3–4：`ProviderUrlPolicy`/`ProviderConfigStore` 加密迁移/示例 AI 插件/ABI 快照/Release 资产已完成；`PromptTemplateEngine` 可选适配未做；`ai.ui`/`CapabilityStatus` UI 待后续
 - 06 阶段 2/4：非 UI 数据层与 `tools/cgt-export`/示例 `.cgt`/文档/`templates-v1` 三源发布已完成；示例 `.cgt` 实机安装创建工程未做
 - 04 阶段 3–4：非 UI 部分（内容包更新/idetooltips 数据层/brotli4j/Pebble/API 参考/bookshelf）已完成；弹窗/长按/补全 UI 与检查更新入口归 UI 会话
 - 03 Phase 4：插件键位层/插件命令已完成，定向单测通过；文档已补
-- 07b 阶段 5：Spotless 全量 style pass（受另一会话未提交文件影响，**本轮阻塞跳过**）
-- 实机/Gradle 验证：本机 Gradle 已通过 `:core:app:compileDebugKotlin`、定向单测（plugin-manager 3 类 + GetTasks、core:app 4 类）、`plugin-builder` 测试与 `:plugin-api:testDebugUnitTest`（离线依赖版本对齐后 BUILD SUCCESSFUL）；2026-12-19 补充验证：`:plugin-api:testDebugUnitTest`（256 tests，skipped 1）、`:core:app` 定向 27 tests（`PluginProjectExtensionBridgeTest` 5 + `PluginAiHostTest` 11 + `TemplateRepositoriesTest` 11）、`:editor:impl` 5 tests、`:editor:treesitter` 1 test 全绿，`plugin-api/api/plugin-api.api` 已更新至 5227 行并通过 `--check`；实机验收待黑鲨设备交接（清单见 `01-09-06-03-04-nonui-verification.md` §3/§4）
+- 07b 阶段 5：已完成（`spotlessCheck` 通过，2026-12-19）
+- 02 阶段 4 遗留：同机 Gradle 增量基准对照、Compose 真机验证（拒绝策略暂保留）、daemon `-Xmx` 策略评估——均为后测量项，不阻塞当前交付
+- 实机/Gradle 验证：本机 Gradle 已通过 `:core:app:compileDebugKotlin`、定向单测（plugin-manager 3 类 + GetTasks、core:app 4 类）、`plugin-builder` 测试与 `:plugin-api:testDebugUnitTest`（离线依赖版本对齐后 BUILD SUCCESSFUL）；2026-12-19 补充验证：`:plugin-api:testDebugUnitTest`（256 tests，skipped 1）、`:core:app` 定向 27 tests（`PluginProjectExtensionBridgeTest` 5 + `PluginAiHostTest` 11 + `TemplateRepositoriesTest` 11）、`:editor:impl` 5 tests、`:editor:treesitter` 1 test 全绿，`plugin-api/api/plugin-api.api` 已更新至 5227 行并通过 `--check`；2026-12-19 收尾新增：`PluginJsonManifestFallbackTest` 1、`ProviderConfigStoreEncryptionTest` 6、`QuickBuildInstallReceiverTest` 3 全绿；`spotlessCheck` 通过；黑鲨实机安装 3 个示例插件、服务商密钥迁移与损坏密文提示验证通过（见 `01-09-06-03-04-nonui-verification.md` §4/§6、`09-phase3-verification.md` 补充节）
