@@ -451,18 +451,18 @@ class ProviderConfigStore internal constructor(
 
   /**
    * 清理旧版本遗留的 `.tmp`：旧实现把含明文密钥的整表写进临时文件，若进程在
-   * rename 前被杀，该文件会一直留在磁盘上且不被任何逻辑读取。仅在临时文件明显
-   * 早于正式文件（或已存在数分钟且正式文件不存在）时删除，避免打断并发写入。
+   * rename 前被杀，该文件会一直留在磁盘上且不被任何逻辑读取。
+   *
+   * <p>注意崩溃残留的临时文件通常**比正式文件新**（写完 tmp 还没 rename 就被杀），
+   * 因此不能只按「早于正式文件」判断。写盘是毫秒级操作，超过 5 分钟的临时文件
+   * 不可能是并发保存中的临时文件；早于正式文件的也视为更早遗留。两者满足其一即删。
    */
   private fun cleanupStaleTemp(file: File) {
     val tmp = File(file.parentFile, file.name + ".tmp")
     if (!tmp.isFile) return
     val stale =
-      if (file.isFile) {
-        tmp.lastModified() < file.lastModified()
-      } else {
-        tmp.lastModified() < System.currentTimeMillis() - 5 * 60_000
-      }
+      tmp.lastModified() < System.currentTimeMillis() - 5 * 60_000 ||
+        (file.isFile && tmp.lastModified() < file.lastModified())
     if (stale) {
       runCatching { tmp.delete() }
     }

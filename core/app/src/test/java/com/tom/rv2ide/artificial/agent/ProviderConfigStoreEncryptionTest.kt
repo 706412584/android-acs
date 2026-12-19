@@ -300,15 +300,76 @@ class ProviderConfigStoreEncryptionTest {
   }
 
   @Test
+  fun savingAnotherProviderPreservesUnreadableCiphertext() {
+    val normal = FakeCipher()
+    val encryptedP2 = normal.encrypt("sk-p2-old")
+    writeProvidersJson(
+      """
+      [
+        {
+          "id": "p1",
+          "label": "Broken",
+          "protocol": "OPENAI_COMPATIBLE",
+          "baseUrl": "https://api.example.com/v1",
+          "apiKey": "enc:v1:UNREADABLE",
+          "slots": ["m", "", "", ""]
+        },
+        {
+          "id": "p2",
+          "label": "Provider Two",
+          "protocol": "OPENAI_COMPATIBLE",
+          "baseUrl": "https://api.example.com/v1",
+          "apiKey": "$encryptedP2",
+          "slots": ["m", "", "", ""]
+        }
+      ]
+      """.trimIndent(),
+    )
+
+    val broken =
+      FakeCipher { stored ->
+        if (stored.contains("UNREADABLE")) KeystoreSecretStore.Stored.Unreadable else FakeCipher.decode(stored)
+      }
+    val store = ProviderConfigStore(context) { broken }
+    val loaded = store.load().associateBy { it.id }
+    assertEquals(ProviderKeyIssue.UNREADABLE, ProviderConfigStore.keyIssue("p1"))
+
+    store.upsert(loaded.getValue("p2").withApiKey("sk-p2-new"))
+
+    val onDisk = dir.readText()
+    assertTrue("unreadable p1 ciphertext must survive saving p2", onDisk.contains("enc:v1:UNREADABLE"))
+    assertFalse("new p2 key must be encrypted", onDisk.contains("sk-p2-new"))
+
+    val reloaded = ProviderConfigStore(context) { broken }.load().associateBy { it.id }
+    assertEquals(ProviderKeyIssue.UNREADABLE, ProviderConfigStore.keyIssue("p1"))
+    assertEquals("sk-p2-new", reloaded.getValue("p2").apiKey)
+  }
+
+  @Test
   fun stalePlaintextTempFileIsRemoved() {
     writeProvidersJson("[]")
     val tmp = File(dir.parentFile, dir.name + ".tmp")
     tmp.writeText("""[{"apiKey":"sk-old-plaintext"}]""")
-    tmp.setLastModified(dir.lastModified() - 60_000)
+    // 真实崩溃残留：tmp 写完、rename 前进程被杀，mtime 反而比正式文件新。
+    dir.setLastModified(System.currentTimeMillis() - 20 * 60_000)
+    tmp.setLastModified(System.currentTimeMillis() - 10 * 60_000)
 
     ProviderConfigStore(context) { FakeCipher() }.load()
 
     assertFalse("stale plaintext temp file must be deleted", tmp.exists())
+  }
+
+  @Test
+  fun recentTempFileIsKeptForPossibleConcurrentSave() {
+    writeProvidersJson("[]")
+    val tmp = File(dir.parentFile, dir.name + ".tmp")
+    tmp.writeText("""[]""")
+    dir.setLastModified(System.currentTimeMillis() - 20 * 60_000)
+    tmp.setLastModified(System.currentTimeMillis())
+
+    ProviderConfigStore(context) { FakeCipher() }.load()
+
+    assertTrue("a fresh temp file may belong to a concurrent save", tmp.exists())
   }
 
   @Test

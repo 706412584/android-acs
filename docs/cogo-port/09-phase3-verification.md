@@ -53,12 +53,12 @@ OK (3 tests)
   （中英）。
 
 ### 验证
-- JVM 单测 `ProviderConfigStoreEncryptionTest` 9 项（`core/app`，注入内存假 cipher）：
+- JVM 单测 `ProviderConfigStoreEncryptionTest` 11 项（`core/app`，注入内存假 cipher）：
   - `saveEncryptsBothMirrorAndKeyListThenReloads`：磁盘无明文、`enc:v1:` 落盘、重启（新实例）还原多 key；
   - `legacyPlaintextMigratesOnFirstLoadAndSurvivesRestart`：旧 `apiKey` / `keys[].value` 明文首次读取即迁移；
   - `unreadableKeyIsReportedAndCiphertextIsKept` / `unavailableKeyKeepsCiphertextAndClearsIssueAfterRetry`：四态与密文保留；
-  - `savingWhileKeyUnavailablePreservesCiphertext` / `savingAnotherProviderPreservesUnavailableCiphertext`：Keystore 暂不可用期间保存同一/其它服务商，原密文与 `activeKeyId` 不被清空；
-  - `stalePlaintextTempFileIsRemoved`：旧版遗留的含明文 `providers.json.tmp` 被清理；
+  - `savingWhileKeyUnavailablePreservesCiphertext` / `savingAnotherProviderPreservesUnavailableCiphertext` / `savingAnotherProviderPreservesUnreadableCiphertext`：Keystore 暂不可用或密文损坏期间保存同一/其它服务商，原密文与 `activeKeyId` 不被清空；
+  - `stalePlaintextTempFileIsRemoved` / `recentTempFileIsKeptForPossibleConcurrentSave`：旧版遗留的含明文 `providers.json.tmp`（含崩溃时比正式文件新的情况）被清理，新鲜 tmp 保留以免打断并发写入；
   - `encryptionFailureAbortsSaveWithoutOverwritingOldFile`：加密失败不覆盖旧文件、不落明文；
   - `aliasIsStableAndProviderScoped`：alias 规则。
 - 设备端（黑鲨 9c18cb30，覆盖安装 debug APK）：
