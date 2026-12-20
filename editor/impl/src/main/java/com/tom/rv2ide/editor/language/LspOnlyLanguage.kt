@@ -17,6 +17,7 @@
 
 package com.tom.rv2ide.editor.language
 
+import com.tom.rv2ide.editor.decoration.DecoratedPlainTextAnalyzeManager
 import com.tom.rv2ide.editor.language.newline.BracketsNewlineHandler
 import com.tom.rv2ide.editor.language.utils.CommonSymbolPairs
 import com.tom.rv2ide.lsp.api.ILanguageServer
@@ -24,7 +25,6 @@ import com.tom.rv2ide.lsp.api.ILanguageServerRegistry
 import io.github.rosemoe.sora.lang.Language.INTERRUPTION_LEVEL_NONE
 import io.github.rosemoe.sora.lang.analysis.AnalyzeManager
 import io.github.rosemoe.sora.lang.smartEnter.NewlineHandler
-import io.github.rosemoe.sora.lang.util.PlainTextAnalyzeManager
 import io.github.rosemoe.sora.text.ContentReference
 import io.github.rosemoe.sora.util.MyCharacter
 import io.github.rosemoe.sora.widget.SymbolPairMatch
@@ -65,7 +65,7 @@ class LspOnlyLanguage(private val serverId: String) : IDELanguage() {
       arrayOf(BracketsNewlineHandler({ getIndentAdvance(it ?: "") }, { useTab() }))
 
   /** 每个编辑器实例独享（BaseAnalyzeManager 持有 receiver/contentRef 状态）。 */
-  private val analyzeManager = PlainTextAnalyzeManager()
+  private val analyzeManager = DecoratedPlainTextAnalyzeManager()
 
   override fun getAnalyzeManager(): AnalyzeManager {
     return analyzeManager

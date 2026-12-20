@@ -1082,12 +1082,23 @@ class PluginManager private constructor(
 		}
 		val incomingSig = PluginLoader(context, incomingFile).getSignatureHash()
 		val existingSig = PluginLoader(context, existingFile).getSignatureHash()
+		if (incomingSig == null && existingSig == null) {
+			// 市场里的示例插件允许以未签名包发布；两端都没有签名身份时，更新不应被
+			// “签名不一致”挡住（有签名的一端或两端都不同仍必须拒绝）。
+			logger.warn("Neither installed nor incoming plugin is signed for $existingPluginId; allowing replace")
+			return true
+		}
 		if (incomingSig == null || existingSig == null) {
 			logger.warn("Could not extract signatures for $existingPluginId; treating as mismatch")
 			return false
 		}
 		return incomingSig.contentEquals(existingSig)
 	}
+
+	/** 已安装插件对应的 .cgp 文件（加载中优先用 apkPath，否则从磁盘按清单 id 匹配）。 */
+	fun getInstalledPluginFile(pluginId: String): File? =
+		loadedPlugins[pluginId]?.apkPath?.let(::File)?.takeIf { it.isFile }
+			?: buildFiles.filesOf(pluginId).firstOrNull()
 
 	fun uninstallPlugin(pluginId: String): Boolean {
 		logger.info("=== Starting uninstall for plugin: $pluginId ===")

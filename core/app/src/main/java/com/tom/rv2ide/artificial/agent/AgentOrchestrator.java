@@ -82,6 +82,7 @@ import com.tom.rv2ide.ai.tool.ToolRegistry;
 import com.tom.rv2ide.artificial.agent.tool.GitTool;
 import com.tom.rv2ide.artificial.agent.tool.GitWriteTool;
 import com.tom.rv2ide.artificial.agent.tool.GradleBuildTool;
+import com.tom.rv2ide.artificial.agent.tool.QuickBuildTool;
 import com.tom.rv2ide.artificial.secrets.ApiKey;
 import com.tom.rv2ide.artificial.agent.tool.InstallApkTool;
 import com.tom.rv2ide.artificial.agent.tool.LayoutPreviewTool;
@@ -2377,6 +2378,13 @@ public final class AgentOrchestrator {
 
     // 运行测试闭环：构建 → 安装 → 启动 → 读日志
     registry.register(new GradleBuildTool(this::lookupBuildService));
+    // 开发期热重载：Quick Build 会话（首次构建 proxy app，之后保存即热更，不重装）。
+    registry.register(new QuickBuildTool(appContext));
+    // 插件开发闭环：校验 → 构建 .cgp → 确认安装 → 读日志。
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.PluginValidateTool(appContext));
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.PluginBuildTool(this::lookupBuildService));
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.PluginInstallTool(appContext));
+    registry.register(new com.tom.rv2ide.artificial.agent.tool.PluginLogsTool(appContext));
     registry.register(new InstallApkTool(appContext));
     // 构建环境工具链安装：与「构建环境 → 工具链」同一安装器（Gitee 镜像 + sha256）。
     // gradle_build 预检报缺 hermesc / Flutter SDK 时，模型可以就地补全再重试构建，

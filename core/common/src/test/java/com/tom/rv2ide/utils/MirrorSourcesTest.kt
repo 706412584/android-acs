@@ -71,6 +71,23 @@ class MirrorSourcesTest {
     )
   }
 
+  @Test
+  fun arbitraryRepoUsesSameChannelOrderWithoutProbing() {
+    MirrorSources.setCnMirror(false)
+    val githubBase = "https://github.com/o/r/releases/download"
+    val giteeBase = "https://gitee.com/g/r/releases/download"
+    assertEquals(
+        listOf("github.com", "gh-proxy.com", "ghproxy.net", "gitee.com"),
+        MirrorSources.candidatesForRepo(githubBase, giteeBase, "plugins-v1", "x.cgp").map { host(it) },
+    )
+
+    MirrorSources.setCnMirror(true)
+    assertEquals(
+        listOf("gitee.com", "github.com", "gh-proxy.com", "ghproxy.net"),
+        MirrorSources.candidatesForRepo(githubBase, giteeBase, "plugins-v1", "x.cgp").map { host(it) },
+    )
+  }
+
   /** 实机「不挂代理」：GitHub 直连与转发站都不通，只剩 Gitee，不该让用户去等它们超时。 */
   @Test
   fun unreachableGithubSourcesAreSkipped() {

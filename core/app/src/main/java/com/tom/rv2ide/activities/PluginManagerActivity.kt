@@ -52,6 +52,9 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
   override fun bindLayout(): View {
     page = WorkspacePage(this, R.string.plugin_manager_title, R.string.ws_plugin_search, ::render)
     with(page.ui) {
+      page.header.addView(icon(R.drawable.ic_download, R.string.plugin_market_title) {
+        startActivity(Intent(this@PluginManagerActivity, PluginMarketActivity::class.java))
+      })
       page.header.addView(icon(R.drawable.ic_refresh, R.string.plugin_reload) { reloadPlugins() })
       val names = listOf(getString(R.string.ws_all), getString(R.string.plugin_state_enabled),
           getString(R.string.plugin_state_disabled), getString(R.string.ws_plugin_errors, 0))

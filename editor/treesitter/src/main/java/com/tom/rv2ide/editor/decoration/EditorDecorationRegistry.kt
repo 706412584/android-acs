@@ -23,7 +23,8 @@ import org.appdevforall.codeonthego.plugins.extensions.EditorDecorationProvider
  *
  * <p>与 CoGo `EditorDecorationRegistry` 同语义：app 层 [com.tom.rv2ide.plugins.host.EditorDecorationBridge]
  * 从插件管理器收集已启用插件提供的 [EditorDecorationProvider] 写入这里；tree-sitter 的
- * span 生成器读取并把返回的前景色区间叠加到基础高亮之上。编辑器本身不依赖插件管理器。
+ * `LineSpansGenerator` 与纯文本/无语法文件的 [DecoratedPlainTextSpans] 都会读取并把返回的
+ * 前景色区间叠加到基础高亮之上。编辑器本身不依赖插件管理器。
  */
 object EditorDecorationRegistry {
 

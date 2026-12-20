@@ -603,6 +603,7 @@ plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServ
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun onFileSaved(file: File)
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun onProjectClosed(projectDir: File)
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun onProjectOpened(projectDir: File)
+plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun openEditorTab( pluginId: String, fragmentClassName: String, title: String, tabId: String? = null, file: File? = null, ): Boolean = false
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun openFile(file: File): Boolean
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun openFileAt( file: File, line: Int, column: Int, ): Boolean
 plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeServices.kt :: org.appdevforall.codeonthego.plugins.services :: fun openPluginScreen( pluginId: String, fragmentClassName: String, title: String? = null, ): Boolean = false

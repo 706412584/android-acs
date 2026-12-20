@@ -88,6 +88,14 @@
 - [x] 阶段 4 边界、性能与收尾（Compose 明确拒绝；多模块/测试源码/注解处理器/旧基线等边界结论与限制清单、
   `QB-` 调试手册、性能观测记录见 `02-phase3-4-verification.md`；API 30+ 真机资源/资产热更已补充验证；
   同机 Gradle 增量基准对照保留为后续）
+- [x] 补丁（2026-12-19）：模板默认 `minSdk 21` 导致 Quick Build provisioning
+  manifest merge 失败（runtime AAR 声明 26）；`quickbuild-runtime` AAR 改 `minSdk = 21`
+  （runtime 对 <26 inert）+ `StatusOverlay` API 23 守卫；黑鲨 `MyProject803580`
+  实机 `Quick Build: ready`（gen=3，暖编译通过），详见 `02-phase3-4-verification.md`
+- [x] AI 接入（2026-12-19）：`quick_build` 工具（start/status/wait/stop）+
+  `android-quick-build` 技能；mock AI 实机闭环 `status → start → file_edit → start`
+  （generation 4→6，proxy app 显示新文案）；修复空串项目校验与「代理应用未运行」
+  自动重试；详见 `02-phase3-4-verification.md`
 
 ## 最终
 - [x] 全量构建 + 核心单测 + 黑鲨实机验收（本轮 `assembleDebug` 成功并覆盖安装；commands/shortcuts/deeplink/plugins 单测通过）

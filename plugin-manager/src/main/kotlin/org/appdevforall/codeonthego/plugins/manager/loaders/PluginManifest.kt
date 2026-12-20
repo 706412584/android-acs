@@ -6,6 +6,7 @@ import com.google.gson.annotations.SerializedName
 import org.appdevforall.codeonthego.plugins.PluginMetadata
 import java.io.File
 import java.io.InputStreamReader
+import java.util.Locale
 import java.util.jar.JarFile
 
 data class PluginManifest(
@@ -17,6 +18,10 @@ data class PluginManifest(
 	val version: String,
 	@SerializedName("description")
 	val description: String,
+	@SerializedName("name_zh")
+	val nameZh: String? = null,
+	@SerializedName("description_zh")
+	val descriptionZh: String? = null,
 	@SerializedName("author")
 	val author: String,
 	@SerializedName("main_class")
@@ -84,12 +89,23 @@ data class ManifestBuildAction(
  */
 internal fun normalizeProvenanceValue(raw: String?): String? = raw?.takeIf { it.isNotBlank() }
 
-fun PluginManifest.toPluginMetadata() =
+/** 中文环境下优先使用可选的 `name_zh` / `description_zh`，缺失时回退到清单默认值。 */
+fun PluginManifest.localizedName(language: String = Locale.getDefault().language): String =
+	if (language.startsWith("zh", ignoreCase = true)) nameZh?.takeIf { it.isNotBlank() } ?: name else name
+
+fun PluginManifest.localizedDescription(language: String = Locale.getDefault().language): String =
+	if (language.startsWith("zh", ignoreCase = true)) {
+		descriptionZh?.takeIf { it.isNotBlank() } ?: description
+	} else {
+		description
+	}
+
+fun PluginManifest.toPluginMetadata(language: String = Locale.getDefault().language) =
 	PluginMetadata(
 		id = id,
-		name = name,
+		name = localizedName(language),
 		version = version,
-		description = description,
+		description = localizedDescription(language),
 		author = author,
 		minIdeVersion = minIdeVersion,
 		dependencies = dependencies,

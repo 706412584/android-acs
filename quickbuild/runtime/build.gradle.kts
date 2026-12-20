@@ -23,7 +23,7 @@ plugins {
 }
 
 description =
-    "Quick Build runtime embedded in generated proxy apps: binds to the IDE, receives payload fds, hot-reloads (ported from CodeOnTheGo ADFA-4128)"
+  "Quick Build runtime embedded in generated proxy apps: binds to the IDE, receives payload fds, hot-reloads (ported from CodeOnTheGo ADFA-4128)"
 
 // The IDE stages this AAR into its assets and the device reads it by name, so pin the archive
 // name instead of inheriting the module name.
@@ -33,8 +33,13 @@ android {
   namespace = "${BuildConfig.packageName}.quickbuild.runtime"
 
   defaultConfig {
-    // Runs inside apps BUILT WITH the IDE, not inside the IDE itself.
-    minSdk = BuildConfig.minSdk
+    // Runs inside apps BUILT WITH the IDE, not inside the IDE itself. Templates default to
+    // minSdk 21, so declaring the IDE's minSdk (26) here makes every newly created project
+    // fail manifest merge during Quick Build provisioning:
+    //   uses-sdk:minSdkVersion 21 cannot be smaller than version 26 declared in library
+    // The runtime guards its API 26 dependencies itself (PayloadStore stays inert below O),
+    // so the AAR may declare 21 and still be injected into any user project.
+    minSdk = 21
     // The AAR is injected into arbitrary user projects (which may compile against older SDKs);
     // keep its AAR metadata compatible instead of inheriting the IDE's compileSdk 37.2.
     aarMetadata {
@@ -57,7 +62,6 @@ android {
     viewBinding = false
     buildConfig = false
   }
-
 }
 
 // JVM unit tests for the plain-Java payload logic (generation gate, metadata/component map

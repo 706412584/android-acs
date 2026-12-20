@@ -707,7 +707,7 @@ constructor(
           //      TypeScriptLanguage/DartLanguage 的类注释）：高亮来自内置语法库，
           //      补全/诊断来自 LSP。这里不再需要 LspOnlyLanguage——第 2 步的
           //      hasTsLanguage 会先拦截这些扩展名。
-          else -> EmptyLanguage()
+          else -> com.tom.rv2ide.editor.language.DecoratedPlainTextLanguage()
         }
 
     callback(lang)

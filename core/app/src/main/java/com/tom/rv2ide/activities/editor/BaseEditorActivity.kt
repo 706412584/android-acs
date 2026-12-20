@@ -706,6 +706,7 @@ abstract class BaseEditorActivity :
           log.debug("Build file detected: ${file.name}, setting up dependency updater")
           setupDependencyUpdater()
       }
+      com.tom.rv2ide.plugins.host.PluginHostRuntime.getManager()?.notifyFileOpened(file)
   }
   
   protected open fun preDestroy() {
@@ -1344,16 +1345,23 @@ override fun onApplySystemBarInsets(insets: Insets) {
   override fun onTabSelected(tab: Tab) {
       val position = tab.position
       editorViewModel.displayedFileIndex = position
-  
-      val editorView = provideEditorAt(position)!!
+
+      val editorView = provideEditorAt(position)
+      if (editorView == null) {
+        // 插件预览标签：没有 CodeEditorView，只切换当前文件槽位并刷新菜单。
+        val file = editorViewModel.getOpenedFiles().getOrNull(position)
+        editorViewModel.setCurrentFile(position, file)
+        invalidateOptionsMenu()
+        return
+      }
       editorView.onEditorSelected()
-  
+
       // 编辑器异步读盘尚未完成时 file 仍为空，标签身份以已打开文件列表为准。
       val file = editorViewModel.getOpenedFiles().getOrNull(position) ?: editorView.file
       editorViewModel.setCurrentFile(position, file)
       refreshSymbolInput(editorView)
       invalidateOptionsMenu()
-  
+
       initializeAutoSaveForEditor(editorView)
   }
 

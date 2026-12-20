@@ -395,6 +395,27 @@ interface IdeUIService {
 	): Boolean = false
 
 	/**
+	 * Opens a plugin-owned Fragment as a tab in the editor tab bar.
+	 *
+	 * The tab shares the editor tab bar with file tabs and can be switched to and closed like
+	 * any other editor tab. Reopening the same [tabId] (scoped to [pluginId]) focuses the
+	 * existing tab instead of creating a duplicate. When [tabId] is null, the host derives a
+	 * stable id from [file] (or from [fragmentClassName] when no file is supplied).
+	 *
+	 * Call this on the UI thread (for example from
+	 * [org.appdevforall.codeonthego.plugins.extensions.FileOpenExtension.handleFileOpen]).
+	 * Returns true when the tab was opened or focused. Default implementation returns false so
+	 * older hosts remain source/binary compatible; callers may fall back to [openPluginScreen].
+	 */
+	fun openEditorTab(
+		pluginId: String,
+		fragmentClassName: String,
+		title: String,
+		tabId: String? = null,
+		file: File? = null,
+	): Boolean = false
+
+	/**
 	 * Asks the IDE to rebuild the editor toolbar, re-evaluating each plugin
 	 * [org.appdevforall.codeonthego.plugins.extensions.ToolbarAction]'s dynamic providers
 	 * ([org.appdevforall.codeonthego.plugins.extensions.ToolbarAction.iconProvider],

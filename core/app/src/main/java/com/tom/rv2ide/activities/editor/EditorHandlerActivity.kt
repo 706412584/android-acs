@@ -27,6 +27,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup.LayoutParams
+import android.widget.FrameLayout
 import android.widget.PopupMenu
 import android.widget.EditText
 import android.widget.Toast
@@ -83,6 +84,7 @@ import com.tom.rv2ide.models.OpenedFilesCache
 import com.tom.rv2ide.models.Position
 import com.tom.rv2ide.models.Range
 import com.tom.rv2ide.models.SaveResult
+import com.tom.rv2ide.plugins.host.PluginHostRuntime
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.shortcuts.KeyDispatchRequest
 import com.tom.rv2ide.shortcuts.KeymapHolder
@@ -109,6 +111,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.appdevforall.codeonthego.plugins.manager.fragment.PluginFragmentFactory
+import org.appdevforall.codeonthego.plugins.manager.ui.PluginEditorTabHost
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 
@@ -120,7 +124,8 @@ import org.greenrobot.eventbus.ThreadMode
 open class EditorHandlerActivity :
     ProjectHandlerActivity(),
     IEditorHandler,
-    org.appdevforall.codeonthego.plugins.manager.ui.PluginToolbarHost {
+    org.appdevforall.codeonthego.plugins.manager.ui.PluginToolbarHost,
+    PluginEditorTabHost {
 
   /**
    * 01 P1：插件服务（IdeUIService）请求重建工具栏时，重建插件构建动作并刷新菜单。
@@ -130,6 +135,157 @@ open class EditorHandlerActivity :
       com.tom.rv2ide.utils.EditorActivityActions.refreshPluginBuildActions(this)
       invalidateOptionsMenu()
     }
+  }
+
+  /**
+   * 插件标签页宿主（`IdeUIService.openEditorTab`）：把插件 Fragment 挂进编辑器标签栏，
+   * 与代码编辑器文件标签共用同一套 `editorContainer` / `tabs` / `openedFiles` 槽位。
+   *
+   * <p>插件标签在 `editorContainer` 里放一个 [PluginTabContainer]，`getEditorAtIndex` 对它
+   * 返回 null，所以所有文件读写/保存/语言服务路径都会自然跳过它；视图索引、TabLayout 索引
+   * 与 `EditorViewModel` 文件槽位仍保持一一对应。同一 `pluginId + tabId`（或同一文件）再次
+   * 打开时只聚焦已有标签。
+   */
+  override fun openPluginTab(
+      pluginId: String,
+      fragmentClassName: String,
+      title: String,
+      tabId: String?,
+      file: File?,
+  ): Boolean {
+    if (pluginId.isBlank() || fragmentClassName.isBlank()) return false
+    val normalizedFile = file?.let { runCatching { it.canonicalFile }.getOrDefault(it) }
+    val stableKey =
+        tabId?.takeIf { it.isNotBlank() }
+            ?: normalizedFile?.let { "file:${it.absolutePath}" }
+            ?: "fragment:$fragmentClassName"
+
+    val existing = findPluginTab(pluginId, stableKey)
+    if (existing != null) {
+      val index = content.editorContainer.indexOfChild(existing)
+      if (index >= 0) {
+        val existingTab = content.tabs.getTabAt(index)
+        if (existingTab != null && !existingTab.isSelected) existingTab.select()
+        editorViewModel.setCurrentFile(index, editorViewModel.getOpenedFile(index))
+        editorViewModel.displayedFileIndex = index
+        editorViewModel.startDrawerOpened = false
+        invalidateOptionsMenu()
+        return true
+      }
+    }
+
+    val manager = PluginHostRuntime.getManager() ?: return false
+    val classLoader = manager.getClassLoaderForPluginId(pluginId) ?: return false
+    val currentFactory = supportFragmentManager.fragmentFactory
+    if (currentFactory !is PluginFragmentFactory) {
+      supportFragmentManager.fragmentFactory = PluginFragmentFactory(currentFactory)
+    }
+    PluginFragmentFactory.registerPluginClassLoader(
+        pluginId,
+        classLoader,
+        listOf(fragmentClassName),
+    )
+    val fragment =
+        try {
+          supportFragmentManager.fragmentFactory.instantiate(classLoader, fragmentClassName)
+        } catch (t: Throwable) {
+          log.error("Failed to instantiate plugin tab fragment {}", fragmentClassName, t)
+          return false
+        }
+
+    val position = editorViewModel.getOpenedFileCount()
+    if (content.editorContainer.childCount != position || content.tabs.tabCount != position) {
+      log.warn(
+          "Editor tab state out of sync before opening plugin tab: views={} tabs={} files={}",
+          content.editorContainer.childCount,
+          content.tabs.tabCount,
+          position,
+      )
+    }
+
+    val tabTag = "plugin-tab:$pluginId:${stableKey.hashCode()}:${System.nanoTime()}"
+    val container =
+        PluginTabContainer(this).apply {
+          id = View.generateViewId()
+          layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+          this.pluginId = pluginId
+          this.stableKey = stableKey
+          this.fragmentClassName = fragmentClassName
+          this.fragmentTag = tabTag
+          this.associatedFile = normalizedFile
+        }
+    val tabFile = normalizedFile ?: File("plugin-tab:$pluginId:$stableKey")
+    content.editorContainer.addView(container)
+    val tab =
+        content.tabs
+            .newTab()
+            .setText(title.ifBlank { fragmentClassName.substringAfterLast('.') })
+            .setIcon(
+                ResourcesCompat.getDrawable(
+                    resources,
+                    if (normalizedFile != null) {
+                      FileExtension.Factory.forFile(normalizedFile).icon
+                    } else {
+                      com.tom.rv2ide.R.drawable.ic_extensions
+                    },
+                    theme,
+                ),
+            )
+    content.tabs.addTab(tab)
+    editorViewModel.addFile(tabFile)
+
+    try {
+      supportFragmentManager
+          .beginTransaction()
+          .add(container.id, fragment, tabTag)
+          .commitNow()
+    } catch (t: Throwable) {
+      log.error("Failed to attach plugin tab fragment {}", fragmentClassName, t)
+      content.tabs.removeTabAt(position)
+      editorViewModel.removeFile(position)
+      content.editorContainer.removeView(container)
+      return false
+    }
+
+    val createdTab = content.tabs.getTabAt(position)
+    if (createdTab != null && !createdTab.isSelected) createdTab.select()
+    editorViewModel.setCurrentFile(position, tabFile)
+    editorViewModel.displayedFileIndex = position
+    editorViewModel.startDrawerOpened = false
+    invalidateOptionsMenu()
+    return true
+  }
+
+  private fun getPluginTabAt(index: Int): PluginTabContainer? {
+    if (index < 0) return null
+    return content.editorContainer.getChildAt(index) as? PluginTabContainer
+  }
+
+  private fun findPluginTab(pluginId: String, stableKey: String): PluginTabContainer? {
+    val container = content.editorContainer
+    for (i in 0 until container.childCount) {
+      val child = container.getChildAt(i) as? PluginTabContainer ?: continue
+      if (child.pluginId == pluginId && child.stableKey == stableKey) return child
+    }
+    return null
+  }
+
+  private fun detachPluginTab(container: PluginTabContainer) {
+    val fragment = supportFragmentManager.findFragmentByTag(container.fragmentTag)
+    if (fragment == null) return
+    runCatching {
+      supportFragmentManager.beginTransaction().remove(fragment).commitNowAllowingStateLoss()
+    }.onFailure {
+      log.warn("Failed to remove plugin tab fragment {}", container.fragmentClassName, it)
+    }
+  }
+
+  /** 当前应写入 `openedFiles` 缓存的选中文件（跳过插件标签的预览文件）。 */
+  private fun currentCodeFileForCache(): File? {
+    getCurrentEditor()?.editor?.file?.let { return it }
+    val current = editorViewModel.getCurrentFile()
+    if (current != null && getEditorForFile(current) != null) return current
+    return editorViewModel.getOpenedFiles().firstOrNull { getEditorForFile(it) != null }
   }
 
   protected val isOpenedFilesSaved = AtomicBoolean(false)
@@ -200,7 +356,7 @@ open class EditorHandlerActivity :
     editorViewModel.observeFiles(this) {
       // rewrite the cached files index if there are any opened files
       val currentFile =
-          getCurrentEditor()?.editor?.file?.absolutePath
+          currentCodeFileForCache()?.absolutePath
               ?: run {
                 editorViewModel.writeOpenedFiles(null)
                 editorViewModel.openedFilesCache = null
@@ -350,7 +506,7 @@ open class EditorHandlerActivity :
   }
 
   override fun saveOpenedFiles() {
-    writeOpenedFilesCache(getOpenedFiles(), getCurrentEditor()?.editor?.file)
+    writeOpenedFilesCache(getOpenedFiles(), currentCodeFileForCache())
   }
 
   /**
@@ -602,7 +758,7 @@ open class EditorHandlerActivity :
   }
 
   override fun getEditorAtIndex(index: Int): CodeEditorView? {
-    return _binding?.content?.editorContainer?.getChildAt(index) as CodeEditorView?
+    return _binding?.content?.editorContainer?.getChildAt(index) as? CodeEditorView
   }
 
   override fun openFileAndSelect(file: File, selection: Range?) {
@@ -623,6 +779,16 @@ open class EditorHandlerActivity :
 
   override fun openFile(file: File, selection: Range?): CodeEditorView? {
     val range = selection ?: Range.NONE
+    if (file.isFile) {
+      val delegated =
+          runCatching { PluginHostRuntime.getManager()?.delegateFileOpen(file) == true }
+              .onFailure { log.warn("Plugin file open delegation failed for {}", file, it) }
+              .getOrDefault(false)
+      if (delegated) {
+        log.info("File open delegated to plugin: {}", file)
+        return null
+      }
+    }
     if (ImageUtils.isImage(file)) {
       openImage(this, file)
       return null
@@ -691,7 +857,8 @@ open class EditorHandlerActivity :
 
     for (i in 0 until editorViewModel.getOpenedFileCount()) {
       val opened: File = editorViewModel.getOpenedFile(i)
-      if (opened == file) {
+      // 插件标签页也占着文件槽位，但只有真正的代码编辑器才能被当作“已打开文件”复用。
+      if (opened == file && getEditorAtIndex(i) != null) {
         return i
       }
     }
@@ -870,19 +1037,27 @@ open class EditorHandlerActivity :
     log.info("Closing file: {}", opened)
 
     val editor = getEditorAtIndex(index)
+    val pluginTab = getPluginTabAt(index)
     if (editor?.isModified == true) {
       log.info("File has been modified: {}", opened)
       notifyFilesUnsaved(listOf(editor)) { closeFile(index, runAfter) }
       return
     }
 
-    editor?.close() ?: run { log.error("Cannot save file before close. Editor instance is null") }
+    if (editor != null) {
+      editor.close()
+    } else if (pluginTab != null) {
+      detachPluginTab(pluginTab)
+    } else {
+      log.error("Cannot save file before close. Editor instance is null")
+    }
 
     editorViewModel.removeFile(index)
     content.apply {
       tabs.removeTabAt(index)
       editorContainer.removeViewAt(index)
     }
+    PluginHostRuntime.getManager()?.notifyFileClosed(opened)
 
     editorViewModel.areFilesModified = hasUnsavedFiles()
 
@@ -905,31 +1080,21 @@ open class EditorHandlerActivity :
       return
     }
 
-    val file = editorViewModel.getCurrentFile()
-    var index = 0
-
-    // keep closing the file at index 0
-    // if openedFiles[0] == file, then keep closing files at index 1
-    while (editorViewModel.getOpenedFileCount() != 1) {
-      val editor = getEditorAtIndex(index)
-
-      if (editor == null) {
-        log.error("Unable to save file at index {}", index)
-        continue
-      }
-
-      // Index of files changes as we keep close files
-      // So we compare the files instead of index
-      if (file != editor.file) {
-        closeFile(index)
-      } else {
-        index = 1
-      }
+    // 标签栏可能包含插件预览标签（没有 CodeEditorView）；按“当前标签位置”关闭其他标签，
+    // 避免旧实现遇到 null 编辑器时死循环。
+    while (editorViewModel.getOpenedFileCount() > 1) {
+      val selected = content.tabs.selectedTabPosition
+      val closeIndex =
+          if (selected <= 0) {
+            if (editorViewModel.getOpenedFileCount() > 1) 1 else break
+          } else {
+            0
+          }
+      closeFile(closeIndex)
     }
   }
 
   override fun closeAll(runAfter: () -> Unit) {
-    val count = editorViewModel.getOpenedFileCount()
     val unsavedFiles =
         editorViewModel.getOpenedFiles().map(this::getEditorForFile).filter {
           it != null && it.isModified
@@ -942,8 +1107,13 @@ open class EditorHandlerActivity :
     }
 
     // Files were already saved, close all files one by one
-    for (i in 0 until count) {
-      getEditorAtIndex(i)?.close() ?: run { log.error("Unable to close file at index {}", i) }
+    val container = content.editorContainer
+    for (i in 0 until container.childCount) {
+      when (val child = container.getChildAt(i)) {
+        is CodeEditorView -> child.close()
+        is PluginTabContainer -> detachPluginTab(child)
+        else -> log.error("Unable to close file at index {}", i)
+      }
     }
 
     editorViewModel.removeAllFiles()
@@ -957,9 +1127,9 @@ open class EditorHandlerActivity :
   }
 
   override fun getOpenedFiles() =
-      editorViewModel.getOpenedFiles().mapNotNull {
-        val editor = getEditorForFile(it)?.editor ?: return@mapNotNull null
-        OpenedFile(it.absolutePath, editor.cursorLSPRange)
+      editorViewModel.getOpenedFiles().mapIndexedNotNull { index, file ->
+        val editor = getEditorAtIndex(index)?.editor ?: return@mapIndexedNotNull null
+        OpenedFile(file.absolutePath, editor.cursorLSPRange)
       }
 
   private fun notifyFilesUnsaved(unsavedEditors: List<CodeEditorView?>, invokeAfter: Runnable) {
@@ -1049,6 +1219,7 @@ open class EditorHandlerActivity :
 
       for (index in 0 until content.tabs.tabCount) {
         val file = files.getOrNull(index) ?: continue
+        if (getPluginTabAt(index) != null) continue
         val count = dupliCount[file.name] ?: 0
 
         val isModified = getEditorAtIndex(index)?.isModified ?: false
@@ -1328,5 +1499,14 @@ open class EditorHandlerActivity :
     com.tom.rv2ide.managers.CodeCompletionManager.clearInstance()
     // 必须在 super.onDestroy() 之后 drain：旧实例已确认销毁，新 Intent 才不会被重投递给垂死实例。
     drainPendingDeepLinkOpen()
+  }
+
+  /** 编辑器标签栏里承载插件 Fragment 的容器；与代码编辑器标签共用同一槽位索引。 */
+  private class PluginTabContainer(context: Context) : FrameLayout(context) {
+    var pluginId: String = ""
+    var stableKey: String = ""
+    var fragmentClassName: String = ""
+    var fragmentTag: String = ""
+    var associatedFile: File? = null
   }
 }

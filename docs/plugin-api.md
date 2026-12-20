@@ -10,7 +10,7 @@
 - `.cgp` 是**插件 APK**（`DexClassLoader` 加载，见 `plugin-manager/.../loaders/PluginLoader.kt`），
   安装到应用私有插件目录（`PluginBuildFiles` 以 `<pluginId>-<hash>.cgp` 命名）。
 - 元数据：APK 内 `plugin.json`（或 `META-INF/plugin.json`），字段（`PluginManifest`）：
-  `id`、`name`、`version`、`description`、`author`、`main_class`（`IPlugin` 实现类）、
+  `id`、`name`、`version`、`description`、`name_zh?`、`description_zh?`（可选中文）、`author`、`main_class`（`IPlugin` 实现类）、
   `min_ide_version`（必填）、`max_ide_version?`、`permissions[]`、`dependencies[]`、
   `extensions[]`（`{type, class, priority}`）、`sidebar_items`、`build_actions[]`、
   `icon_day?`/`icon_night?`、`vcs_revision?`/`build_timestamp?`（provenance）。
@@ -65,7 +65,8 @@ interface IPlugin {
 `IdeCommandService`（shell 命令、流式输出、并发上限）、`IdeTerminalService`（可见终端会话，
 需宿主 launcher）、`IdeArchiveService`、`IdeTemplateService`（`createTemplateBuilder` /
 `registerTemplate` / `unregisterTemplate`）、`IdeSnippetService`、`IdeLogService`、
-`IdeProjectManipulationService`、`IdeTooltipService`、`IdeUIService`、`IdeEditorTabService`、
+`IdeProjectManipulationService`、`IdeTooltipService`、`IdeUIService`（`openPluginScreen` 全屏插件页、
+`openEditorTab` 编辑器标签页内插件 Fragment）、`IdeEditorTabService`、
 `IdeSidebarService`、`IdeEnvironmentService`、`IdeThemeService`、`IdeFeatureFlagService`。
 
 工作区事件：`ProjectLifecycleListener`（`onProjectOpened/Closed`）、`FileSaveListener`
@@ -76,12 +77,13 @@ interface IPlugin {
 | 扩展 | 用途 | 宿主消费状态 |
 |---|---|---|
 | `UIExtension` | 菜单/工具栏/侧栏项（`MenuItem.shortcut` 作为插件键位层默认键位；菜单/工具栏动作以 `plugin.<pluginId>.<itemId>` 注册为命令，可被 `keybindings.json` 绑定） | 已接键位/命令（03 Phase 4：`PluginKeymapBridge` + `RunPluginCommand`）；菜单/工具栏/侧栏 UI 展示随 UI 会话 |
-| `EditorTabExtension` / `FileOpenExtension` / `SettingsExtension` | 编辑器底部 tab / 文件打开接管 / 设置项 | P0 |
+| `EditorTabExtension` / `SettingsExtension` | 编辑器底部 tab / 设置项 | P0 |
+| `FileOpenExtension` | 文件打开接管、插件标签页/全屏页面 | 已接：`EditorHandlerActivity.openFile` 先询问 `delegateFileOpen`，`onFileOpened`/`onFileClosed` 随编辑器生命周期回调；`IdeUIService.openEditorTab` 在编辑器标签栏内挂载插件 Fragment（与代码文件标签共存、可切换/关闭，同 `tabId`/文件复用标签；`PluginEditorTabHost`）；`openPluginScreen` 仍由 `PluginScreenActivity` 提供全屏页面；文件 tab 菜单项待接 |
 | `BuildActionExtension` | 构建动作（工具栏） | 已接：`PluginBuildActionItem` 注册到工具栏（运行/取消，输出进 Build Output）；`toolbarActionsToHide()` 隐藏 `BUILD_HIDEABLE` 动作 |
 | `SnippetExtension` | 补全片段 | 已接：`PluginSnippetBridge` 合并进 Java/XML 补全片段 |
 | `LanguageExtension` | 语法/语言服务器 | 语法已接（`PluginLanguageSupport` tree-sitter 注册/卸载）；`server` 已接（`PluginExternalLanguageServer`，stdio LSP，需 `system.commands`；无语法扩展名走 `LspOnlyLanguage`） |
 | `DocumentationExtension` | tooltip + Tier 3 文档资产 | 已接（写入 `documentation.db`，`plugin_<id>` 分类） |
-| `EditorDecorationProvider` | 编辑器前景色叠加 | 已接（`EditorDecorationBridge` → `EditorDecorationRegistry` → `LineSpansGenerator` 合并；日夜切换刷新） |
+| `EditorDecorationProvider` | 编辑器前景色叠加 | 已接（`EditorDecorationBridge` → `EditorDecorationRegistry` → tree-sitter `LineSpansGenerator` 与纯文本/Markdown 的 `DecoratedPlainTextSpans` 合并；日夜切换刷新） |
 | `ProjectSearchExtension` | 项目搜索附加分区 | 数据层已接（`PluginProjectSearchBridge`：有界超时、异常隔离/崩溃记录回调）；ACS 搜索面板扁平结果 UI 接线随 UI 会话 |
 | `ProjectExtension` | 项目模板/构建动作 | 数据层已接（`PluginProjectExtensionBridge`：`plugin.<pluginId>.<id>` 命名空间模板列表、创建、构建动作查询）；向导 UI 接线随 UI 会话 |
 | `EditorExtension` | 编辑器完成/诊断 | 契约冻结，宿主未消费 |
@@ -132,5 +134,7 @@ manifest 占位符 `${pluginVersion}` / `${pluginVcsRevision}` / `${pluginBuildT
 - 二进制 ABI 快照：`python tools/plugin-api-abi-dump.py --check --jar <classes.jar>`
   （`javap -public -s`，CI 在构建 `plugin-api` 后执行；变更时用 `--update` 更新
   `plugin-api/api/plugin-api.api` 并在 `PLUGIN_API_CHANGELOG.md` 记录）。
-- 示例插件：`samples/plugins/ai-echo-backend`、`ai-echo-tools`、`markdown-preview-plugin`
-  （只依赖 `plugin-api` 公共面；`./gradlew assemblePlugin` 产出 `.cgp`）。
+- 示例插件：`samples/plugins/ai-echo-backend`、`ai-echo-tools`、`markdown-preview-plugin`、
+  `markdown-render-plugin`（后者演示 `FileOpenExtension` + `openEditorTab` 的编辑器标签内
+  Markdown 渲染预览，旧宿主回退 `openPluginScreen`；均只依赖 `plugin-api` 公共面，
+  `./gradlew assemblePlugin` 产出 `.cgp`）。

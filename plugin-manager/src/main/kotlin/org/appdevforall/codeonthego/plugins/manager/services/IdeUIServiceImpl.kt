@@ -4,7 +4,13 @@ package org.appdevforall.codeonthego.plugins.manager.services
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Looper
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.appdevforall.codeonthego.plugins.manager.core.PluginManager
+import org.appdevforall.codeonthego.plugins.manager.ui.PluginEditorTabHost
 import org.appdevforall.codeonthego.plugins.manager.ui.PluginToolbarHost
 import org.appdevforall.codeonthego.plugins.services.IdeUIService
 
@@ -41,6 +47,35 @@ class IdeUIServiceImpl(
 			activity.startActivity(intent)
 			true
 		}.getOrDefault(false)
+	}
+
+	override fun openEditorTab(
+		pluginId: String,
+		fragmentClassName: String,
+		title: String,
+		tabId: String?,
+		file: File?,
+	): Boolean {
+		val activity = getCurrentActivity() ?: return false
+		val host = activity as? PluginEditorTabHost ?: return false
+		if (Looper.myLooper() == Looper.getMainLooper()) {
+			return host.openPluginTab(pluginId, fragmentClassName, title, tabId, file)
+		}
+		val latch = CountDownLatch(1)
+		val result = AtomicBoolean(false)
+		activity.runOnUiThread {
+			try {
+				result.set(host.openPluginTab(pluginId, fragmentClassName, title, tabId, file))
+			} finally {
+				latch.countDown()
+			}
+		}
+		return try {
+			if (latch.await(2, TimeUnit.SECONDS)) result.get() else false
+		} catch (e: InterruptedException) {
+			Thread.currentThread().interrupt()
+			false
+		}
 	}
 
 	override fun refreshToolbarActions() {

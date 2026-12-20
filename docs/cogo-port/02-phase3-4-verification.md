@@ -326,3 +326,58 @@ uiautomator2 长按闪电按钮（content-desc `Quick Build`）→ 弹出菜单�
   `Deployed(generation=25, buildDurationMillis=125, restarted=false)`；未触发 FullGradleBuild。
 - 验证结束后已 force-stop proxy app 与 ACS、移除 PJA110 上下载目录 Quick Build 旗标并释放设备。
   测试工程在 PJA110 上保留（`strings.xml` 为 R4，`assets/site/index.php` 带探针注释）。
+
+## 模板默认 minSdk 21 修复（2026-12-19，黑鲨 9c18cb30 / Android 10）
+
+### 问题
+- 用模板新建的 `MyProject803580`（模板默认 `minSdk 21`）首次 tap Quick Build：
+  `Provisioning -> Idle(lastStartFailed=true)`，`QB-Provisioner: Quick-build proxy app build failed: BUILD_FAILED`。
+- 根因：`quickbuild-runtime.aar` 的清单声明 `minSdk 26`（沿用了 IDE 的 `BuildConfig.minSdk`），
+  注入 `minSdk 21` 的用户工程时 AGP manifest merger 直接失败：
+  `uses-sdk:minSdkVersion 21 cannot be smaller than version 26 declared in library [quickbuild-runtime.aar]`。
+  模板向导默认就是 21，等于所有新建项目都会踩。
+
+### 修复
+- `quickbuild/runtime/build.gradle.kts`：`minSdk = 21`（runtime 自身对 API 26 的
+  `InMemoryDexClassLoader` 有 `PayloadStore` inert 保护，AAR 可以安全注入低 minSdk 工程）。
+- `StatusOverlay.statusBarInsetTop`：`getRootWindowInsets()` 是 API 23+，补 `Build.VERSION.SDK_INT < M`
+  守卫，避免低版本环境触碰时崩溃。
+
+### 实机结果
+- 重新构建并覆盖安装 debug APK 后，对 `MyProject803580` 点 Quick Build：
+  `Idle -> Provisioning on QuickBuildTapped` → `QB-ArtifactStager` →
+  `TaskExecutionMessage(tasks=[:app:assembleDebug], ... baselineGeneration=3 ...)` →
+  `QB-ProxyConnections: accepts proxy app com.example.myapp803580` →
+  `ProvisioningSucceeded(generation=3)` → `WarmCompileFinished` →
+  UI 显示 `Quick Build: ready`。耗时 118s（首次全量构建 + 安装 + 暖编译）。
+
+## AI Quick Build 工具与技能（2026-12-19，黑鲨 9c18cb30 / Android 10）
+
+### 产物
+- 新增 `core/app/.../artificial/agent/tool/QuickBuildTool.kt`（工具名 `quick_build`）：
+  `start` 保存打开文件并复用 `QuickBuildAction.launchTap` 触发会话，等待 provisioning/building
+  结束；`status`/`wait`/`stop` 分别读状态、等待和取消。返回 JSON：`status`/`tone`/
+  `generation`/`build_duration_ms`/`failure`/`diagnostics`。
+- 实机中发现并修复两处工具层问题：
+  - `ToolContext.getProjectMismatchReason()` 用**空串**表示无需拦截；首版把空串当错误，
+    导致工具以空错误返回。改为 `isNotBlank()` 才拦截。
+  - 代理应用未运行（`SessionFailure.DeployError.appNotRunning`）时自动再 tap 一次
+    （等价界面的 “Tap Quick Build to start it”），拉起应用并重发 generation。
+- 新增内置技能 `assets/skills/android-quick-build/SKILL.md`（何时用/不用、闭环、
+  失败回退 `gradle_build`），并在 `android-verify-on-device` 技能中补充 Quick Build
+  优先指引；安装后由 `seedBuiltinSkills` 播种，设备已确认存在。
+
+### 实机验证（mock AI 驱动真实工具循环）
+- 使用 PC 上的 OpenAI 兼容 SSE mock（`F:/acs-build-cache/mcu-verify/mock-server-lan.py`），
+  临时把服务商切换到 mock；测试后已恢复原 `providers.json` 与偏好。
+- 第 1 轮（`status` + `start`）：`quick_build status` 返回 `{"status":"hidden"}`；
+  `quick_build start` 触发 `QuickBuildTapped`，完成
+  `ProvisioningSucceeded(generation=4)` + `WarmCompileFinished`，返回
+  `{"result":"done","status":"up_to_date","generation":4}`。
+- 第 2 轮（`file_edit` + `start` + `status`）：AI 把 `MainActivity.kt` 文本改为
+  `"AI Quick Build OK 2"`；`quick_build start` 返回 `generation=6`、`up_to_date`；
+  拉起 proxy app 后界面显示 **`AI Quick Build OK 2`**。验证后已恢复项目文案。
+- 覆盖「全屏助手（`AssistantFullscreenActivity`）在前台、编辑器 Activity 在后台」场景：
+  工具遍历 `ActivityUtils.getActivityList()` 找存活的编辑器，不依赖栈顶。
+- 复测中还确认：代理应用未运行时部署会返回 `DeployError(appNotRunning)`；工具已加入
+  自动再 tap 一次（等价界面提示）的恢复路径，但该分支尚未单独复现。

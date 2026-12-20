@@ -29,6 +29,8 @@ my-plugin/
   "name": "My Plugin",
   "version": "1.0.0",
   "description": "Example plugin",
+  "name_zh": "我的插件",
+  "description_zh": "示例插件",
   "author": "you",
   "main_class": "com.example.myplugin.MyPlugin",
   "min_ide_version": "1.0.0",
@@ -36,6 +38,9 @@ my-plugin/
   "extensions": []
 }
 ```
+
+`name_zh` / `description_zh` 为可选本地化字段：中文环境下插件管理与插件市场优先显示它们，
+缺省回退到 `name` / `description`；市场索引中的键为 `nameZh` / `descriptionZh`。
 
 `MyPlugin.kt`：
 
@@ -102,6 +107,10 @@ pluginBuilder {
 3. 日志（`logcat`）中搜索 `PluginManager` / `Plugins`；`plugin.json` 缺必填字段
    （`id/name/version/main_class/min_ide_version`）或权限 key 不在表中会被拒绝。
 4. 禁用/卸载会调用 `deactivate()`/`dispose()` 并清理监听器、模板、文档与共享服务。
+5. AI 助手内置插件开发工具：`plugin_validate`（清单/兼容性/签名校验，只读）、`plugin_build`
+   （`assemblePlugin` / `assemblePluginDebug`）、`plugin_install`（`install/uninstall/enable/disable/status`，
+   安装与卸载需逐次确认、失败回滚）、`plugin_logs`（`Plugins` 日志 + loadError/崩溃计数，只读）。
+   完整写法与发布规则见 `core/app/src/main/assets/skills/plugin-authoring/SKILL.md`。
 
 ## 4. 常用能力
 
@@ -121,6 +130,12 @@ pluginBuilder {
     宿主自带的扩展名（java/kt/xml/json/gradle/c/cpp/dart/ts/js 等）拒绝认领。
 - **编辑器装饰**：实现 `EditorDecorationProvider.decorate(text, start, end, isDark)` 返回只改前景色的
   `DecorationSpan`（绝对字符下标，落在 `[start,end)`；参考 `samples/plugins/markdown-preview-plugin`）。
+- **文件打开接管 / 插件标签页**：实现 `FileOpenExtension.canHandleFileOpen` / `handleFileOpen`，在
+  `handleFileOpen` 中优先调用 `context.services.get(IdeUIService::class.java).openEditorTab(pluginId,
+  fragmentClassName, title, file = file)` 在编辑器标签栏内打开插件 Fragment 标签（可切换/关闭，
+  同文件复用已有标签）；旧宿主返回 false 时回退 `openPluginScreen(...)` 全屏页面（宿主
+  `PluginScreenActivity` 负责兜底容器）。参考 `samples/plugins/markdown-render-plugin`（演示 `.md`
+  渲染预览；Fragment 需 public 无参构造，依赖 `compileOnly("androidx.fragment:fragment:1.6.2")`）。
 - **项目搜索/项目扩展**：实现 `ProjectSearchExtension`（异步返回分区，宿主有界超时、异常隔离）或
   `ProjectExtension`（项目模板/构建动作；宿主以 `plugin.<pluginId>.<id>` 命名空间暴露模板）。
 - **文档贡献**：实现 `DocumentationExtension`（tooltip 条目 + 可选 Tier 3 资产目录）；宿主写入
@@ -143,11 +158,13 @@ pluginBuilder {
   未启用时，本插件被阻止启用并提示缺失项。
 - 宿主已消费：`BuildActionExtension` / manifest `build_actions`（工具栏构建动作，运行中再点取消；
   `toolbarActionsToHide()` 可隐藏 `BUILD_HIDEABLE` 白名单内的内置动作）、`SnippetExtension`、
-  `LanguageExtension`（语法 + 外部 LSP）、`EditorDecorationProvider`、`ProjectSearchExtension`
+  `LanguageExtension`（语法 + 外部 LSP）、`EditorDecorationProvider`、`FileOpenExtension`
+  （文件打开接管 + `openPluginScreen` 插件页面）、`ProjectSearchExtension`
   数据层、`ProjectExtension` 数据层、`UIExtension` 键位/命令、`IdeTerminalService` 终端桥、
   模板/文档/AI 服务、`QuickBuild` 契约。
 - 宿主尚未消费：`EditorExtension`（契约冻结）；`ProjectSearchExtension` 搜索面板分区展示与
   `ProjectExtension` 模板向导 UI 随 UI 会话接入；`IdeTooltipService` 真实弹窗 UI 待 UI 会话。
 - 示例插件：`samples/plugins/ai-echo-backend`、`samples/plugins/ai-echo-tools`、
-  `samples/plugins/markdown-preview-plugin`（均可 `./gradlew assemblePlugin` 产出 `.cgp`）。
+  `samples/plugins/markdown-preview-plugin`、`samples/plugins/markdown-render-plugin`
+  （均可 `./gradlew assemblePlugin` 产出 `.cgp`）。
 - 插件运行在宿主进程/UID，共享宿主 Keystore 与文件系统；请只安装可信来源的 `.cgp`。

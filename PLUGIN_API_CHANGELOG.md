@@ -45,6 +45,10 @@
 
 ### Added
 
+- `IdeUIService.openEditorTab(pluginId, fragmentClassName, title, tabId?, file?)`（加法）：
+  在编辑器标签栏内打开插件自有 Fragment 标签页（与代码编辑器文件标签共存，可切换/关闭；
+  同一 `tabId` 或同一 `file` 复用已有标签；默认实现返回 false，旧宿主可回退 `openPluginScreen`）。
+  宿主 `EditorHandlerActivity` 实现 `PluginEditorTabHost` 挂载插件 Fragment。
 - `KeystoreSecretStore.decryptStored(stored: String?): Stored`（09 阶段 3，加法）：公开四态
   （`Absent`/`Value`/`Unreadable`/`Unavailable`），供 JSON 文件存密钥的调用方区分「需重新输入」
   与「暂时不可用」；`decrypt`/`readAndMigrate` 行为不变。

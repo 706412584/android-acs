@@ -4147,12 +4147,18 @@ public interface org.appdevforall.codeonthego.plugins.services.IdeUIService {
 		descriptor: ()Landroid/app/Activity;
 	public abstract boolean isUIAvailable();
 		descriptor: ()Z
+	public default boolean openEditorTab(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.io.File);
+		descriptor: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Z
 	public default boolean openPluginScreen(java.lang.String, java.lang.String, java.lang.String);
 		descriptor: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
 	public default void refreshToolbarActions();
 		descriptor: ()V
+	public static boolean access$openEditorTab$jd(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.io.File);
+		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Z
 	public static boolean access$openPluginScreen$jd(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String);
 		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
+	public static boolean openEditorTab$default(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.io.File, int, java.lang.Object);
+		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;ILjava/lang/Object;)Z
 	public static boolean openPluginScreen$default(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
 		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public static final java.lang.String ACTION_OPEN_PLUGIN_SCREEN;
@@ -4181,6 +4187,10 @@ public final class org.appdevforall.codeonthego.plugins.services.IdeUIService$Co
 }
 
 public final class org.appdevforall.codeonthego.plugins.services.IdeUIService$DefaultImpls {
+	public static boolean openEditorTab$default(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.io.File, int, java.lang.Object);
+		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;ILjava/lang/Object;)Z
+	public static boolean openEditorTab(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.io.File);
+		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Z
 	public static boolean openPluginScreen$default(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
 		descriptor: (Lorg/appdevforall/codeonthego/plugins/services/IdeUIService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public static boolean openPluginScreen(org.appdevforall.codeonthego.plugins.services.IdeUIService, java.lang.String, java.lang.String, java.lang.String);
@@ -5200,7 +5210,7 @@ public final class org.appdevforall.codeonthego.plugins.templates.CgtTemplateBui
 		descriptor: ()Ljava/lang/String;
 	public final java.lang.String getPath();
 		descriptor: ()Ljava/lang/String;
-	public final long fixedEntryTime$plugin_api_debug();
+	public final long fixedEntryTime$plugin_api_release();
 		descriptor: ()J
 	public final org.appdevforall.codeonthego.plugins.templates.CgtTemplateBuilder$FileEntry copy(java.lang.String, java.lang.String);
 		descriptor: (Ljava/lang/String;Ljava/lang/String;)Lorg/appdevforall/codeonthego/plugins/templates/CgtTemplateBuilder$FileEntry;

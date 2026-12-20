@@ -2,6 +2,7 @@ package com.tom.rv2ide.quickbuild.runtime;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -88,6 +89,12 @@ final class StatusOverlay {
 	 */
 	@SuppressWarnings("deprecation")
 	private static Integer statusBarInsetTop(ViewGroup decor) {
+		// getRootWindowInsets() is API 23+. The AAR declares minSdk 21 so it can be injected
+		// into projects with older minSdk; those apps never run a Quick Build session below
+		// API 26, but the overlay must stay inert instead of crashing if it is ever touched.
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+			return null;
+		}
 		android.view.WindowInsets insets = decor.getRootWindowInsets();
 		return insets == null ? null : Integer.valueOf(insets.getSystemWindowInsetTop());
 	}

@@ -401,6 +401,23 @@ public final class ToolNames {
      * <p>{@link #PROJECT_INFO} 只读报告变体；本工具补上「切换」。
      */
     public static final String BUILD_VARIANT = "build_variant";
+    /**
+     * Quick Build 热重载（启动/查看/等待/停止）。
+     *
+     * <p>与 gradle_build 的分工：gradle_build 每次完整构建并产出 APK；quick_build 只服务
+     * 开发期迭代——首次构建 proxy app 后，代码/资源/资产保存即热更，不经过 Gradle、不重装。
+     */
+    public static final String QUICK_BUILD = "quick_build";
+
+    // ---- 插件开发（AI 插件开发闭环：校验 → 构建 → 安装 → 日志）----
+    /** 校验插件工程或 .cgp 包：清单、兼容性、签名、依赖与版本一致性（只读，免确认）。 */
+    public static final String PLUGIN_VALIDATE = "plugin_validate";
+    /** 执行 gradle assemblePlugin / assemblePluginDebug 并返回 .cgp 路径与 sha256。 */
+    public static final String PLUGIN_BUILD = "plugin_build";
+    /** 管理已安装插件：install / uninstall / enable / disable / status。 */
+    public static final String PLUGIN_INSTALL = "plugin_install";
+    /** 读取插件日志与安装/启用/加载错误/崩溃状态（只读，免确认）。 */
+    public static final String PLUGIN_LOGS = "plugin_logs";
 
     // ---- 签名管理（release 包的签名密钥库）----
 

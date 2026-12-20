@@ -16,6 +16,12 @@ gradle_build  →  install_apk  →  launch_app  →  logcat_read
 这四个是**专用工具**，比自己 `shell_execute ./gradlew` 好：它们复用构建服务的增量缓存、
 解析错误、处理设备选择。优先用它们。
 
+## 快速迭代优先 Quick Build
+
+只是改 UI、业务逻辑、资源或资产时，先看 `android-quick-build` 技能：项目可调试且
+Quick Build 已启用时用 `quick_build`（首次构建 proxy app，之后保存即热更）；
+只有 manifest / 依赖 / Compose / native 等改动才回退上面的 `gradle_build` 闭环。
+
 ## 哪些改动必须装机才能确认
 
 | 改动 | 为什么不能只看代码 |

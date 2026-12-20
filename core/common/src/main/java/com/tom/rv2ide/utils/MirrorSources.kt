@@ -227,6 +227,30 @@ object MirrorSources {
     return orderedBases(giteeBase).map { "$it/$path" }
   }
 
+  /**
+   * 任意仓库对的资产候选地址：渠道顺序仍由 [prefersGitee] 决定，但不做可达性探测。
+   *
+   * <p>用于插件市场这类**独立仓库**的 Release：GitHub 与 Gitee 的仓库名可以不同，
+   * 资产名两边必须逐字一致。下载失败换源由 [download] 的 StallWatch/换源逻辑兜底，
+   * 因此这里不需要也不应该复用主仓库的探测文件。
+   *
+   * @param githubBase GitHub Release 下载前缀（如 `https://github.com/<owner>/<repo>/releases/download`）
+   * @param giteeBase Gitee Release 下载前缀（用 [giteeReleaseBase] 生成）
+   */
+  @JvmStatic
+  fun candidatesForRepo(
+      githubBase: String,
+      giteeBase: String,
+      tag: String,
+      fileName: String,
+  ): List<String> {
+    val path = "$tag/$fileName"
+    val github = "$githubBase/$path"
+    val gitee = "$giteeBase/$path"
+    val githubSources = listOf(github) + GITHUB_PROXY_PREFIXES.map { "$it$github" }
+    return if (prefersGitee()) listOf(gitee) + githubSources else githubSources + gitee
+  }
+
   /** Gitee 上 [GITEE_OWNER_URL] 名下某个仓库的 Release 下载前缀。 */
   @JvmStatic
   fun giteeReleaseBase(repo: String): String = "$GITEE_OWNER_URL/$repo/releases/download"

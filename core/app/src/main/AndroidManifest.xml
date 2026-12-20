@@ -161,6 +161,20 @@
       android:name=".activities.PluginManagerActivity"
       android:exported="false" />
     <activity
+      android:name=".activities.PluginMarketActivity"
+      android:exported="false" />
+    <!-- 插件全屏页面宿主：IdeUIService.openPluginScreen 发隐式 action（setPackage 限本包）。 -->
+    <activity
+      android:name=".activities.PluginScreenActivity"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+      android:exported="false"
+      android:theme="@style/Theme.AndroidIDE">
+      <intent-filter>
+        <action android:name="org.appdevforall.codeonthego.plugins.OPEN_PLUGIN_SCREEN" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+    <activity
       android:name=".activities.TemplateManagerActivity"
       android:exported="false" />
     <activity
