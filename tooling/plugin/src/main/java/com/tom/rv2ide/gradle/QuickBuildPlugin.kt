@@ -152,8 +152,9 @@ class QuickBuildPlugin : Plugin<Project> {
 		// composeOptions) and the Kotlin 2.x Compose compiler Gradle plugin.
 		var composeEnabled = false
 		components.finalizeDsl { extension ->
-			composeEnabled = extension.buildFeatures.compose == true ||
-				target.pluginManager.hasPlugin("org.jetbrains.kotlin.plugin.compose")
+			composeEnabled =
+				composeFeatureEnabled(extension) ||
+					target.pluginManager.hasPlugin("org.jetbrains.kotlin.plugin.compose")
 		}
 
 		// sdkComponents.bootClasspath must not be read here: the getter resolves eagerly
@@ -333,6 +334,27 @@ class QuickBuildPlugin : Plugin<Project> {
 			assemble.finalizedBy(report)
 		}
 	}
+
+	/**
+	 * Reads `buildFeatures.compose` through `CommonExtension.getBuildFeatures()` by reflection.
+	 *
+	 * <p>AGP 8.x's `ApplicationExtension` inherits the erased `BuildFeatures` return type from
+	 * `CommonExtension`; AGP 9.2 narrows it to `ApplicationBuildFeatures`. Calling
+	 * `extension.buildFeatures` directly from the plugin compiled against AGP 9.2 throws
+	 * `NoSuchMethodError: ApplicationExtension.getBuildFeatures(): ApplicationBuildFeatures`
+	 * while configuring a project on AGP 8.x (PJA110 old project, 2026-12-20). Both eras expose
+	 * `BuildFeatures.getCompose()`.
+	 */
+	private fun composeFeatureEnabled(extension: Any): Boolean =
+		runCatching {
+			val features =
+				Class.forName("com.android.build.api.dsl.CommonExtension")
+					.getMethod("getBuildFeatures")
+					.invoke(extension)
+			Class.forName("com.android.build.api.dsl.BuildFeatures")
+				.getMethod("getCompose")
+				.invoke(features) as? Boolean == true
+		}.getOrDefault(false)
 
 	/**
 	 * Coordinates on every annotation-processor configuration in the project (`ksp`,

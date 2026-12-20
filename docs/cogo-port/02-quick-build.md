@@ -551,6 +551,7 @@ sealed interface InstallOutcome { data class Installed(val uid: Int): InstallOut
 - `QuickBuildBaselineGenerationTask`：写 `assets/quickbuild/baseline-generation.txt`。
 - `QuickBuildProxyAppReportTask`：写 `build/quickbuild/<variant>/setup.json`（含 `classpath`、`payloadJars`、`proxyClassesDir`、`manifestPath`、`sourceRoots`、`stableIdsPath`、`libraryResourcePaths`、`minApi`、`composeEnabled`、`annotationProcessors`、`components`、`schema=2`）。
 - **AGP 9.2 兼容注意**：ACS 自身是 AGP 9.2.0；`tooling:plugin` 当前以 `AGP_VERSION_MINIMUM` 编译（`tooling/plugin/build.gradle.kts`），需为 QuickBuild 类引入 AGP 9.2 的 Variant/ScopedArtifacts API（CoGo 为 QuickBuild 用仓库 AGP 编译，`gradle-plugin/build.gradle.kts` 注释）。若 `AndroidIDEGradlePlugin` 加载 QuickBuild 类会触碰新 API，按 CoGo 的做法**按类名反射 apply**，避免旧 AGP 工程加载失败。
+- **AGP 8.x 老项目兼容**：AGP 8.x 的 `ApplicationExtension` 继承 `CommonExtension.getBuildFeatures()` 的擦除返回类型 `BuildFeatures`，而 AGP 9.2 收窄为 `ApplicationBuildFeatures`；插件直接调用 `extension.buildFeatures.compose` 在 AGP 8.13 工程上会抛 `NoSuchMethodError`（PJA110 老项目实测，表现为 `Failed to notify project evaluation listener.`）。`QuickBuildPlugin.composeFeatureEnabled` 改为反射走 `CommonExtension.getBuildFeatures()` + `BuildFeatures.getCompose()`，兼容两代 AGP。
 - **插件分发**：ACS 通过 `rv2ide-gradle-plugin` maven 构件（init script 注入）分发；`tooling:plugin` 的 jar 需包含新包并发布到同坐标（本地测试可用 `buildMavenLocal` 或 `tooling:plugin` 的测试夹具，参照 `gradle-plugin/build.gradle.kts` 的 TestKit staging）。
 
 ### 4.4 daemon 启动、JDK、内存与进程管理
