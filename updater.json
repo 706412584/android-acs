@@ -1,18 +1,18 @@
 {
-    "baseVersionCode": 1058,
-    "baseVersionName": "1.0.0+gh.r08",
+    "baseVersionCode": 1059,
+    "baseVersionName": "1.0.0+gh.r09",
     "baseUrl": "https://github.com/706412584/android-acs/releases/download/v{versionName}",
     "variants": {
         "armeabi-v7a": {
-            "versionCode": 1058,
-            "versionName": "1.0.0+gh.r08",
+            "versionCode": 1059,
+            "versionName": "1.0.0+gh.r09",
             "apkUrl": "{baseUrl}/android-acs-armeabi-v7a-{versionName}.apk"
         },
         "arm64-v8a": {
-            "versionCode": 1058,
-            "versionName": "1.0.0+gh.r08",
+            "versionCode": 1059,
+            "versionName": "1.0.0+gh.r09",
             "apkUrl": "{baseUrl}/android-acs-arm64-v8a-{versionName}.apk"
         }
     },
-    "changelog": "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/whatsnew/1.0.0+gh.r08.md"
+    "changelog": "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/whatsnew/1.0.0+gh.r09.md"
 }
