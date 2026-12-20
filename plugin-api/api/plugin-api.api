@@ -5210,7 +5210,7 @@ public final class org.appdevforall.codeonthego.plugins.templates.CgtTemplateBui
 		descriptor: ()Ljava/lang/String;
 	public final java.lang.String getPath();
 		descriptor: ()Ljava/lang/String;
-	public final long fixedEntryTime$plugin_api_release();
+	public final long fixedEntryTime$plugin_api_debug();
 		descriptor: ()J
 	public final org.appdevforall.codeonthego.plugins.templates.CgtTemplateBuilder$FileEntry copy(java.lang.String, java.lang.String);
 		descriptor: (Ljava/lang/String;Ljava/lang/String;)Lorg/appdevforall/codeonthego/plugins/templates/CgtTemplateBuilder$FileEntry;
