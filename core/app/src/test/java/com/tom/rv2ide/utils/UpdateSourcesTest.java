@@ -23,7 +23,9 @@ public class UpdateSourcesTest {
   @Test public void candidatesArePublicAndKeepOriginalFirst() {
     List<String> urls = UpdateSources.manifestCandidates(false);
     assertEquals(UpdateSources.GITHUB_MANIFEST, urls.get(0));
-    assertTrue(urls.get(1).contains("@dev/updater.json"));
+    assertEquals("https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/updater.json",
+        urls.get(1));
+    assertTrue(urls.get(2).contains("@dev/updater.json"));
     assertEquals(UpdateSources.CN_MANIFEST, UpdateSources.manifestCandidates(true).get(0));
     for (String bad : new String[] {
         "https://github.com.evil.test/706412584/android-code-studio/releases/download/a",

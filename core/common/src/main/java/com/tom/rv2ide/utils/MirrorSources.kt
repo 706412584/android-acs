@@ -21,10 +21,11 @@ import java.net.URL
  *
  * <p><b>顺序（产品规则）</b>：
  *
- * - **常规版**：GitHub 直连 → GitHub 转发站（[GITHUB_PROXY_PREFIXES]）→ Gitee
+ * - **常规版**：GitHub 直连 → Gitee → GitHub 转发站（[GITHUB_PROXY_PREFIXES]）
  * - **CN 版**：Gitee → GitHub 直连 → GitHub 转发站
  *
- * <p>常规版用户以能用 GitHub 为主，GitHub 及其转发站都失败才降到 Gitee；CN 版反过来。
+ * <p>常规版用户以能用 GitHub 为主，直连失败时先降到 Gitee 兜底，只有 Gitee 也不可用
+ * 才尝试 GitHub 转发站；CN 版反过来。
  *
  * <p><b>探测的职责是「跳过」，不是「重排」</b>。常规版在没有代理的网络下 GitHub 直连
  * 往往不通，且失败形态常是「传一点然后停滞」而不是立刻报错——探测不通过就跳过它，
@@ -35,8 +36,8 @@ import java.net.URL
  * 即算可达（衡量的是「响应头拿得到」，不是吞吐——吞吐由下载时的 [StallWatch] 兜底），
  * 结果缓存 [PROBE_CACHE_MS]。
  *
- * <p><b>Gitee 恒在候选里</b>，不因单次探测失败被剔除：它是最稳定的源，常规版作为最后一道
- * 兜底、CN 版作为第一顺位。
+ * <p><b>Gitee 恒在候选里</b>，不因单次探测失败被剔除：它是最稳定的源，常规版作为第二顺位
+ * 兜底（GitHub 直连失败后先用它），CN 版作为第一顺位。
  *
  * <p><b>停滞/过慢判定</b>由共用的 [StallWatch] 完成（单窗滴速立即放弃 + 连续三窗过慢
  * 45 秒放弃），原因见那边的说明。判定只发生在「读到数据」时；完全静默的连接仍由
@@ -173,15 +174,15 @@ object MirrorSources {
    *
    * <p><b>顺序由渠道决定</b>（产品规则，不按实测速度调整）：
    *
-   * - **常规版**：GitHub 直连 → GitHub 转发站 → Gitee
+   * - **常规版**：GitHub 直连 → Gitee → GitHub 转发站
    * - **CN 版**：Gitee → GitHub 直连 → GitHub 转发站
    *
    * <p><b>探测的作用是跳过不通的源，而不是重排顺序</b>。常规版在没有代理的网络下
    * GitHub 直连往往不通；探测不通过就跳过它，直接试下一个，不让用户去等它超时。
    * 探测不通过的源不进候选：它的失败形态常是「传一点然后停滞」。
    *
-   * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，作为最后一道兜底
-   * （CN 版则是第一顺位）。
+   * <p>Gitee 即使这次探测失败也保留在候选里：它是最稳定的源，常规版作为第二顺位
+   * （排在转发站之前），CN 版作为第一顺位。
    *
    * @param giteeBase Gitee 一侧的 Release 下载前缀。默认是公共镜像仓库；放不下的大资产
    *   放在专用仓库时传 [giteeReleaseBase] 的结果。GitHub 一侧始终是主仓库
@@ -189,17 +190,18 @@ object MirrorSources {
   @JvmStatic
   @JvmOverloads
   fun orderedBases(giteeBase: String = GITEE_RELEASE_BASE): List<String> {
-    val githubLayer = mutableListOf<String>()
-    // 直连在前，转发站按 GITHUB_PROXY_PREFIXES 的顺序
+    val githubDirect = mutableListOf<String>()
     if (probe(GITHUB_RELEASE_BASE, githubProbeUrl("")) != null) {
-      githubLayer += GITHUB_RELEASE_BASE
+      githubDirect += GITHUB_RELEASE_BASE
     }
+    val proxies = mutableListOf<String>()
     for (p in GITHUB_PROXY_PREFIXES) {
       val base = "$p$GITHUB_RELEASE_BASE"
-      if (probe(base, githubProbeUrl(p)) != null) githubLayer += base
+      if (probe(base, githubProbeUrl(p)) != null) proxies += base
     }
     val giteeLayer = listOf(giteeBase)
-    return if (cnMirror) giteeLayer + githubLayer else githubLayer + giteeLayer
+    return if (cnMirror) giteeLayer + githubDirect + proxies
+    else githubDirect + giteeLayer + proxies
   }
 
   /**
@@ -247,8 +249,9 @@ object MirrorSources {
     val path = "$tag/$fileName"
     val github = "$githubBase/$path"
     val gitee = "$giteeBase/$path"
-    val githubSources = listOf(github) + GITHUB_PROXY_PREFIXES.map { "$it$github" }
-    return if (prefersGitee()) listOf(gitee) + githubSources else githubSources + gitee
+    val proxies = GITHUB_PROXY_PREFIXES.map { "$it$github" }
+    return if (prefersGitee()) listOf(gitee, github) + proxies
+    else listOf(github, gitee) + proxies
   }
 
   /** Gitee 上 [GITEE_OWNER_URL] 名下某个仓库的 Release 下载前缀。 */

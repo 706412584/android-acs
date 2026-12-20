@@ -1,6 +1,6 @@
 # 0002. 多源下载顺序按渠道固定，不按实测速度排序
 
-- **Status:** Accepted
+- **Status:** Superseded by 0009
 - **Date:** 2026-12-18
 - **Deciders:** ACS maintainers
 

@@ -505,7 +505,7 @@ object AcsProvider {
       ms.GITEE_RELEASE_BASE -> MIRROR_MANIFEST_URL
       // GitHub 直连可用：GitHub 清单（包也在 GitHub）。
       ms.GITHUB_RELEASE_BASE -> GITHUB_MANIFEST_URL
-      // 首选是转发站 = GitHub 直连探测不通：用 Gitee 清单，**不要**把转发站前缀
+      // 其余情况（例如只剩转发站或探测状态异常）：仍用 Gitee 清单，**不要**把转发站前缀
       // 拼到清单上（见方法 KDoc 的信任链说明）。Gitee 版清单里的包 URL 全在 Gitee，
       // 与清单同源，不存在错位。
       else -> MIRROR_MANIFEST_URL

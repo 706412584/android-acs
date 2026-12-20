@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory
 /**
  * 远程模板目录客户端（06 阶段 3）。
  *
- * <p>渠道顺序完全交给 [MirrorSources]：常规版 GitHub 直连 → 转发站 → Gitee；CN 版 Gitee
+ * <p>渠道顺序完全交给 [MirrorSources]：常规版 GitHub 直连 → Gitee → 转发站；CN 版 Gitee
  * 优先（`MirrorSources.setCnMirror` 在 `IDEApplication.onCreate` 注入）。不新写 HTTP 循环。
  *
  * <p>目录缓存：`TEMPLATES_CACHE_DIR/catalog.json`（原子替换）。网络失败时回退到缓存并标记

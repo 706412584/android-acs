@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory
  * 文档内容包更新（04 Phase 3）：从组件源下载 `documentation.db` 并交给
  * [DocumentationDbInstaller.installPackage] 校验/比较版本/原子替换。
  *
- * <p>渠道顺序由 [MirrorSources.candidates] 决定（常规版 GitHub 直连 → 转发站 → Gitee；
+ * <p>渠道顺序由 [MirrorSources.candidates] 决定（常规版 GitHub 直连 → Gitee → 转发站；
  * CN 版 Gitee 优先）。发布资产 `docdb-v1/documentation.db` 须在 GitHub 与 Gitee 同名同内容；
  * 发布前用 `tools/docdb/build.py --plain` 产出（当前运行时无 brotli4j，暂不接受 `.br` 外层
  * 压缩包，等 brotli4j 接入后再加）。

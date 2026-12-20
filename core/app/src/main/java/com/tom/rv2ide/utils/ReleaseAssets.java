@@ -106,7 +106,7 @@ public final class ReleaseAssets {
    * 各下载源的前缀，按尝试顺序排列，已拼上 [RELEASE_TAG]。
    *
    * <p>顺序与跳过规则见 {@link MirrorSources#orderedBases()}（常规版 GitHub 直连 →
-   * GitHub 转发站 → Gitee，CN 版 Gitee 优先；探测不通的源被跳过）。
+   * Gitee → GitHub 转发站，CN 版 Gitee 优先；探测不通的源被跳过）。
    *
    * <p>注意 [MirrorSources#orderedBases] 给出的前缀只到 {@code /releases/download}，
    * 而本类的 base 约定包含 tag——必须在这里补上，否则请求的地址缺少 tag，三个源全部 404

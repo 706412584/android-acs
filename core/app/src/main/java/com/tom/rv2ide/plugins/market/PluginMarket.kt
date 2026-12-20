@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory
  * 插件市场：拉目录（`index.json`）并按条目下载 `.cgp`。
  *
  * <p>目录来自 `android-acs-plugins` 仓库（GitHub/Gitee 同名），下载与其它组件一样走
- * [MirrorSources] 的三源顺序（常规版 GitHub → 转发站 → Gitee；CN 版 Gitee 优先）。
+ * [MirrorSources] 的三源顺序（常规版 GitHub → Gitee → 转发站；CN 版 Gitee 优先）。
  * 条目里的 `downloadUrl` 只用于判断来源与展示；官方条目的实际下载地址由
  * [MirrorSources.candidates] 生成，避免在清单里写死某一侧的下载域名。
  *

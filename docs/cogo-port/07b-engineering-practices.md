@@ -929,7 +929,7 @@ Kotlin 2.3.21 / Gradle 9.6.1）。
 
 【建议】种子 ADR（从 ACS 既有事实回填，retroactive）：
 - `0001-retain-androidide-namespace.md`：namespace 保持 `com.tom.rv2ide`、安装身份 `dev.acs.ide`（源自 `CLAUDE.md` 与提交 `94ab0fed`）。
-- `0002-multi-source-mirror-order.md`：`MirrorSources` 固定顺序（常规版 GitHub 直连 → 代理 → Gitee；CN 版 Gitee 优先；不按速度排序；`CLAUDE.md:276-286`）。
+- `0002-multi-source-mirror-order.md`：`MirrorSources` 固定顺序（常规版 GitHub 直连 → 代理 → Gitee；CN 版 Gitee 优先；不按速度排序；后由 0009 调整为常规版 GitHub 直连 → Gitee → 代理；`CLAUDE.md:276-286`）。
 - `0003-jsonl-conversation-store.md`：`ConversationStore` 用 JSONL 而非 SQLite/Room（`CLAUDE.md:409`）。
 - `0004-release-three-source-sync.md`：组件源三源同步 + 95MB 分卷 + 资产名不变（`CLAUDE.md:272-322`）。
 - `0005-logwire-compile-sdk-pin.md`：`external/logwire` 钉 compileSdk 36 / languageVersion 2.1（`CLAUDE.md`）。

@@ -798,7 +798,7 @@ interface IdeTooltipService { fun showTooltip(anchorView: View, category: String
 
 **更新检查**：
 - 触发：启动后延迟 + 节流（如 24h，偏好可关）；或设置页「检查文档更新」；只在网络可用时。
-- 源：`MirrorSources.candidates("docdb-v1", "documentation.db.br")`（常规版 GitHub→代理→Gitee；CN 版 Gitee 优先），与 `MirrorSources.orderedBases`/`candidates` 一致（`MirrorSources.kt:191,212,225`）；下载用 `MirrorSources.download`/`downloadParts` 或 `ReleaseAssets.Request`（带取消/进度，`ReleaseAssets.java:455`）。
+- 源：`MirrorSources.candidates("docdb-v1", "documentation.db.br")`（常规版 GitHub→Gitee→代理；CN 版 Gitee 优先），与 `MirrorSources.orderedBases`/`candidates` 一致（`MirrorSources.kt:191,212,225`）；下载用 `MirrorSources.download`/`downloadParts` 或 `ReleaseAssets.Request`（带取消/进度，`ReleaseAssets.java:455`）。
 - 比较：下载后先读 `DocumentationDatabaseVersion`/`LastChange` 与本地比较，或直接比对 sha256；只有「更新」才安装；sha256 不匹配直接丢弃并日志。
 - 三源同步：GitHub release tag（如 `docdb-v1`）+ Gitee 同名文件；若走 `components-v1` 需确认 tag 命名与 `ReleaseAssets.RELEASE_TAG` 一致（`ReleaseAssets.java:103`）——建议新 tag `docdb-v1` 并在 `ReleaseAssets` 里支持「per-asset tag」或新增下载方法（当前 `ReleaseAssets` 的 base 统一拼 `RELEASE_TAG`，需要小改，标注为设计点）。
 - 版本策略见 4.10。

@@ -131,7 +131,7 @@ class SdkManagerInstaller {
      * 走 manifest 已拿 19.0-slim；存量设备还躺在 2.0。
      *
      * <p><b>策略</b>：检测 [selectedCmdlineToolsVersion] < 19 时，从镜像（MirrorSources
-     * 三源：GitHub → 转发站 → Gitee）下载 19-slim 包，解包到 `cmdline-tools/19.0/`。
+     * 三源：GitHub → Gitee → 转发站）下载 19-slim 包，解包到 `cmdline-tools/19.0/`。
      * **不动 `latest/`**：旧目录保持原样，[cmdlineToolsDir] 的「版本号取最高」逻辑自动
      * 选中 19.0；失败也不破坏现状。已是 19+ 则直接跳过（幂等）。
      *

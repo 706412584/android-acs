@@ -18,7 +18,7 @@
 - `core/app/.../documentation/DocumentationDbUpdater.kt`：
   - `downloadAndInstall(expectedSha256, target, stagingDir, candidates, download, onOutput)`：
     `MirrorSources.candidates("docdb-v1", "documentation.db")` 渠道顺序（常规版 GitHub 直连 →
-    转发站 → Gitee；CN 版 Gitee 优先）→ 暂存下载 → `installPackage` → 清理临时文件；
+    Gitee → 转发站；CN 版 Gitee 优先）→ 暂存下载 → `installPackage` → 清理临时文件；
   - 当前运行时无 brotli4j，暂不接受 `.br` 外层压缩包（等 brotli4j 接入后扩展）。
 
 ## 验证

@@ -100,7 +100,7 @@ python -m unittest discover -s tools/cgt-export -p "test_*.py"
   `plugin_` 前缀来源）、`TemplateCollectionRepositoryImpl`（校验/冲突/安装/`installs` 流）、
   `DownloadFilesRepositoryImpl`（下载目录按最新排序，跳过 MediaProvider `.pending-`/`.trashed-` 占位）。
 - 远程目录：`templates-v1` 的 `catalog.json`（每项必填 `sha256`/`size`，可选 ECDSA 签名）与同名 `.cgt` 资产；
-  客户端经 `MirrorSources` 按渠道选源（常规 GitHub → 转发站 → Gitee；CN Gitee 优先），下载后
+  客户端经 `MirrorSources` 按渠道选源（常规 GitHub → Gitee → 转发站；CN Gitee 优先），下载后
   `TemplatePackageVerifier` 校验大小/SHA-256/签名/归档安全。
 - 发布要求（与 CLAUDE.md 三源同步规则一致）：同一 tag（`templates-v1`）下 GitHub 与 Gitee 资产**同名同内容**，
   `catalog.json` 两处（Gitee raw + 仓库内 GitHub 版）由 `tools/gen-acs-manifests.py` 同步生成。

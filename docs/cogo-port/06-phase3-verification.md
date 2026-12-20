@@ -28,7 +28,7 @@
 - `TemplateVersion.kt` — 数字段版本比较（`1.10 > 1.9`、`1.0 == 1.0.0`）与 `isUpdateAvailable`。
 - `TemplateCatalogClient.kt` — 远程目录与下载（阻塞 I/O，调用方切线程）：
   - `fetchCatalog(forceRefresh)`：`MirrorSources.candidates("templates-v1", "catalog.json")`
-    渠道顺序（常规版 GitHub 直连 → 转发站 → Gitee；CN 版 Gitee 优先）→ 下载到
+    渠道顺序（常规版 GitHub 直连 → Gitee → 转发站；CN 版 Gitee 优先）→ 下载到
     `TEMPLATES_CACHE_DIR/catalog.json.tmp` → 2 MiB 上限 → 解析 + 验签 → 原子替换缓存；
     新鲜缓存（24h TTL）直接复用；网络失败回退缓存并标 `fromCache = true`（离线）；
   - `downloadTemplate(entry, dest, onProgress)`：版本兼容门控 → 下载到 `TEMPLATES_STAGING_DIR`

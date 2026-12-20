@@ -20,6 +20,8 @@ public final class UpdateSources {
       "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/updater-cn.json";
   private static final String RAW_BASE =
       "https://raw.githubusercontent.com/706412584/android-acs/refs/heads/dev/";
+  private static final String GITEE_RAW_BASE =
+      "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/";
   private static final String RELEASE_BASE =
       "https://github.com/706412584/android-acs/releases/download/v";
   private static final String CN_RELEASE_BASE =
@@ -48,8 +50,9 @@ public final class UpdateSources {
     List<String> urls = new ArrayList<>();
     urls.add(original);
     if (raw) {
-      urls.add("https://cdn.jsdelivr.net/gh/706412584/android-acs@dev/"
-          + uri.getPath().substring("/706412584/android-acs/refs/heads/dev/".length()));
+      String suffix = uri.getPath().substring("/706412584/android-acs/refs/heads/dev/".length());
+      urls.add(GITEE_RAW_BASE + suffix);
+      urls.add("https://cdn.jsdelivr.net/gh/706412584/android-acs@dev/" + suffix);
     }
     for (String proxy : PROXIES) urls.add(proxy + original);
     return Collections.unmodifiableList(urls);

@@ -307,7 +307,7 @@ NDK/CMake 分卷）在三个源上各有一份**同名、同内容**的副本：
 - **Gitee 单附件上限 100MB**：超过的包按 95MB 分卷，分卷名两侧一致；GitHub 侧同样
   传分卷（不要合并成单文件），否则按名回退会对不上。
 - **`MirrorSources`（`core/common`）是唯一的多源下载入口**，顺序由渠道决定：
-  **常规版** GitHub 直连 → GitHub 转发站（`gh-proxy.com` / `ghproxy.net`）→ Gitee；
+  **常规版** GitHub 直连 → Gitee → GitHub 转发站（`gh-proxy.com` / `ghproxy.net`）；
   **CN 版** Gitee 优先。探测只负责跳过不通的源（GitHub 直连常「连得上但传不动」），
   **不要改成按实测速度排序**——顺序是产品规则。新增下载类不要自己写
   `HttpURLConnection` 循环，用 `MirrorSources.candidates(tag, fileName)`。

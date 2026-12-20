@@ -184,7 +184,7 @@ object DartSdkInstaller {
           mainListener?.onStage("下载 Dart SDK（67MB）…")
           val archive = File(context.cacheDir, "dart-sdk-download.tar.gz")
           try {
-            // 候选按渠道与 GitHub 可达性排序（GitHub 直连 → GitHub 镜像域名 → Gitee，
+            // 候选按渠道与 GitHub 可达性排序（GitHub 直连 → Gitee → GitHub 镜像域名，
             // CN 版 Gitee 在前），逐个试到成功；见 MirrorSources。
             // 显式传入自定义 URL 时（测试/换源）只试那一个。
             val urls =

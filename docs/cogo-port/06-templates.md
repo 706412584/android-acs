@@ -643,7 +643,7 @@ data class TemplateOptions(
 
 **流程 5：远程目录 / 缓存 / 离线 / CN（阶段 3）**
 
-1. `TemplateCatalogClient.fetchCatalog`：按 `MirrorSources.candidates("templates-v1", "catalog.json")` 顺序尝试（常规版 GitHub 直连 → gh-proxy → Gitee；CN 版 Gitee 优先，`MirrorSources.setCnMirror` 已在 `IDEApplication.kt:187` 注入）；下载到 `TEMPLATES_CACHE_DIR/catalog.json.tmp`，成功后原子替换。
+1. `TemplateCatalogClient.fetchCatalog`：按 `MirrorSources.candidates("templates-v1", "catalog.json")` 顺序尝试（常规版 GitHub 直连 → Gitee → gh-proxy；CN 版 Gitee 优先，`MirrorSources.setCnMirror` 已在 `IDEApplication.kt:187` 注入）；下载到 `TEMPLATES_CACHE_DIR/catalog.json.tmp`，成功后原子替换。
 2. 校验：JSON schema、`updatedAt`、可选签名（`signature` 字段；用内嵌公钥验证规范化 JSON，算法建议 ECDSA P-256/SHA256withECDSA 或 RSA/SHA256withRSA，兼容 minSdk 26；公钥与 `keyId` 内置）。
 3. 展示 catalog 列表（名称/描述/版本/大小/分类/是否已安装/可更新/实验性）；`experimental` 项在实验开关关闭时隐藏或标记不可安装（复用 ACS 的开关/偏好，若 07b 的 `Experiment` 尚未落地则用独立偏好）。
 4. 下载 `.cgt`：`MirrorSources.candidates("templates-v1", entry.fileName)` → `MirrorSources.download` 到 `TEMPLATES_STAGING_DIR` → `verifyArchive`（size + sha256；不匹配删除并报错）→ `validateArchive`（解析 + 兼容性 + 安全限制）→ `installCollection(overwrite=...)`。

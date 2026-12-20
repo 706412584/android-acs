@@ -48,13 +48,13 @@ class MirrorSourcesTest {
   private fun host(url: String) = url.removePrefix("https://").substringBefore('/')
 
   @Test
-  fun regularBuildTriesGithubThenProxiesThenGitee() {
+  fun regularBuildTriesGithubThenGiteeThenProxies() {
     available("https://gitee.com/", "https://raw.githubusercontent.com/", "https://gh-proxy.com/", "https://ghproxy.net/")
     MirrorSources.setCnMirror(false)
 
     val urls = MirrorSources.candidates("tools-debs-v1", "x.deb")
     assertEquals(
-        listOf("github.com", "gh-proxy.com", "ghproxy.net", "gitee.com"),
+        listOf("github.com", "gitee.com", "gh-proxy.com", "ghproxy.net"),
         urls.map { host(it) },
     )
   }
@@ -77,7 +77,7 @@ class MirrorSourcesTest {
     val githubBase = "https://github.com/o/r/releases/download"
     val giteeBase = "https://gitee.com/g/r/releases/download"
     assertEquals(
-        listOf("github.com", "gh-proxy.com", "ghproxy.net", "gitee.com"),
+        listOf("github.com", "gitee.com", "gh-proxy.com", "ghproxy.net"),
         MirrorSources.candidatesForRepo(githubBase, giteeBase, "plugins-v1", "x.cgp").map { host(it) },
     )
 
@@ -97,23 +97,23 @@ class MirrorSourcesTest {
     assertEquals(listOf("$gitee/jdk-debs-v1/x.deb"), urls)
   }
 
-  /** 直连不通但转发站通：常规版从转发站开始，仍排在 Gitee 前面。 */
+  /** 直连不通但 Gitee 与转发站通：常规版先试 Gitee，转发站排最后。 */
   @Test
-  fun proxyIsUsedWhenDirectGithubIsDown() {
+  fun giteeIsTriedBeforeProxyWhenDirectGithubIsDown() {
     available("https://gitee.com/", "https://gh-proxy.com/")
 
     val urls = MirrorSources.candidates("tools-debs-v1", "x.deb").map { host(it) }
-    assertEquals(listOf("gh-proxy.com", "gitee.com"), urls)
+    assertEquals(listOf("gitee.com", "gh-proxy.com"), urls)
   }
 
-  /** Gitee 是最稳定的源：探测失败也保留为最后一道兜底。 */
+  /** Gitee 是最稳定的源：探测失败也保留在候选里，且仍在转发站之前。 */
   @Test
-  fun giteeIsKeptAsLastResortEvenWhenItsProbeFails() {
+  fun giteeIsKeptEvenWhenItsProbeFailsAndStaysBeforeProxy() {
     available("https://gh-proxy.com/")
 
     val bases = MirrorSources.orderedBases()
-    assertEquals("https://gh-proxy.com/", bases.first().removeSuffix(github))
-    assertEquals(gitee, bases.last())
+    assertEquals(gitee, bases.first())
+    assertEquals("https://gh-proxy.com/", bases.last().removeSuffix(github))
   }
 
   @Test
@@ -169,8 +169,8 @@ class MirrorSourcesTest {
     assertEquals(
         listOf(
             "$github/ubuntu-base-v1/r.tar.gz",
-            "https://gh-proxy.com/$github/ubuntu-base-v1/r.tar.gz",
             "$ubuntuGitee/ubuntu-base-v1/r.tar.gz",
+            "https://gh-proxy.com/$github/ubuntu-base-v1/r.tar.gz",
         ),
         urls,
     )
