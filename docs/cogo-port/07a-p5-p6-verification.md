@@ -33,3 +33,15 @@
 - 抽出 `BuildOutputLocation.withoutProjectCacheDir` 并补单测（`BuildOutputLocationTest` 9 条，原 8 条 + 新 1 条）。
 - 实机精简打包：`SlimBuildRequest` 参数正确传入（含 `--project-cache-dir`、`-Pacs.slim.request=`），我们的去重逻辑生效；但构建在既有 `acs-slim.init.gradle:190` 的 `android.ndk` 处失败（AGP 9.2 的 `ApplicationExtensionImpl` 无 `ndk` 属性）——**与本改动无关的既有问题**，记录待修。
 - 旧工程 banner 实测未触发（打开工程会立即同步并迁移）；删除工程设备端清理仅单测覆盖；warm 构建性能基线未测。
+
+## 修复：AGP 9.2 精简打包 `android.ndk` 不存在（2026-12-20）
+
+- 根因：AGP 9.2 的 `CommonExtension` 不再暴露 `android.ndk`；ABI 过滤改为各
+  `VariantDimension` 上的 `ndk.abiFilters`。精简打包表单默认勾选当前设备 ABI，因此默认操作就会触发
+  `UnknownPropertyException`。
+- 修复：`acs-slim.init.gradle` 在 `finalizeDsl` 中分别对 `android.defaultConfig`、
+  `android.buildTypes`、`android.productFlavors` 应用 `abiFilters`（覆盖语义），再关闭 `splits.abi`。
+- 验证：用从设备拉取的模板工程（AGP 9.2.0 / Kotlin 2.3.21，`android.newDsl=false`）在 PC 执行
+  `--init-script acs-slim.init.gradle -Pacs.slim.abi=arm64-v8a :app:assembleDebug :app:acsSlimReport`
+  ——`:app:minifyDebugWithR8`、`:app:packageDebug`、`:app:acsSlimReport` 全部成功，产物
+  `app/build/acs-slim/shrink/outputs/apk/debug/app-debug.apk`（约 1.49MB）。

@@ -184,11 +184,18 @@ gradle.beforeProject { project ->
             }
 
             // ABI 选择（-Pacs.slim.abi，逗号分隔）：只对本次精简构建生效。
-            // ndk.abiFilters 控制打包进 APK 的原生库 ABI；用户显式选择时用
+            // ndk.abiFilters 控制在各 VariantDimension 上（AGP 9.2 的 CommonExtension 已无
+            // android.ndk，直接访问会报 UnknownPropertyException）。用户显式选择时用
             // 覆盖语义——工程原有的 abiFilters 被**替换**（用户勾了就是要这几个）。
             if (slimAbis) {
-                android.ndk.abiFilters.clear()
-                android.ndk.abiFilters.addAll(slimAbis)
+                def applyAbiFilters = { dimension ->
+                    def filters = dimension.ndk.abiFilters
+                    filters.clear()
+                    filters.addAll(slimAbis)
+                }
+                applyAbiFilters(android.defaultConfig)
+                android.buildTypes.all { applyAbiFilters(it) }
+                android.productFlavors.all { applyAbiFilters(it) }
                 // splits.apk 会让一次构建出多个单 ABI APK，与「选一个」语义
                 // 冲突——显式关掉。
                 android.splits.abi.enable = false
