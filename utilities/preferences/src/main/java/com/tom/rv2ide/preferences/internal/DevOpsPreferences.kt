@@ -40,11 +40,11 @@ object DevOpsPreferences {
     }
 
   /**
-   * 02 Quick Build 实验开关（默认关闭）。开启后编辑器工具栏出现闪电按钮；关闭时
+   * 02 Quick Build 开关（默认开启）。启用后编辑器工具栏出现闪电按钮；显式设为 false 时
    * 不初始化 Quick Build 图/服务，也不解压任何资产（见 QuickBuildGate）。
    */
   var quickBuildEnabled: Boolean
-    get() = prefManager.getBoolean(KEY_DEVOPTS_QUICK_BUILD, false)
+    get() = prefManager.getBoolean(KEY_DEVOPTS_QUICK_BUILD, true)
     set(value) {
       prefManager.putBoolean(KEY_DEVOPTS_QUICK_BUILD, value)
     }

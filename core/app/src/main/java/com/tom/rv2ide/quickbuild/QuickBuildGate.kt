@@ -22,10 +22,10 @@ import com.tom.rv2ide.preferences.internal.DevOpsPreferences
 import java.io.File
 
 /**
- * 02 Quick Build 的实验门控：**默认关闭**。
+ * 02 Quick Build 的门控：**默认开启**，显式关闭仍可回退。
  *
- * <p>两级来源（对应设计 §4.13）：
- * 1. [DevOpsPreferences.quickBuildEnabled] —— 开发者选项里的持久开关；
+ * <p>两级来源：
+ * 1. [DevOpsPreferences.quickBuildEnabled] —— 持久开关，默认 true；
  * 2. 仅 debug 构建：`/sdcard/Download/AndroidCodeStudio.quickbuild` 文件存在即视为开启，
  *    便于实机自动化/验证（release 不读文件）。
  *
@@ -43,7 +43,7 @@ object QuickBuildGate {
     if (BuildConfig.DEBUG && debugFlagFile.isFile) {
       return true
     }
-    val pref = runCatching { DevOpsPreferences.quickBuildEnabled }.getOrDefault(false)
+    val pref = runCatching { DevOpsPreferences.quickBuildEnabled }.getOrDefault(true)
     if (BuildConfig.DEBUG) {
       android.util.Log.i(
           "QB-Gate",
