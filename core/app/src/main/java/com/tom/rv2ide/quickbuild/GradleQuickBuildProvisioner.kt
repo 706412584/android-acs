@@ -40,9 +40,15 @@ import com.tom.rv2ide.services.builder.BuildInProgressException
 import com.tom.rv2ide.services.builder.GradleBuildService
 import com.tom.rv2ide.tooling.api.QuickBuildConfig
 import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult
+import com.tom.rv2ide.utils.ReleaseAssets
 import java.io.File
+import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.function.BooleanSupplier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -90,10 +96,17 @@ class GradleQuickBuildProvisioner(
     private val nextBaselineGeneration: suspend (File) -> Long = { projectRoot ->
       GenerationTracker.open(FileGenerationStore.forProject(projectRoot)).next()
     },
-    /** Unpacks the bundled proxy-app build inputs into the project. Injectable for tests. */
-    private val stage: (Context, EnvironmentQuickBuildPaths) -> Unit = { ctx, paths ->
-      QuickBuildArtifactStager.stage(ctx, paths)
-    },
+    /**
+     * Stages the bundled proxy-app build inputs and downloads the compiler daemon on demand.
+     * Injectable for tests. Returns false when the daemon is not available yet and this run is
+     * not allowed to download it (background prebuild; the first tap fetches it).
+     */
+    private val stage:
+        (Context, EnvironmentQuickBuildPaths, Boolean, ReleaseAssets.Progress?, BooleanSupplier?) ->
+            Boolean =
+        { ctx, paths, allowDownload, progress, cancelled ->
+          QuickBuildArtifactStager.stage(ctx, paths, progress, cancelled, allowDownload)
+        },
     /**
      * Reads whoever holds the device's single Gradle slot, through the same [Lookup] key the
      * IDE's own build guards read. Called per use, never cached.
@@ -337,7 +350,33 @@ class GradleQuickBuildProvisioner(
         log.info("A Gradle build is already in progress; not staging for the Quick Build proxy app build")
         return ProxyAppBuildResult.SlotBusy
       }
-      withContext(Dispatchers.IO) { stage(context, paths) }
+      val narration = narrator?.proxyAppBuildNarration()
+      val stageJob = currentCoroutineContext()[Job]
+      val staged =
+          try {
+            withContext(Dispatchers.IO) {
+              stage(
+                  context,
+                  paths,
+                  purpose != ProxyAppBuildPurpose.PREBUILD,
+                  downloadProgress(narration),
+                  BooleanSupplier { stageJob?.isActive == false },
+              )
+            }
+          } catch (e: InterruptedIOException) {
+            if (stageJob?.isActive == false) throw CancellationException()
+            throw e
+          } catch (e: QuickBuildArtifactStager.DaemonDownloadException) {
+            log.error("Quick Build compiler download failed", e)
+            narration?.note("could not download the Quick Build compiler: ${e.message}")
+            return ProxyAppBuildResult.Failed(
+                context.getString(R.string.quick_build_daemon_download_failed, e.message ?: ""),
+            )
+          }
+      if (!staged) {
+        log.info("Quick Build daemon is not downloaded yet; skipping this run")
+        return ProxyAppBuildResult.Failed()
+      }
 
       val projectManager = lookupProjectManager()
       val projectRoot = File(projectManager.projectDirPath)
@@ -411,7 +450,6 @@ class GradleQuickBuildProvisioner(
       // Quick Build 自己的构建）。括号跨越 await（不只是 executeTasks 调用），因为监听器
       // 回调都在 future 完成前到达。
       val gradleService = buildService as? GradleBuildService
-      val narration = narrator?.proxyAppBuildNarration()
       val progressListener = narration?.let { n -> { line: String -> n.progress(line) } }
       val runBuild: suspend () -> TaskExecutionResult? = {
         withContext(Dispatchers.IO) {
@@ -489,6 +527,42 @@ class GradleQuickBuildProvisioner(
     } catch (e: Throwable) {
       log.error("Quick-build proxy app build failed", e)
       return ProxyAppBuildResult.Failed()
+    }
+  }
+
+  /**
+   * Turns the on-demand compiler daemon download into throttled Build Output lines. Only called
+   * when a download actually starts (cached/staged daemon skips it entirely).
+   */
+  private fun downloadProgress(
+      narration: QuickBuildOutputNarrator.ProxyAppBuildNarration?,
+  ): ReleaseAssets.Progress? {
+    if (narration == null) return null
+    val lastBucket = AtomicInteger(-1)
+    return object : ReleaseAssets.Progress {
+      override fun onProgress(read: Long, total: Long) {
+        val percent = if (total > 0) ((read * 100) / total).toInt() else -1
+        val bucket = if (percent < 0) -1 else percent / 10
+        if (bucket == lastBucket.get()) return
+        lastBucket.set(bucket)
+        val size =
+            if (total > 0) {
+              "${ReleaseAssets.sizeText(read)} / ${ReleaseAssets.sizeText(total)}"
+            } else {
+              ReleaseAssets.sizeText(read)
+            }
+        narration.note(
+            "downloading the Quick Build compiler: $size" +
+                if (percent >= 0) " ($percent%)" else "",
+        )
+      }
+
+      override fun onSource(host: String, fileName: String, total: Long, connectMs: Long) {
+        lastBucket.set(-1)
+        narration.note(
+            "downloading the Quick Build compiler from $host (${ReleaseAssets.sizeText(total)})",
+        )
+      }
     }
   }
 

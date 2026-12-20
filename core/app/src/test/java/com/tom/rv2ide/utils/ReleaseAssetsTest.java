@@ -236,7 +236,7 @@ public class ReleaseAssetsTest {
   @Test
   public void defaultBasesAlwaysIncludeTheReleaseTag() {
     MirrorSources.resetProbeCache();
-    MirrorSources.setCnMirror(false); // 常规版：GitHub → 转发站 → Gitee
+    MirrorSources.setCnMirror(false); // 常规版：GitHub 直连 → Gitee → 转发站（ADR 0009）
     MirrorSources.setProberForTest(url -> url.startsWith("https://") ? 500L : null);
     try {
       List<String> bases = ReleaseAssets.defaultBases();
@@ -248,12 +248,57 @@ public class ReleaseAssetsTest {
           "常规版首个是 GitHub 直连: " + bases,
           bases.get(0).startsWith("https://github.com/"));
       assertTrue(
-          "常规版 Gitee 应排在最后: " + bases,
-          bases.get(bases.size() - 1).startsWith("https://gitee.com/"));
+          "常规版 Gitee 排在第二（转发站之前）: " + bases,
+          bases.get(1).startsWith("https://gitee.com/"));
+      assertTrue(
+          "常规版转发站排最后: " + bases,
+          bases.get(bases.size() - 1).startsWith("https://ghproxy.net/"));
     } finally {
       MirrorSources.setCnMirror(false);
       MirrorSources.resetProbeCache();
     }
+  }
+
+  @Test
+  public void socketTimeoutIsASourceFailureNotACancellation() {
+    assertTrue(ReleaseAssets.isCancellation(new java.io.InterruptedIOException("下载已取消")));
+    assertFalse(
+        ReleaseAssets.isCancellation(new java.net.SocketTimeoutException("Read timed out")));
+  }
+
+  @Test
+  public void assetInGiteeRepoUsesThatRepoAndKeepsTheTag() {
+    MirrorSources.resetProbeCache();
+    MirrorSources.setCnMirror(true);
+    MirrorSources.setProberForTest(url -> url.startsWith("https://") ? 100L : null);
+    try {
+      ReleaseAssets.Asset asset =
+          ReleaseAssets.Asset.inGiteeRepo(
+              "quickbuild-daemon-v1.zip", "a".repeat(64), "android-acs");
+      List<String> bases = ReleaseAssets.defaultBases(asset);
+      assertFalse(bases.isEmpty());
+      assertEquals(
+          "CN 版 Gitee 优先且使用资产登记的专用仓库: " + bases,
+          "https://gitee.com/wu-yongchengsvip_admin/android-acs/releases/download/components-v1",
+          bases.get(0));
+      for (String base : bases) {
+        assertTrue("前缀缺少 tag: " + base, base.endsWith("/releases/download/components-v1"));
+      }
+    } finally {
+      MirrorSources.setCnMirror(false);
+      MirrorSources.resetProbeCache();
+    }
+  }
+
+  @Test
+  public void quickBuildDaemonAssetIsPinnedToDedicatedRepo() {
+    assertEquals("quickbuild-daemon-v1.zip", ReleaseAssets.QUICKBUILD_DAEMON.fileName);
+    assertEquals("android-acs", ReleaseAssets.QUICKBUILD_DAEMON.giteeRepo);
+    assertFalse(ReleaseAssets.QUICKBUILD_DAEMON.isMultipart());
+    assertTrue(
+        "sha256 必须是真实构建产物摘要，不能留占位值",
+        ReleaseAssets.QUICKBUILD_DAEMON.sha256.matches("[0-9a-f]{64}")
+            && !ReleaseAssets.QUICKBUILD_DAEMON.sha256.matches("0+"));
   }
 
   @Test

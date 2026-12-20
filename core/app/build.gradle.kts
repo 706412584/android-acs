@@ -22,12 +22,9 @@ import com.tom.rv2ide.desugaring.utils.JavaIOReplacements.applyJavaIOReplacement
 import com.tom.rv2ide.plugins.AndroidIDEAssetsPlugin
 import java.io.File
 import java.util.Properties
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
@@ -395,35 +392,28 @@ abstract class SyncUbuntuServiceTemplateModulesTask : DefaultTask() {
 
 
 /**
- * 02 Quick Build：把 runtime AAR 与 daemon zip 放进 APK 的 assets/data/common/。
+ * 02 Quick Build：把 runtime AAR 与 Gradle 插件 jar 放进 APK 的 assets/data/common/。
  *
  * <p>运行时路径：`assets/data/common/quickbuild-runtime.aar` 与
- * `assets/data/common/quickbuild-daemon.zip`（QuickBuildArtifactStager 按名读取）。
- * daemon zip 是 `:quickbuild:daemon:stageDaemon` 的完整目录（daemon jar + 全部运行期依赖 +
- * compose-compiler-plugin.jar）。
+ * `assets/data/common/acs-quickbuild-plugin.jar`（QuickBuildArtifactStager 按名读取）。
+ * 编译 daemon zip（约 62 MB，主要是 kotlin-compiler-embeddable）不再随包，改成首次使用
+ * Quick Build 时按需下载（`ReleaseAssets.QUICKBUILD_DAEMON`），由
+ * `:quickbuild:daemon:quickBuildDaemonZip` 单独产出发布。
  */
 abstract class StageQuickBuildAssetsTask : DefaultTask() {
-  @get:InputDirectory abstract val daemonDir: DirectoryProperty
   @get:InputFile abstract val runtimeAar: RegularFileProperty
   @get:InputFile abstract val pluginJar: RegularFileProperty
   @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
   @TaskAction
   fun run() {
+    // 清掉输出目录里的旧产物：从「随包 daemon zip」改按需下载后，增量构建残留的
+    // quickbuild-daemon.zip 会被 AGP 继续打进 APK（本地 2026-12-20 实测 +62 MiB）。
     val out = File(outputDir.get().asFile, "data/common")
+    outputDir.get().asFile.deleteRecursively()
     out.mkdirs()
     runtimeAar.get().asFile.copyTo(File(out, "quickbuild-runtime.aar"), overwrite = true)
     pluginJar.get().asFile.copyTo(File(out, "acs-quickbuild-plugin.jar"), overwrite = true)
-
-    val root = daemonDir.get().asFile
-    ZipOutputStream(File(out, "quickbuild-daemon.zip").outputStream().buffered()).use { zip ->
-      root.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(root).path }.forEach { file ->
-        val entryName = file.relativeTo(root).path.replace(File.separatorChar, '/')
-        zip.putNextEntry(ZipEntry(entryName))
-        file.inputStream().use { it.copyTo(zip) }
-        zip.closeEntry()
-      }
-    }
   }
 }
 
@@ -452,15 +442,13 @@ androidComponents {
     variant.sources.assets?.addGeneratedSourceDirectory(
         syncTask, SyncUbuntuServiceTemplateModulesTask::outputDir)
 
-    // 02 Quick Build：runtime AAR + daemon zip（始终随包；运行时由 QuickBuildGate 控制是否
-    // 解压/使用，flag 关闭时不触碰任何 Quick Build 资产）。
-    val quickBuildDaemonProject = project(":quickbuild:daemon")
+    // 02 Quick Build：runtime AAR + 插件 jar 随包（约 2 MB；运行时由 QuickBuildGate 控制是否
+    // 解压/使用，flag 关闭时不触碰任何 Quick Build 资产）。daemon zip 改为首次使用按需下载。
     val quickBuildRuntimeProject = project(":quickbuild:runtime")
     val quickBuildPluginProject = project(":tooling:plugin")
     val quickBuildAssets =
         tasks.register<StageQuickBuildAssetsTask>(
             "stageQuickBuildAssets" + variant.name.replaceFirstChar { it.uppercase() }) {
-              daemonDir.set(quickBuildDaemonProject.layout.buildDirectory.dir("daemon"))
               runtimeAar.set(
                   quickBuildRuntimeProject.layout.buildDirectory.file(
                       "outputs/aar/quickbuild-runtime-debug.aar"))
@@ -470,7 +458,6 @@ androidComponents {
               outputDir.set(layout.buildDirectory.dir("generated/quickBuildAssets/${variant.name}"))
             }
     quickBuildAssets.configure {
-      dependsOn(quickBuildDaemonProject.tasks.named("stageDaemon"))
       dependsOn(quickBuildRuntimeProject.tasks.named("bundleDebugAar"))
       dependsOn(quickBuildPluginProject.tasks.named("quickBuildPluginJar"))
     }

@@ -94,6 +94,19 @@ class QuickBuildOutputNarrator(
 		}
 
 		/**
+		 * Narrates a standalone line from this build's own setup (e.g. the on-demand compiler
+		 * daemon download), formatted and prefixed like every other Quick Build output line.
+		 */
+		fun note(line: String) {
+			val rendered = quickBuildNarrationLine(line)
+			scope.launch {
+				if (!isStale()) {
+					deliver(rendered)
+				}
+			}
+		}
+
+		/**
 		 * Narrates this build's failure, quoting Gradle's own output.
 		 *
 		 * Separate from [attach]'s status narration because the reason is not in the status: a

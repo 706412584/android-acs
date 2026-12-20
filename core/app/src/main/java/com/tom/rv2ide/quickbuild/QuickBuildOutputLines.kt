@@ -10,6 +10,9 @@ import java.util.Locale
 /** Every line this file writes starts with it, so a reader can tell them from Gradle's output. */
 private const val PREFIX = "Quick Build: "
 
+/** Formats one standalone Build Output line (e.g. daemon download progress) with the same prefix. */
+fun quickBuildNarrationLine(text: String): String = PREFIX + text + "\n"
+
 /**
  * Narrates a Quick Build session into the Build Output pane - it otherwise leaves no trail, its
  * failures flashing once and its progress living only in a toolbar icon.

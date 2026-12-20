@@ -20,43 +20,118 @@ package com.tom.rv2ide.quickbuild
 import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
 import com.tom.rv2ide.utils.Environment
+import com.tom.rv2ide.utils.ReleaseAssets
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
+import java.util.function.BooleanSupplier
 import java.util.zip.ZipInputStream
 import org.slf4j.LoggerFactory
 
 /**
- * Stages the quick-build runtime AAR and daemon under `<ANDROIDIDE_HOME>/quickbuild/`.
+ * Stages the quick-build runtime AAR, Gradle plugin jar and compiler daemon under
+ * `<ANDROIDIDE_HOME>/quickbuild/`.
  *
- * <p>Ported from CodeOnTheGo `QuickBuildArtifactStager`. ACS ships the daemon's full runtime
- * classpath inside `quickbuild-daemon.zip` (阶段 1 方案 A，无设备 Gradle 发行版链接), so the
- * upstream `linkDistJars` step is intentionally absent. The daemon is re-staged only when the APK
- * was reinstalled, which skips the extraction per provision and keeps the wipe away from a live
- * daemon.
+ * <p>Ported from CodeOnTheGo `QuickBuildArtifactStager`. The runtime AAR and plugin jar stay small
+ * enough to ship inside the APK; the daemon (its full runtime classpath, 阶段 1 方案 A，无设备
+ * Gradle 发行版链接) is ~62 MB mostly kotlin-compiler-embeddable and is **downloaded on demand**
+ * from [ReleaseAssets.QUICKBUILD_DAEMON] on first use (SHA-256 verified, cached at
+ * [EnvironmentQuickBuildPaths.daemonArchive]). The daemon is re-staged only when the APK was
+ * reinstalled, which skips the extraction per provision and keeps the wipe away from a live daemon.
  */
 object QuickBuildArtifactStager {
   private val log = LoggerFactory.getLogger("QB-ArtifactStager")
 
   private const val ASSET_RUNTIME_AAR = "data/common/quickbuild-runtime.aar"
-  private const val ASSET_DAEMON_ZIP = "data/common/quickbuild-daemon.zip"
   private const val ASSET_PLUGIN_JAR = "data/common/acs-quickbuild-plugin.jar"
 
   /** Written last, after a complete extraction, so a crash mid-extract leaves no stamp. */
   internal const val DAEMON_STAMP_FILE = ".staged-for-install"
 
-  /** @throws IOException when an asset is missing or extraction fails. */
+  /** Daemon zip could not be downloaded/verified; carries the reason for the user-facing message. */
+  class DaemonDownloadException(cause: IOException) :
+      IOException(cause.message ?: "Quick Build daemon download failed", cause)
+
+  /**
+   * Stages the bundled runtime/plugin assets and, when necessary, downloads and extracts the
+   * daemon.
+   *
+   * @param progress optional download progress callback (only invoked when a download starts)
+   * @param cancelled optional cancellation check; true aborts with [InterruptedIOException]
+   * @param allowDownload false for background prebuild: never start a network download; returns
+   *   false unless the daemon is already staged for this install so the first tap fetches it
+   * @return whether the daemon is staged for this install
+   * @throws IOException when an asset is missing, download fails/verifies wrong, or extraction fails
+   */
   @Throws(IOException::class)
   fun stage(
       context: Context,
       paths: EnvironmentQuickBuildPaths,
-  ) {
+      progress: ReleaseAssets.Progress? = null,
+      cancelled: BooleanSupplier? = null,
+      allowDownload: Boolean = true,
+  ): Boolean {
     stageRuntimeAar(context, paths.runtimeAar)
     stagePlugin(context, paths)
-    stageDaemonIfNeeded(installStamp(context), paths.daemonDir, paths.daemonJar) {
-      context.assets.open(ASSET_DAEMON_ZIP).buffered()
+    return stageDaemon(
+        installStamp(context),
+        paths.daemonDir,
+        paths.daemonJar,
+        allowDownload,
+        ensureArchive = {
+          try {
+            ReleaseAssets.ensure(
+                ReleaseAssets.QUICKBUILD_DAEMON,
+                paths.daemonArchive,
+                progress,
+                cancelled,
+            )
+          } catch (e: InterruptedIOException) {
+            if (e is java.net.SocketTimeoutException) throw DaemonDownloadException(e)
+            throw e
+          } catch (e: IOException) {
+            throw DaemonDownloadException(e)
+          }
+        },
+        openArchive = { archive -> archive.inputStream().buffered() },
+    )
+  }
+
+  /**
+   * Download/verify launcher split out so tests can drive stamp skip, prebuild skip and extraction
+   * without an Android Context.
+   */
+  @Throws(IOException::class)
+  internal fun stageDaemon(
+      installStamp: String,
+      daemonDir: File,
+      daemonJar: File,
+      allowDownload: Boolean,
+      ensureArchive: () -> File,
+      openArchive: (File) -> InputStream,
+  ): Boolean {
+    if (isDaemonStaged(installStamp, daemonDir, daemonJar)) {
+      log.info("Daemon already staged for this install at {}", daemonDir)
+      return true
     }
+    if (!allowDownload) {
+      log.info("Quick Build daemon is not downloaded yet; skipping background prebuild")
+      return false
+    }
+    val archive = ensureArchive()
+    stageDaemonIfNeeded(installStamp, daemonDir, daemonJar) { openArchive(archive) }
+    return true
+  }
+
+  internal fun isDaemonStaged(
+      installStamp: String,
+      daemonDir: File,
+      daemonJar: File,
+  ): Boolean {
+    val stamp = File(daemonDir, DAEMON_STAMP_FILE)
+    return daemonJar.isFile && stamp.isFile && stamp.readText() == installStamp
   }
 
   /**
@@ -134,7 +209,7 @@ object QuickBuildArtifactStager {
       openZip: () -> InputStream,
   ): Boolean {
     val stamp = File(daemonDir, DAEMON_STAMP_FILE)
-    if (daemonJar.isFile && stamp.isFile && stamp.readText() == installStamp) {
+    if (isDaemonStaged(installStamp, daemonDir, daemonJar)) {
       log.info("Daemon already staged for this install at {}", daemonDir)
       return false
     }

@@ -4,9 +4,10 @@
 检查项（硬性，失败 exit 1）：
   1. 所有 lib/*/*.so 条目必须是 DEFLATE 压缩（compress_type == 8）。
   2. 必须存在 META-INF/services/com.tom.rv2ide.lookup.Lookup。
+  3. 按需下载的 quickbuild-daemon.zip 不得随包；随包的 Quick Build 小资产必须存在。
 
 仅打印提示（不参与判定）：
-  3. 用 aapt2 dump xmltree 查看 AndroidManifest.xml 的 extractNativeLibs 值；
+  4. 用 aapt2 dump xmltree 查看 AndroidManifest.xml 的 extractNativeLibs 值；
      找不到 aapt2 时打印 skip。
 
 用法：
@@ -31,6 +32,12 @@ REQUIRED_SERVICES = (
     "META-INF/services/com.tom.rv2ide.actions.ActionsRegistry",
 )
 SERVICES_PREFIX = "META-INF/services/"
+# 按需下载的 Quick Build 编译 daemon（约 62 MB）不得重新打进 APK；随包小资产必须存在。
+ONDEMAND_ABSENT_ASSETS = ("assets/data/common/quickbuild-daemon.zip",)
+REQUIRED_BUNDLED_ASSETS = (
+    "assets/data/common/quickbuild-runtime.aar",
+    "assets/data/common/acs-quickbuild-plugin.jar",
+)
 SO_RE = re.compile(r"^lib/[^/]+/[^/]+\.so$")
 COMPRESS_METHODS = {
     zipfile.ZIP_STORED: "STORED",
@@ -176,6 +183,20 @@ def check_apk(apk_path, aapt2_path):
                 else:
                     errors.append(f"缺少 {required}")
                     print(f"[FAIL] 缺少 {required}")
+
+            # c) 按需组件不得随包；随包小资产必须存在
+            for forbidden in ONDEMAND_ABSENT_ASSETS:
+                if forbidden in names:
+                    errors.append(f"按需组件不应随包: {forbidden}")
+                    print(f"[FAIL] 按需组件不应随包: {forbidden}")
+                else:
+                    print(f"[OK] 按需组件未随包: {forbidden}")
+            for required in REQUIRED_BUNDLED_ASSETS:
+                if required in names:
+                    print(f"[OK] 存在 {required}")
+                else:
+                    errors.append(f"缺少 {required}")
+                    print(f"[FAIL] 缺少 {required}")
     except zipfile.BadZipFile as exc:
         print(f"ERROR: 不是有效的 zip/APK: {exc}")
         return False, f"FAIL: {name}（无效 APK）"
@@ -183,7 +204,7 @@ def check_apk(apk_path, aapt2_path):
         print(f"ERROR: 打开 APK 失败: {exc}")
         return False, f"FAIL: {name}（打开失败）"
 
-    # c) 可选：aapt2 检查 extractNativeLibs
+    # d) 可选：aapt2 检查 extractNativeLibs
     check_extract_native_libs(apk_path, aapt2_path)
 
     if errors:
@@ -210,7 +231,7 @@ def main():
         pass
 
     parser = argparse.ArgumentParser(
-        description="检查 APK 打包：.so 必须 DEFLATE，META-INF/services 关键条目存在"
+        description="检查 APK 打包：.so 必须 DEFLATE，关键服务条目与 Quick Build 资产边界"
     )
     parser.add_argument(
         "apks",

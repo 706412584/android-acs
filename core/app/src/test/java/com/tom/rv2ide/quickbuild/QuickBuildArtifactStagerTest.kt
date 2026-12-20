@@ -23,6 +23,7 @@ import java.io.File
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,6 +76,85 @@ class QuickBuildArtifactStagerTest {
         }
     assertTrue(reinstalled)
     assertTrue(File(daemonDir, QuickBuildArtifactStager.DAEMON_STAMP_FILE).readText() == "stamp-2")
+  }
+
+  @Test
+  fun stageDaemonSkipsDownloadWhenAlreadyStaged() {
+    val daemonDir = File(temp.root, "daemon")
+    val daemonJar = File(daemonDir, "quickbuild-daemon.jar")
+    val zip = zipOf("quickbuild-daemon.jar" to "jar-bytes")
+    QuickBuildArtifactStager.stageDaemonIfNeeded("stamp-1", daemonDir, daemonJar) {
+      ByteArrayInputStream(zip)
+    }
+    var ensured = 0
+
+    val staged =
+        QuickBuildArtifactStager.stageDaemon(
+            "stamp-1",
+            daemonDir,
+            daemonJar,
+            allowDownload = true,
+            ensureArchive = {
+              ensured++
+              error("must not download when already staged")
+            },
+            openArchive = { error("must not re-extract when already staged") },
+        )
+
+    assertTrue(staged)
+    assertEquals(0, ensured)
+  }
+
+  @Test
+  fun stageDaemonSkipsBackgroundPrebuildUntilFirstUse() {
+    val daemonDir = File(temp.root, "daemon")
+    val daemonJar = File(daemonDir, "quickbuild-daemon.jar")
+    var ensured = 0
+
+    val staged =
+        QuickBuildArtifactStager.stageDaemon(
+            "stamp-1",
+            daemonDir,
+            daemonJar,
+            allowDownload = false,
+            ensureArchive = {
+              ensured++
+              error("background prebuild must not download")
+            },
+            openArchive = { error("nothing to extract") },
+        )
+
+    assertFalse(staged)
+    assertEquals(0, ensured)
+    assertFalse(daemonJar.exists())
+  }
+
+  @Test
+  fun stageDaemonDownloadsOnceThenExtracts() {
+    val daemonDir = File(temp.root, "daemon")
+    val daemonJar = File(daemonDir, "quickbuild-daemon.jar")
+    val archive = File(temp.root, "quickbuild-daemon.zip")
+    archive.writeBytes(zipOf("quickbuild-daemon.jar" to "jar-bytes"))
+    var ensured = 0
+
+    val staged =
+        QuickBuildArtifactStager.stageDaemon(
+            "stamp-1",
+            daemonDir,
+            daemonJar,
+            allowDownload = true,
+            ensureArchive = {
+              ensured++
+              archive
+            },
+            openArchive = { it.inputStream() },
+        )
+
+    assertTrue(staged)
+    assertEquals(1, ensured)
+    assertTrue(daemonJar.isFile)
+    assertEquals("jar-bytes", daemonJar.readText())
+    assertEquals("stamp-1", File(daemonDir, QuickBuildArtifactStager.DAEMON_STAMP_FILE).readText())
   }
 
   @Test(expected = IOException::class)

@@ -158,8 +158,22 @@ val daemonJar =
 tasks.register<Sync>("stageDaemon") {
   from(daemonJar)
   from(configurations.runtimeClasspath)
-  // Staged next to the daemon jar under a stable name; the IDE copies the whole directory into
-  // assets/quickbuild-daemon.zip and the daemon passes it as -Xplugin when Compose is enabled.
+  // Staged next to the daemon jar under a stable name; the daemon passes it as -Xplugin when
+  // Compose is enabled.
   from(composeCompilerPlugin) { rename { "compose-compiler-plugin.jar" } }
   into(layout.buildDirectory.dir("daemon"))
+}
+
+// Packs the staged daemon layout for on-demand download: not bundled in the APK (≈62 MB, mostly
+// kotlin-compiler-embeddable); ReleaseAssets.QUICKBUILD_DAEMON pins this file name and its sha256.
+// Upload with tools/publish-optional-components.ps1 (GitHub android-acs + Gitee android-acs).
+tasks.register<Zip>("quickBuildDaemonZip") {
+  description = "Packs the staged Quick Build daemon as quickbuild-daemon-v1.zip for component release"
+  group = "distribution"
+  dependsOn("stageDaemon")
+  from(layout.buildDirectory.dir("daemon"))
+  archiveFileName.set("quickbuild-daemon-v1.zip")
+  destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+  isPreserveFileTimestamps = false
+  isReproducibleFileOrder = true
 }

@@ -45,6 +45,10 @@ class EnvironmentQuickBuildPaths(
   val daemonDir: File
     get() = File(quickBuildHome, "daemon")
 
+  /** 按需下载的 daemon zip 缓存（SHA-256 校验通过后落位；跨安装复用，更新 app 不必重下）。 */
+  val daemonArchive: File
+    get() = File(quickBuildHome, "quickbuild-daemon.zip")
+
   override val javaBinary: File
     get() = DaemonJdkResolver.resolve() ?: Environment.JAVA
 

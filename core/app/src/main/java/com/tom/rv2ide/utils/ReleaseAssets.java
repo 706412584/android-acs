@@ -65,15 +65,33 @@ public final class ReleaseAssets {
      */
     public final String[] partFileNames;
 
+    /**
+     * 该资产所在的 Gitee 仓库名；{@code null} 表示默认镜像仓库 {@code android-acs-mirror}。
+     *
+     * <p>主镜像仓库的附件配额接近用满，大体积新组件放专用/主仓库（与 GitHub 主仓库上的
+     * 同名 tag 资产保持同名同内容）。GitHub 侧始终取主仓库的 Release。
+     */
+    public final String giteeRepo;
+
     // 包内可见：同包的测试要自带哈希。
     Asset(String fileName, String sha256) {
-      this(fileName, sha256, null);
+      this(fileName, sha256, null, null);
     }
 
     Asset(String fileName, String sha256, String[] partFileNames) {
+      this(fileName, sha256, partFileNames, null);
+    }
+
+    Asset(String fileName, String sha256, String[] partFileNames, String giteeRepo) {
       this.fileName = fileName;
       this.sha256 = sha256;
       this.partFileNames = partFileNames == null ? new String[0] : partFileNames.clone();
+      this.giteeRepo = giteeRepo == null || giteeRepo.isEmpty() ? null : giteeRepo;
+    }
+
+    /** 单文件资产，Gitee 侧放到指定仓库（GitHub 侧仍是主仓库）。 */
+    public static Asset inGiteeRepo(String fileName, String sha256, String giteeRepo) {
+      return new Asset(fileName, sha256, null, giteeRepo);
     }
 
     public boolean isMultipart() {
@@ -114,16 +132,25 @@ public final class ReleaseAssets {
    *
    * <p>每次调用现取而不用 static final 实例：探测结果带缓存，会随网络变化。
    */
-  private static ReleaseAssets defaultInstance() {
-    return new ReleaseAssets(defaultBases().toArray(new String[0]));
+  private static ReleaseAssets defaultInstance(Asset asset) {
+    return new ReleaseAssets(defaultBases(asset).toArray(new String[0]));
   }
 
   /**
    * 默认的下载源前缀（已带 tag），按尝试顺序。包内可见：测试钉住「每个前缀都必须带 tag」。
    */
   static List<String> defaultBases() {
+    return defaultBases(null);
+  }
+
+  /** 指定资产的下载源前缀；资产登记了专用 Gitee 仓库时，Gitee 侧替换为该仓库。 */
+  static List<String> defaultBases(Asset asset) {
+    String giteeRepo = asset == null ? null : asset.giteeRepo;
+    List<String> ordered = giteeRepo == null
+        ? MirrorSources.orderedBases()
+        : MirrorSources.orderedBases(MirrorSources.giteeReleaseBase(giteeRepo));
     List<String> bases = new ArrayList<>();
-    for (String base : MirrorSources.orderedBases()) {
+    for (String base : ordered) {
       bases.add(base + "/" + RELEASE_TAG);
     }
     return bases;
@@ -178,6 +205,21 @@ public final class ReleaseAssets {
   public static final Asset CMAKE_451 =
       new Asset("cmake-4.5.1-android-arm64-v8a.tar.xz", "b7808a5d7c78117180c796bb6480c0f0358ec04ca42e1dfa2307617870f88bd4");
 
+  /**
+   * Quick Build 编译 daemon 的完整运行期依赖（阶段 1 方案 A，不依赖设备 Gradle，约 62 MB，
+   * 主要是 kotlin-compiler-embeddable）。
+   *
+   * <p>不随 APK 打包，首次使用 Quick Build 时按需下载并校验 sha256；由
+   * {@code :quickbuild:daemon:quickBuildDaemonZip} 产出。Gitee 侧放主仓库 android-acs
+   * （主镜像仓库 android-acs-mirror 配额接近用满）。更新 daemon 时换新文件名并更新摘要，
+   * 旧附件保持不动——旧版 app 还钉着旧名字与旧 sha256。
+   */
+  public static final Asset QUICKBUILD_DAEMON =
+      Asset.inGiteeRepo(
+          "quickbuild-daemon-v1.zip",
+          "5fa3db03be333c76d90ccdba7600ee479740b933e1a295eaf02e56c76440f1ef",
+          "android-acs");
+
   private static final long CONNECT_TIMEOUT_MS = 15_000L;
   private static final long READ_TIMEOUT_MS = 60_000L;
   private static final long PROGRESS_INTERVAL_MS = 300L;
@@ -207,7 +249,7 @@ public final class ReleaseAssets {
    */
   public static File ensure(
       Asset asset, File target, Progress progress, BooleanSupplier cancelled) throws IOException {
-    return defaultInstance().ensureInstalled(asset, target, progress, cancelled);
+    return defaultInstance(asset).ensureInstalled(asset, target, progress, cancelled);
   }
 
   /**
@@ -215,7 +257,7 @@ public final class ReleaseAssets {
    */
   public static File download(
       Asset asset, File workDir, Progress progress, BooleanSupplier cancelled) throws IOException {
-    return defaultInstance().fetch(asset, workDir, progress, cancelled);
+    return defaultInstance(asset).fetch(asset, workDir, progress, cancelled);
   }
 
   /** 文件的 sha256（小写十六进制）；读不了时返回空串。 */
@@ -299,10 +341,17 @@ public final class ReleaseAssets {
         LOG.info("Downloaded {} from {} ({} bytes, sha256 verified)", asset.fileName, base, part.length());
         return part;
       } catch (InterruptedIOException e) {
-        // 用户取消：换地址也没用。
         //noinspection ResultOfMethodCallIgnored
         part.delete();
-        throw e;
+        if (isCancellation(e)) {
+          // 用户取消：换地址也没用。
+          throw e;
+        }
+        // SocketTimeoutException 也继承 InterruptedIOException：它是单源连接/读取超时，
+        // 必须按普通下载失败换下一个源，不能中止整个多源回退（2026-12-20 黑鲨实测
+        // GitHub 直连读超时被当成取消，导致跳过 Gitee 直接失败）。
+        last = e;
+        LOG.warn("Download of {} from {} timed out: {}", asset.fileName, base, e.toString());
       } catch (IOException | RuntimeException e) {
         //noinspection ResultOfMethodCallIgnored
         part.delete();
@@ -311,6 +360,11 @@ public final class ReleaseAssets {
       }
     }
     throw last != null ? last : new IOException(asset.fileName + " 没有可用的下载地址");
+  }
+
+  /** 用户取消抛出的 InterruptedIOException 应中止换源；SocketTimeoutException 不算取消。 */
+  static boolean isCancellation(InterruptedIOException e) {
+    return !(e instanceof java.net.SocketTimeoutException);
   }
 
   /**
