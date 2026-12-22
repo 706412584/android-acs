@@ -109,6 +109,10 @@ public final class ListProjectTemplatesTool extends BaseTool {
         if (info.requiresAcsHomeProjectsDir) {
           item.put("requires_acs_home_dir", true);
         }
+        if (info.forcedUseKts != null) {
+          item.put("forced_use_kts", info.forcedUseKts);
+          item.put("build_script", info.forcedUseKts ? "kts" : "groovy");
+        }
         array.put(item);
       }
       JSONObject result = new JSONObject();
@@ -118,7 +122,9 @@ public final class ListProjectTemplatesTool extends BaseTool {
           "usage",
           "用 create_project 创建；template_id 取这里的 id。"
               + "needs_package_name=true 的模板必须给 package_name（如 com.example.myapp），"
-              + "缺失时先用 ask_user_question 询问用户，不要编造。");
+              + "缺失时先用 ask_user_question 询问用户，不要编造。"
+              + "带 forced_use_kts/build_script 的模板构建脚本方言由模板固定，"
+              + "languages 只有一种时源码语言也不可改。");
       return ok(ToolResult.truncateContent(result.toString()));
     } catch (Exception e) {
       ExceptionUtils.restoreInterrupt(e);

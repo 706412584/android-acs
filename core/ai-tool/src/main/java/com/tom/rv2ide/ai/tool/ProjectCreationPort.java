@@ -37,6 +37,12 @@ public interface ProjectCreationPort {
     /** 是否强制保存在 ACS 主目录（GameActivity 的既有约束）。 */
     public final boolean requiresAcsHomeProjectsDir;
 
+    /**
+     * 构建脚本方言是否由模板固定：true=只生成 Gradle Kotlin DSL（.kts），false=只生成
+     * Groovy，null=用户可选。Flutter/Compose Multiplatform/Ubuntu 服务固定 KTS，RN 固定 Groovy。
+     */
+    public final Boolean forcedUseKts;
+
     public TemplateInfo(
         String id,
         String displayName,
@@ -47,6 +53,21 @@ public interface ProjectCreationPort {
         boolean needsNdk,
         boolean crossPlatform,
         boolean requiresAcsHomeProjectsDir) {
+      this(id, displayName, description, kind, languages, needsPackage, needsNdk, crossPlatform,
+          requiresAcsHomeProjectsDir, null);
+    }
+
+    public TemplateInfo(
+        String id,
+        String displayName,
+        String description,
+        String kind,
+        List<String> languages,
+        boolean needsPackage,
+        boolean needsNdk,
+        boolean crossPlatform,
+        boolean requiresAcsHomeProjectsDir,
+        Boolean forcedUseKts) {
       this.id = id;
       this.displayName = displayName;
       this.description = description;
@@ -56,6 +77,7 @@ public interface ProjectCreationPort {
       this.needsNdk = needsNdk;
       this.crossPlatform = crossPlatform;
       this.requiresAcsHomeProjectsDir = requiresAcsHomeProjectsDir;
+      this.forcedUseKts = forcedUseKts;
     }
   }
 

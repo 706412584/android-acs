@@ -120,7 +120,11 @@ public final class CreateProjectTool extends BaseTool {
         "use_kts",
         new JSONObject()
             .put("type", "boolean")
-            .put("description", "Gradle Kotlin DSL，默认 false（Groovy）"));
+            .put(
+                "description",
+                "Gradle Kotlin DSL（true）或 Groovy（false），默认 false。"
+                    + "部分模板固定方言（见 list_project_templates 的 forced_use_kts/build_script），"
+                    + "冲突时以模板为准并在结果 warnings 中说明"));
     props.put(
         "ndk_version",
         new JSONObject()
@@ -197,7 +201,8 @@ public final class CreateProjectTool extends BaseTool {
       return error("min_sdk 超出范围（21-36）：" + minSdk);
     }
 
-    boolean useKts = input.optBoolean("use_kts", false);
+    boolean requestedUseKts = input.optBoolean("use_kts", false);
+    boolean useKtsSpecified = input.has("use_kts");
     boolean bind = input.optBoolean("bind", true);
     boolean openInEditor = input.optBoolean("open_in_editor", true);
     boolean dryRun = input.optBoolean("dry_run", false);
@@ -232,6 +237,10 @@ public final class CreateProjectTool extends BaseTool {
         return error("模板 " + templateId + " 不支持语言 " + language + "，可用：" + info.languages);
       }
     }
+    // 模板固定构建脚本方言时以模板为准（Flutter/CMP/Ubuntu → KTS，RN → Groovy）；
+    // 用户显式传了相反值会在结果 warnings 里说明，dry_run 也报告实际生效值。
+    Boolean forcedUseKts = info.forcedUseKts;
+    boolean useKts = forcedUseKts != null ? forcedUseKts : requestedUseKts;
 
     // ---- 父目录 ----
     File parentDir;
@@ -345,10 +354,20 @@ public final class CreateProjectTool extends BaseTool {
         json.put("package_name", packageName);
       }
       json.put("language", result.language);
+      json.put("use_kts", useKts);
       json.put("bound", bound);
       json.put("opened", opened);
-      List<String> warnings = result.warnings;
-      if (warnings != null && !warnings.isEmpty()) {
+      List<String> warnings = new ArrayList<>();
+      if (result.warnings != null) {
+        warnings.addAll(result.warnings);
+      }
+      if (forcedUseKts != null && useKtsSpecified && requestedUseKts != forcedUseKts) {
+        warnings.add(
+            "模板 " + templateId + " 固定使用 "
+                + (forcedUseKts ? "Gradle Kotlin DSL (.kts)" : "Groovy 构建脚本")
+                + "，已忽略 use_kts=" + requestedUseKts);
+      }
+      if (!warnings.isEmpty()) {
         json.put("warnings", new JSONArray(warnings));
       }
       json.put(

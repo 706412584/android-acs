@@ -47,6 +47,7 @@ class UbuntuServiceTemplate : Template {
   override val description = UbuntuServiceTemplateSources.TEMPLATE_DESCRIPTION
 
   override val supportedLanguages = listOf("kotlin")
+  override val forcedUseGradleKts = true
   override val templateKind = "android"
   override val templateType = Template.TemplateType.OTHER
 

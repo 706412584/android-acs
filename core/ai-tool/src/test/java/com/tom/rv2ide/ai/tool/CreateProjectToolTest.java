@@ -358,4 +358,82 @@ final class CreateProjectToolTest {
     assertTrue(result.isError());
     assertTrue(result.getContent().contains("创建项目向导"), result.getContent());
   }
+
+  @Test
+  void forcedKtsTemplateOverridesUseKtsAndWarns(@TempDir Path dir) throws Exception {
+    FakeCreationPort port = new FakeCreationPort();
+    port.defaultParent = dir.toFile();
+    port.templates.add(
+        new TemplateInfo(
+            "Flutter", "Flutter", "desc", "android",
+            Collections.singletonList("kotlin"), true, false, true, false, true));
+    CreateProjectTool tool = new CreateProjectTool(port);
+
+    ToolResult result =
+        tool.execute(
+            args("Flutter", "Demo")
+                .put("package_name", "com.example.demo")
+                .put("use_kts", false),
+            context(port, new RecordingBinding()));
+
+    assertFalse(result.isError(), result.getContent());
+    assertTrue(port.lastRequest.useKts, "模板固定 KTS 时必须覆盖请求的 use_kts=false");
+    JSONObject json = new JSONObject(result.getContent());
+    assertTrue(json.getBoolean("use_kts"));
+    assertTrue(
+        json.getJSONArray("warnings").toString().contains("固定使用 Gradle Kotlin DSL"),
+        json.toString());
+
+    // 模板只支持 kotlin：显式要 java 必须报错，而不是静默生成 Kotlin。
+    ToolResult java =
+        tool.execute(
+            args("Flutter", "DemoJava")
+                .put("package_name", "com.example.demojava")
+                .put("language", "java"),
+            context(port, new RecordingBinding()));
+    assertTrue(java.isError(), java.getContent());
+    assertTrue(java.getContent().contains("不支持语言 java"), java.getContent());
+  }
+
+  @Test
+  void dryRunReportsEffectiveForcedUseKts(@TempDir Path dir) {
+    FakeCreationPort port = new FakeCreationPort();
+    port.defaultParent = dir.toFile();
+    port.templates.add(
+        new TemplateInfo(
+            "ReactNative", "React Native", "desc", "android",
+            Collections.singletonList("kotlin"), true, false, true, false, false));
+    CreateProjectTool tool = new CreateProjectTool(port);
+
+    ToolResult result =
+        tool.execute(
+            args("ReactNative", "Demo")
+                .put("package_name", "com.example.demo")
+                .put("use_kts", true)
+                .put("dry_run", true),
+            context(port, new RecordingBinding()));
+
+    assertFalse(result.isError(), result.getContent());
+    JSONObject plan = new JSONObject(result.getContent());
+    assertFalse(plan.getBoolean("use_kts"), "RN 模板固定 Groovy，dry_run 应报告实际生效值");
+    assertEquals(0, port.createCalls);
+  }
+
+  @Test
+  void listToolExposesForcedDialectFields() {
+    FakeCreationPort port = new FakeCreationPort();
+    port.templates.add(
+        new TemplateInfo(
+            "Flutter", "Flutter", "desc", "android",
+            Collections.singletonList("kotlin"), true, false, true, false, true));
+    ListProjectTemplatesTool tool = new ListProjectTemplatesTool(port);
+
+    ToolResult result = tool.execute(new JSONObject(), context(port, new RecordingBinding()));
+
+    assertFalse(result.isError(), result.getContent());
+    JSONObject json = new JSONObject(result.getContent());
+    JSONObject flutter = json.getJSONArray("templates").getJSONObject(2);
+    assertTrue(flutter.getBoolean("forced_use_kts"));
+    assertEquals("kts", flutter.getString("build_script"));
+  }
 }

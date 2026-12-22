@@ -367,6 +367,9 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
         template.configureOptions()
         bindTemplateInputs(template)
         configuredTemplate = template
+        // configureOptions 可能改了默认方言（如 Ubuntu 服务模板强制 KTS）；先回填开关，
+        // 否则下面的 syncOptionsFromInputs 会用旧控件值把它覆盖掉。
+        binding.useKtsSwitch.isChecked = Options.OPT_USE_GRADLE_KTS
       }
       syncOptionsFromInputs()
       if (template.javaClass.simpleName == "NativeCpp" && Options.OPT_SELECTED_NDK_VERSION == null) {
@@ -526,21 +529,23 @@ class AtcWizardDialog : BottomSheetDialogFragment() {
       // 返回重选模板时保留输入，只重算目录状态。
       validateInputs()
 
-      // Quick Develop 只生成 Java 源码，把语言下拉锁到 Java。
-      // 不锁的话，下拉默认是 Kotlin，用户不动它就会显示「Kotlin」，
-      // 而 createProject 里又强制 Java——UI 显示值与实际生成值不一致。
-      val isQuickDevelop = selectedTemplate?.javaClass?.simpleName == "QuickDevelop"
-      // React Native / Flutter 的 Android 壳全部是 Kotlin（RN 生态与 Flutter
-      // 的 MainActivity 均如此），同理锁到 Kotlin 保证 UI 与实际一致。
-      val isKotlinOnly =
-          selectedTemplate?.javaClass?.simpleName in
-              setOf("ReactNative", "Flutter", "UbuntuServiceTemplate")
-      binding.languageInput.isEnabled = !(isQuickDevelop || isKotlinOnly)
-      if (isQuickDevelop) {
-        binding.languageInput.setText(ctx.getString(R.string.java), false)
-      } else if (isKotlinOnly) {
-        binding.languageInput.setText(ctx.getString(R.string.kotlin), false)
+      // 语言是否可选由模板元数据决定：只支持一种源码语言时锁定下拉（QuickDevelop → Java；
+      // Compose / RN / Flutter / Ubuntu 服务 → Kotlin），避免 UI 选项与生成结果不一致。
+      val lockedLanguage = selectedTemplate?.supportedLanguages?.singleOrNull()
+      binding.languageInput.isEnabled = lockedLanguage == null
+      if (lockedLanguage != null) {
+        binding.languageInput.setText(
+            ctx.getString(if (lockedLanguage == "java") R.string.java else R.string.kotlin), false)
       }
+
+      // 构建脚本方言由模板固定时（Flutter/CMP/Ubuntu → KTS，RN → Groovy）锁定开关，
+      // 不再允许选一个实际会被忽略的方言。
+      val forcedKts = selectedTemplate?.forcedUseGradleKts
+      if (forcedKts != null) {
+        Options.OPT_USE_GRADLE_KTS = forcedKts
+      }
+      binding.useKtsSwitch.isEnabled = forcedKts == null
+      binding.useKtsSwitch.isChecked = Options.OPT_USE_GRADLE_KTS
 
       val isNative = Options.OPT_IS_NATIVE_CPP
       binding.useCMakeSwitch.visibility = if (isNative) View.VISIBLE else View.GONE

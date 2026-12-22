@@ -138,6 +138,14 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
     }
 
     val language = resolveLanguage(template, request.language)
+    if (request.language != null && template.supportedLanguages.isNotEmpty() &&
+        request.language !in template.supportedLanguages) {
+      throw ProjectCreationPort.ProjectCreationException(
+          "模板 ${template.displayName} 只支持语言 ${template.supportedLanguages.joinToString("、")}，" +
+              "不支持 ${request.language}。请改用受支持的语言或换模板。")
+    }
+    // 模板固定构建脚本方言时忽略请求里的 use_kts（并在有效值上传给模板与 Options）。
+    val effectiveUseKts = template.forcedUseGradleKts ?: request.useKts
 
     // GameActivity 的 ACS 主目录约束：用模板元数据判断，不读全局 Options
     // （configureOptions 之后 flag 才置位，读旧值既会漏拦也会误拦——审查 M2）。
@@ -159,7 +167,7 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
     val applyOptions: suspend () -> Unit = {
       // 模板配置走与向导一致的路径：configureOptions 清位 + 按请求覆盖。
       template.configureOptions()
-      Options.OPT_USE_GRADLE_KTS = request.useKts
+      Options.OPT_USE_GRADLE_KTS = effectiveUseKts
       if (request.minSdk in 21..37) {
         Options.OPT_MIN_SDK = request.minSdk
       }
@@ -205,7 +213,7 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
               // 字段非空；真实语言经 languageName() 报告（null → ""）。
               language = language ?: LanguageType.KOTLIN,
               minSdk = request.minSdk,
-              useKts = request.useKts,
+              useKts = effectiveUseKts,
               saveLocation = request.parentDir,
               cmakeVersion = request.cmakeVersion,
               applyOptions = applyOptions,
@@ -300,6 +308,7 @@ class TemplateProjectCreationPort(private val context: Context) : ProjectCreatio
           needsNdk,
           isCrossPlatform,
           requiresAcsHomeProjectsDir,
+          forcedUseGradleKts,
       )
 
   companion object {

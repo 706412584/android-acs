@@ -73,6 +73,16 @@ interface Template {
   val supportedLanguages: List<String>
     get() = listOf("kotlin", "java")
 
+  /**
+   * 构建脚本方言是否由模板固定：true = 只生成 Gradle Kotlin DSL（.kts），false = 只生成
+   * Groovy（build.gradle），null = 跟随用户选择（[Options.OPT_USE_GRADLE_KTS]）。
+   *
+   * <p>Flutter / Compose Multiplatform / Ubuntu 服务模板固定 Kotlin DSL，React Native
+   * 固定 Groovy（与各自官方模板一致）；向导的 KTS 开关据此锁定，避免「选了 Groovy 却生成 .kts」。
+   */
+  val forcedUseGradleKts: Boolean?
+    get() = null
+
   /** 是否需要 package_name（android 模板 true，固件模板 false）。 */
   val needsPackageName: Boolean
     get() = templateKind != "firmware"
