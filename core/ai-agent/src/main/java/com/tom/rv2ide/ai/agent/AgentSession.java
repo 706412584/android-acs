@@ -32,6 +32,7 @@ import com.tom.rv2ide.ai.protocol.ModelRequestOptions;
 import com.tom.rv2ide.ai.protocol.ModelStreamCallback;
 import com.tom.rv2ide.ai.protocol.SystemModelMessage;
 import com.tom.rv2ide.ai.agent.context.CompactionStatus;
+import com.tom.rv2ide.ai.agent.context.ContextLimitDetector;
 import com.tom.rv2ide.ai.agent.context.RunContextManager;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
 import com.tom.rv2ide.ai.agent.conversation.ConversationCompaction;
@@ -113,6 +114,20 @@ public final class AgentSession {
    * 且 rt_refusal_retry 开启才置 true；普通会话保持 false，行为与从前完全一致。
    */
   private volatile boolean refusalRetryEnabled;
+
+  /**
+   * 入口（{@code maybeCompact}）是否已做过一次持久化压缩。
+   *
+   * <p>为 true 时 mid-run 压缩必须先重新积累足够新消息才允许触发——对齐 cc-haha
+   * {@code MIN_TURNS_BETWEEN_AUTO_COMPACT} 的冷却语义：入口 AUTO 压缩刚把历史换成摘要，
+   * 循环第一轮不该立刻再触发一次 MID_RUN 压缩（那会连续弹出两条「上下文已压缩」通知）。
+   */
+  private volatile boolean entryCompacted;
+
+  /** 由编排层告知入口是否发生过压缩（须在 run 之前调用）。 */
+  public void setEntryCompacted(boolean compacted) {
+    this.entryCompacted = compacted;
+  }
 
   // ── 运行中消息注入（cc-haha queued_command 同款语义）──
   //
@@ -490,7 +505,9 @@ public final class AgentSession {
     // mid-run 压缩的节奏控制：每次压缩后至少再积累 MIN_MESSAGES_BETWEEN_MID_RUN_COMPACTS
     // 条新消息才允许下一次，否则每轮都可能多烧一次摘要请求；总次数再封顶防失控。
     int midRunCompactCount = 0;
-    int messageCountAtLastCompact = 0;
+    // 入口刚压缩过时，把「上次压缩时消息数」初始化为当前全长：mid-run 必须再积累
+    // MIN_MESSAGES_BETWEEN_MID_RUN_COMPACTS 条新消息后才触发，避免连续两条压缩通知。
+    int messageCountAtLastCompact = entryCompacted ? messages.size() : 0;
     boolean initialUserMessagePending = emitInitialUserMessage;
 
     while (true) {
@@ -634,7 +651,25 @@ public final class AgentSession {
         // 反复烧请求。裁剪保留系统提示词、本次请求与最近轮次（见 shrinkForOverflow）。
         if (isContextOverflowError(e) && contextManager != null && !overflowRetried) {
           overflowRetried = true;
-          if (contextManager.shrinkForOverflow(messages, historyEnd)) {
+          boolean recovered = false;
+          // 对齐 cc-haha reactive compact：主请求被拒时先把最旧历史再摘要一次
+          // （忽略触发点与节奏限制的紧急压缩；摘要请求自身超限由 ContextCompactor
+          // 的裁头重试兜底）。摘要能保住关键信息，比纯丢弃更优。
+          if (midRunCompactor != null && !isCancelled(cancellationToken)) {
+            int compactedHistoryEnd = tryCompactMidRun(
+                messages, historyEnd, listener, midRunCompactor, cancellationToken);
+            if (compactedHistoryEnd > 0) {
+              historyEnd = compactedHistoryEnd;
+              midRunCompactCount++;
+              messageCountAtLastCompact = messages.size();
+              recovered = true;
+            }
+          }
+          // 无摘要器、摘要失败或段太短：退而做激进裁剪（保留系统提示词/本次请求/最近轮次）。
+          if (!recovered && contextManager.shrinkForOverflow(messages, historyEnd)) {
+            recovered = true;
+          }
+          if (recovered) {
             emit(listener, AgentEvent.progress("上下文超出服务端限制，已压缩历史后重试"));
             continue;
           }
@@ -1152,20 +1187,8 @@ public final class AgentSession {
    * 把其他 400（参数错误等）误判成超限会让裁剪白白丢弃历史，问题依旧。
    */
   static boolean isContextOverflowError(ModelCompletionException e) {
-    if (e == null || e.getMessage() == null) {
-      return false;
-    }
-    String message = e.getMessage().toLowerCase(java.util.Locale.ROOT);
-    return message.contains("context_length_exceeded")
-        || message.contains("maximum context length")
-        // 刻意不匹配裸 "context length"：它会让 "invalid context length" /
-        // "context length must be positive" 这类参数错误被误判成超限，
-        // 白白裁掉一半历史再重试一次（用户代价：丢上下文 + 多一次请求）。
-        || message.contains("prompt is too long")
-        || message.contains("input length and")
-        || message.contains("too many tokens")
-        || message.contains("reduce the length")
-        || message.contains("context window");
+    return e != null
+        && ContextLimitDetector.isContextOverflowMessage(e.getMessage());
   }
 
   /**

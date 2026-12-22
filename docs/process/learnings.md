@@ -37,6 +37,11 @@
 - **热更新补丁已停发**：更新只分发完整 APK。
 - **Gitee 分卷仓 `acs-cn-releases` 混有旧仓（android-code-studio）r09~r41 的同名 tag**：配额清理必须按「本次版本号向前数」窗口判定，且只删 `android-acs-*` 附件——旧仓 r40 附件仍被旧版 CN 清单（`acs-mirror/updater-cn.json`）引用，不能按全仓 tag 数字排序保留前 N（旧仓 r12~r40 数字比新仓大，r11 发布实测把 r02~r10 附件清空、正在广告的 r10 短暂 404）。旧仓 r35（无引用）附件已删以腾配额。
 
+## AI Agent 上下文
+
+- **`RunContextManager.overheadTokens` 已包含系统提示词**：对含系统提示词的 messages 再 `+ overheadTokens` 会重复计入——入口压缩刚降到阈值下就被判越阈、立即再触发一次 mid-run 压缩（界面连续两条压缩通知），占用比例也虚高。统一走 `windowTokens()`（扣掉首条 `SystemModelMessage` 再加 overhead）。
+- **压缩请求本身也会超限/撞中转轮数上限**：`ContextCompactor.compact` 对齐 cc-haha `truncateHeadForPTLRetry`，按 API 轮次裁头重试（最多 3 次）；识别在 `ContextLimitDetector`（各家超限措辞、`session_turn_limit_exceeded` / 已回复 N 轮、413）。
+
 ## 测试
 
 - **`SlimBuildRequestTest.initScriptReadsOnlyPropertiesTheRequestProvides` 曾因 `acs.slim.abi` 只在 abis 非空时生成而失败**（既有问题，与本次改动无关）；修改 slim 逻辑时注意同步测试。

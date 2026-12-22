@@ -90,7 +90,8 @@ final class MidRunCompactionTest {
         List<ModelMessage> messages,
         ModelStreamCallback callback,
         ModelCancellationToken cancellationToken,
-        ModelRequestOptions options) {
+        ModelRequestOptions options)
+        throws ModelCompletionException {
       receivedMessages.add(new ArrayList<>(messages));
       return complete(config, messages);
     }
@@ -353,5 +354,84 @@ final class MidRunCompactionTest {
     assertFalse(
         sent.get(summaryIndex + 1) instanceof ToolModelMessage,
         "摘要消息之后不得紧跟 tool_result（保留段不得以 tool_result 开头）");
+  }
+
+  /** 与 6 参 run 相同，但先在 session 上设置入口压缩标记（模拟 maybeCompact 刚压过）。 */
+  private static AgentRunResult runWithEntryCompacted(
+      ScriptedProtocol protocol,
+      List<ModelMessage> history,
+      int contextSize,
+      RecordingCompactor compactor,
+      Path workspace) {
+    AgentSession session =
+        new AgentSession(
+            clientWith(protocol), fileRegistry(), new ToolExecutor(fileRegistry(), null, null));
+    session.setEntryCompacted(true);
+    return session.run(
+        config(),
+        "sys",
+        "本次请求",
+        history,
+        ToolContext.builder().homePath(workspace.toString()).build(),
+        null,
+        null,
+        new RunContextManager(new TokenUsageTracker(contextSize), 0),
+        null,
+        null,
+        compactor);
+  }
+
+  @Test
+  void entryCompactionSuppressesImmediateMidRunCompaction(@TempDir Path workspace) {
+    int contextSize = 20_000;
+    List<ModelMessage> history = bigHistory(contextSize);
+    RecordingCompactor compactor = new RecordingCompactor();
+    ScriptedProtocol protocol = new ScriptedProtocol().enqueue("完成", List.of());
+
+    AgentRunResult result =
+        runWithEntryCompacted(protocol, history, contextSize, compactor, workspace);
+
+    assertFalse(result.isFailed());
+    assertEquals(
+        0,
+        compactor.calls,
+        "入口刚压缩过（持久化摘要）时，首轮不得立刻再次触发 MID_RUN 压缩（连续两条通知）");
+  }
+
+  @Test
+  void overflowAfterRequestRecompactsOldHistoryAndRetries(@TempDir Path workspace) {
+    int contextSize = 100_000;
+    List<ModelMessage> history = bigHistory(contextSize);
+    RecordingCompactor compactor = new RecordingCompactor();
+    final int[] attempts = {0};
+    ScriptedProtocol protocol =
+        new ScriptedProtocol() {
+          @Override
+          public ModelCompletionResponse stream(
+              ModelConfig config,
+              List<ModelMessage> messages,
+              ModelStreamCallback callback,
+              ModelCancellationToken cancellationToken,
+              ModelRequestOptions options)
+              throws ModelCompletionException {
+            receivedMessages.add(new ArrayList<>(messages));
+            if (++attempts[0] == 1) {
+              throw new ModelCompletionException(
+                  "HTTP 400: {\"error\":{\"code\":\"context_length_exceeded\"}}");
+            }
+            return new ModelCompletionResponse("完成", "", List.of(), 0, 0);
+          }
+        };
+
+    AgentRunResult result =
+        runWithEntryCompacted(protocol, history, contextSize, compactor, workspace);
+
+    assertFalse(result.isFailed(), "超限后再压缩应成功重试");
+    assertEquals(1, compactor.calls, "主请求超限时应先用 mid-run 摘要器再压一次最旧历史");
+    assertEquals(2, protocol.receivedMessages.size(), "压缩后应重发一次请求");
+    List<ModelMessage> retried = protocol.receivedMessages.get(1);
+    assertTrue(
+        retried.stream().anyMatch(m -> m.getContent().startsWith("[早期历史摘要]")),
+        "重试请求里应包含新的摘要消息");
   }
 }

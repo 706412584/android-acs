@@ -28,6 +28,7 @@ import com.tom.rv2ide.ai.protocol.ModelMessage;
 import com.tom.rv2ide.ai.protocol.ToolModelMessage;
 import com.tom.rv2ide.ai.protocol.UserModelMessage;
 import com.tom.rv2ide.ai.tool.api.ToolCall;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -244,5 +245,112 @@ final class ContextCompactorTest {
         ContextCompactor.buildPrompt(
             List.of(new UserModelMessage("第一句"), new UserModelMessage("第二句")));
     assertTrue(prompt.indexOf("第一句") < prompt.indexOf("第二句"));
+  }
+
+  // ── 压缩请求自身超限（cc-haha truncateHeadForPTLRetry 同款）──
+
+  private static List<ModelMessage> tenRounds() {
+    List<ModelMessage> messages = new ArrayList<>();
+    for (int i = 0; i < 10; i++) {
+      messages.add(new UserModelMessage("问题" + i + " " + "甲".repeat(200)));
+      messages.add(new AssistantModelMessage("回答" + i + " " + "乙".repeat(200), "", List.of()));
+    }
+    return messages;
+  }
+
+  @Test
+  void promptTooLongRejectionTruncatesOldestRoundsAndRetries() {
+    final int[] calls = {0};
+    final List<String> prompts = new ArrayList<>();
+    ContextCompactor.Summarizer summarizer =
+        prompt -> {
+          calls[0]++;
+          prompts.add(prompt);
+          if (calls[0] == 1) {
+            throw new RuntimeException(
+                "HTTP 400: {\"error\":{\"message\":\"prompt is too long: 210000 tokens > 200000 maximum\"}}");
+          }
+          return "压缩后的摘要";
+        };
+
+    String summary = ContextCompactor.compact(tenRounds(), summarizer);
+
+    assertNotNull(summary, "裁掉最旧轮次后应能拿到摘要");
+    assertEquals(2, calls[0], "上下文超限后应裁头重试一次");
+    assertTrue(summary.contains("压缩后的摘要"));
+    assertTrue(summary.contains("省略"), "摘要需注明早期历史被省略");
+    assertFalse(prompts.get(1).contains("问题0"), "最旧轮次应被裁掉");
+    assertTrue(prompts.get(1).contains("问题9"), "最近轮次应保留");
+    assertTrue(prompts.get(1).length() < prompts.get(0).length());
+  }
+
+  @Test
+  void relayTurnLimitRejectionTruncatesToStayUnderTurnCap() {
+    final int[] calls = {0};
+    final List<String> prompts = new ArrayList<>();
+    ContextCompactor.Summarizer summarizer =
+        prompt -> {
+          calls[0]++;
+          prompts.add(prompt);
+          if (calls[0] == 1) {
+            throw new RuntimeException(
+                "HTTP 400: {\"error\":{\"code\":\"session_turn_limit_exceeded\","
+                    + "\"message\":\"当前会话模型已回复 4 轮，达到上限。\"}}");
+          }
+          return "摘要";
+        };
+
+    String summary = ContextCompactor.compact(tenRounds(), summarizer);
+
+    assertNotNull(summary);
+    assertEquals(2, calls[0]);
+    String retryPrompt = prompts.get(1);
+    // 10 轮历史、上限 4 轮 → 裁到 ≤90%（3 轮）：保留最后 3 轮。
+    assertFalse(retryPrompt.contains("回答0"), "最早轮次应被裁掉");
+    assertFalse(retryPrompt.contains("回答5"), "超出上限的早期轮次应被裁掉");
+    assertTrue(retryPrompt.contains("回答7"), retryPrompt);
+    assertTrue(retryPrompt.contains("回答9"), retryPrompt);
+    assertTrue(retryPrompt.contains("省略了最早的"), "重试提示词需告知模型有省略");
+  }
+
+  @Test
+  void nonContextRejectionIsNotRetried() {
+    final int[] calls = {0};
+    ContextCompactor.Summarizer summarizer =
+        prompt -> {
+          calls[0]++;
+          throw new RuntimeException("网络断开");
+        };
+
+    assertNull(
+        ContextCompactor.compact(
+            List.of(new UserModelMessage("a"), new UserModelMessage("b")), summarizer));
+    assertEquals(1, calls[0], "非超限失败不应重试");
+  }
+
+  @Test
+  void truncateHeadReturnsNullWhenSingleRoundOrNull() {
+    assertNull(
+        ContextCompactor.truncateHeadForRetry(
+            List.of(new UserModelMessage("only")), new RuntimeException("prompt is too long")));
+    assertNull(ContextCompactor.truncateHeadForRetry(null, new RuntimeException("x")));
+    assertNull(
+        ContextCompactor.truncateHeadForRetry(List.of(), new RuntimeException("prompt is too long")));
+  }
+
+  @Test
+  void retryStopsAfterMaxPtLRetries() {
+    final int[] calls = {0};
+    ContextCompactor.Summarizer summarizer =
+        prompt -> {
+          calls[0]++;
+          throw new RuntimeException("prompt is too long: 210000 tokens > 200000 maximum");
+        };
+
+    assertNull(ContextCompactor.compact(tenRounds(), summarizer));
+    assertEquals(
+        ContextCompactor.MAX_PTL_RETRIES + 1,
+        calls[0],
+        "最多重试 MAX_PTL_RETRIES 次；裁到只剩一轮仍失败则提前停止");
   }
 }

@@ -3679,6 +3679,10 @@ public final class AgentOrchestrator {
         overhead,
         runToken,
         attemptConfigSource);
+    // maybeCompact 提交了压缩时返回重新 fold 的新列表；未压缩时原样返回 loadedHistory
+    // （同一引用）。据此让 AgentSession 对入口压缩后的 mid-run 压缩做冷却，避免入口
+    // AUTO 刚压完就立刻再触发一次 MID_RUN 压缩（界面连续两条「上下文已压缩」通知）。
+    final boolean entryCompacted = history != loadedHistory;
 
     toolContext.getExecutionScope().startRun();
     try {
@@ -3706,6 +3710,7 @@ public final class AgentOrchestrator {
                 AgentSession session = new AgentSession(modelClient, registry, executor);
                 session.setRefusalRetryEnabled(redteamRefusalRetry);
                 session.setAttemptConfigSource(attemptConfigSource);
+                session.setEntryCompacted(entryCompacted);
                 // 登记运行中的 session,供「立即插入」投递(见 injectIntoRun)。
                 activeSessions.put(conversationId, session);
                 for (String mail : drainInboundMailbox(conversationId)) {

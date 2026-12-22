@@ -20,6 +20,7 @@ package com.tom.rv2ide.ai.agent.context;
 import com.tom.rv2ide.ai.agent.conversation.ConversationCompaction;
 import com.tom.rv2ide.ai.agent.conversation.ConversationHistory;
 import com.tom.rv2ide.ai.protocol.ModelMessage;
+import com.tom.rv2ide.ai.protocol.SystemModelMessage;
 import com.tom.rv2ide.ai.protocol.ToolModelMessage;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -136,9 +137,9 @@ public final class RunContextManager {
    * 当前用量。
    *
    * <p><b>不要再加 overheadTokens</b>：{@link #fit} 与 {@code maybeCompact} 在
-   * {@code tracker.record(...)} 时**已经把开销算进去了**（那里传的是
-   * {@code estimate(...) + overheadTokens}）。这里再加一次会重复计数，界面上的
-   * 占用比例会比实际偏高一大截。
+   * {@code tracker.record(...)} 时**已经把开销算进去了**（系统提示词已含在
+   * overhead 中，消息里的系统提示词由 {@link #windowTokens} 扣掉，不重复计入）。
+   * 这里再加一次会重复计数，界面上的占用比例会比实际偏高一大截。
    */
   public int currentTokens() {
     return tracker.currentTokens();
@@ -195,7 +196,7 @@ public final class RunContextManager {
     if (messages == null || messages.size() <= 1) {
       return false;
     }
-    int current = estimateAll(messages) + overheadTokens;
+    int current = windowTokens(messages);
     // 目标取「当前估算的一半」与「绝对预算的一半」的较小者。
     //
     // 只用 current/2 的漏洞：本地估算低估（正是超限的常见成因——图片按张固定估算、
@@ -219,7 +220,7 @@ public final class RunContextManager {
       List<ModelMessage> messages, int historyEnd, int budget) {
     ModelMessage system = messages.get(0);
     if (messages.size() == 1) {
-      tracker.record(estimateOf(system) + overheadTokens, 0);
+      tracker.record(windowTokens(messages), 0);
       // 不用 List.of：它是 Java 9 API，Android 上直到 API 30 才有。
       // 这类问题编译期与 JVM 单测都发现不了，只在真机上抛 NoSuchMethodError。
       List<ModelMessage> onlySystem = new ArrayList<>(1);
@@ -249,9 +250,31 @@ public final class RunContextManager {
     result.addAll(keptHistory);
     result.add(request);
     result.addAll(keptTurns);
-    tracker.record(estimateAll(result) + overheadTokens, 0);
+    tracker.record(windowTokens(result), 0);
     notifyUsage();
     return result;
+  }
+
+  /**
+   * 整条请求（含系统提示词）的窗口占用估算。
+   *
+   * <p><b>不能直接 {@code estimateAll(messages) + overheadTokens}</b>：
+   * {@link #overheadTokens} 的定义已经是「系统提示词 + 工具定义」，而 messages 的第 0 条
+   * 正是 {@link SystemModelMessage}。相加会把系统提示词算两遍——系统提示词越大
+   * （skill / 记忆 / 项目规则 / 强注入），用量虚高越严重：入口压缩刚把历史压到阈值
+   * 以下，本轮 mid-run 判断却仍显示已越阈值，于是立即再压一次（界面表现为连续两条
+   * 压缩通知）；UI 的上下文占用比例也跟着虚高。这里把 messages 里的系统提示词扣掉，
+   * 与 {@code maybeCompact} 的 {@code overhead + estimate(history)} 口径一致。
+   */
+  private int windowTokens(List<ModelMessage> messages) {
+    if (messages == null || messages.isEmpty()) {
+      return overheadTokens;
+    }
+    int total = estimateAll(messages);
+    if (messages.get(0) instanceof SystemModelMessage) {
+      total -= estimateOf(messages.get(0));
+    }
+    return total + overheadTokens;
   }
 
   /** 单条消息估算：同一对象只估一次，后续命中 {@link #estimateCache}。 */
@@ -296,7 +319,7 @@ public final class RunContextManager {
       return false;
     }
     int triggerPoint = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
-    return estimateAll(messages) + overheadTokens >= triggerPoint;
+    return windowTokens(messages) >= triggerPoint;
   }
 
   /**

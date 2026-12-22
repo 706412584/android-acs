@@ -423,4 +423,30 @@ final class RunContextManagerTest {
     // 未配置监听器时与原 recordResponse 等价（不抛异常）
     manager(1_000, 0).recordResponseUsage(1, 2);
   }
+
+  // ── 系统提示词只计一次（入口压缩后不再立刻触发 mid-run）──
+
+  @Test
+  void systemPromptIsNotDoubleCountedInUsageOrCompactTrigger() {
+    String prompt = "汉".repeat(8_000);
+    int overhead = TokenEstimator.estimate(prompt); // 模拟系统提示词计入 overhead（无工具）
+    // 窗口 16000 → 历史预算 = 16000 - 8000 - 8192 < 0 → 历史被裁空。
+    RunContextManager mgr = new RunContextManager(new TokenUsageTracker(16_000), overhead);
+    List<ModelMessage> input = new ArrayList<>();
+    input.add(new SystemModelMessage(prompt));
+    input.add(user("some history"));
+    input.add(user("request"));
+
+    List<ModelMessage> fitted = mgr.fit(input, 2);
+
+    assertEquals(2, fitted.size(), "预算为 0 时历史应被裁空，仅留系统提示词与本次请求");
+    int expected = TokenEstimator.estimate(fitted.get(1)) + overhead;
+    assertEquals(
+        expected,
+        mgr.currentTokens(),
+        "overhead 已含系统提示词，estimateAll 不得把它再算一遍");
+    assertFalse(
+        mgr.exceedsCompactTrigger(fitted),
+        "刚 fit 完未超阈值，不应因重复计入系统提示词而立刻触发 mid-run 压缩");
+  }
 }
