@@ -29,7 +29,7 @@ import org.junit.Test;
  * 影子屏（vscreen）接入 AI 受控 shell 后的回归测试：
  * <ul>
  *   <li>VdController 生成的 launch 命令必须与 {@link ShellSafetyPolicy} 的固定规则逐字对应
- *       （含 uid 0 的 {@code su 2000 -g 1015 sh -c} 降权包装）；</li>
+ *       （含 uid 0 的 {@code su 2000 -g 1015 -G 1078 sh -c} 降权包装）；</li>
  *   <li>策略只放行固定产物路径，越界/篡改一律拒绝；</li>
  *   <li>从完整 dumpsys / ps 输出解析回目标屏信息（不再经 shell 管道过滤）。</li>
  * </ul>
@@ -73,7 +73,7 @@ public class VdControllerPolicyTest {
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, shell.tier);
     assertEquals(launch, shell.command);
 
-    String wrapped = "su 2000 -g 1015 sh -c '" + launch + "'";
+    String wrapped = "su 2000 -g 1015 -G 1078 sh -c '" + launch + "'";
     ShellSafetyPolicy.Decision root = ShellSafetyPolicy.classify(wrapped, 0, settings);
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, root.tier);
     assertEquals(wrapped, root.command);

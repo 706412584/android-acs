@@ -238,10 +238,10 @@ final class ShellSafetyPolicyTest {
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, raw2000.tier);
     assertEquals(VD_LAUNCH, raw2000.command);
     // 降权包装只对 uid 0 放行，且 wrapper 已包含 su（必须先于提权黑名单判定）。
-    String wrapped = "su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'";
+    String wrapped = "su 2000 -g 1015 -G 1078 sh -c '" + VD_LAUNCH + "'";
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE,
         ShellSafetyPolicy.classify(wrapped, 0, settings).tier);
-    String wrappedSbin = "/sbin/su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'";
+    String wrappedSbin = "/sbin/su 2000 -g 1015 -G 1078 sh -c '" + VD_LAUNCH + "'";
     var rootDecision = ShellSafetyPolicy.classify(wrappedSbin, 0, settings);
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, rootDecision.tier);
     assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE,
@@ -261,9 +261,11 @@ final class ShellSafetyPolicyTest {
         VD_LAUNCH.replace(" > /data/local/tmp/acs-vd.log", " > /data/local/tmp/evil.log"),
         VD_LAUNCH.replace("/app/vd/frame-1234abcd.png", "/app/vd/frame-1234abcd.png\"; id; \""),
         VD_LAUNCH.replace("/data/local/tmp/acs-vd.shot", "/data/local/tmp/evil.shot"),
-        "su 2000 -g 1015 sh -c 'id'",
-        "/tmp/su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'",
-        "su 2000 -g 1015 sh -c '" + VD_LAUNCH + "' ; id")) {
+        "su 2000 -g 1015 -G 1078 sh -c 'id'",
+        // 旧包装（缺 ext_data_rw 组）不再放行：Android 11+ 写 App 外部目录会 EACCES。
+        "su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'",
+        "/tmp/su 2000 -g 1015 -G 1078 sh -c '" + VD_LAUNCH + "'",
+        "su 2000 -g 1015 -G 1078 sh -c '" + VD_LAUNCH + "' ; id")) {
       assertEquals(ShellSafetyPolicy.Tier.DENY,
           ShellSafetyPolicy.classify(tampered, tampered.startsWith("su ") ? 0 : 2000, settings).tier,
           tampered);

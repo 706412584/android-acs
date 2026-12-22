@@ -19,6 +19,7 @@
 - **功能验收以日志触发为准**：注入/开关类功能须看到实际日志；关闭也要证明不触发。
 - **不卸载设备上的 ACS**（丢 3.7G 数据）；覆盖安装前用 `apksigner verify --print-certs` 比对证书，不看 `dumpsys package` 内部哈希。
 - **不要 `pm clear`**：会抹掉整台测试机环境。
+- **Android 11+ 写 `Android/data/<pkg>` 看 supplementary group `ext_data_rw`(1078)**：目录为 2770 `app:ext_data_rw`，FUSE 只认属主或该组成员，chmod 777 仍 EACCES；`su 2000 -g 1015` 只带 sdcard_rw，须加 `-G 1078`（PJA110 / Android 16 实测，影子屏截图 runner 写外置目录踩过）。
 
 ## 仓库与检索
 

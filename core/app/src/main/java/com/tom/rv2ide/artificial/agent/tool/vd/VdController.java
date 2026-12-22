@@ -66,8 +66,10 @@ import org.slf4j.LoggerFactory;
  * 「packageName 必须属于调用 uid」，而 uid 0 名下没有任何包（实测
  * {@code cmd package list packages --uid 0} 为空）——runner 以 uid 0 原样启动必然抛
  * {@code SecurityException: packageName must match the calling uid}。因此 uid 为 0 时
- * 先 {@code su 2000 -g 1015} 降权到 shell 再启动；{@code -g 1015}（sdcard_rw）是 runner
- * 写 App 外部私有目录（截图输出落点）所需，缺它时实测 Permission denied。
+ * 先 {@code su 2000 -g 1015 -G 1078} 降权到 shell 再启动；{@code -g 1015}（sdcard_rw）
+ * 与 {@code -G 1078}（ext_data_rw）都是 runner 写 App 外部私有目录（截图输出落点）所需
+ * ——Android 11+ 的 FUSE 要求写入方属于目标目录的 ext_data_rw 组（目录 2770
+ * app:ext_data_rw），缺该组时 chmod 777 也 EACCES（PJA110 / Android 16 实测）。
  */
 public final class VdController {
 
@@ -387,8 +389,10 @@ public final class VdController {
    * （Shizuku 以 root 启动、或 adb root 模式）时调用 uid 为 0，而 uid 0 名下没有任何包
    * ——直接启动必然 {@code SecurityException: packageName must match the calling uid}
    * （实测黑鲨 SKW-A0，Shizuku 以 root 运行）。降权到 shell 后校验通过；
-   * {@code -g 1015}（sdcard_rw）是 runner 把截图写进 App 外部私有目录所需，
-   * 缺它时写图 Permission denied。
+   * {@code -g 1015}（sdcard_rw）与 {@code -G 1078}（ext_data_rw）都是 runner 把截图
+   * 写进 App 外部私有目录所需：Android 11+ 的 FUSE 只认目录属组 ext_data_rw 的成员
+   * 或属主，缺 {@code -G 1078} 时即使 chmod 777 也 Permission denied（PJA110 /
+   * Android 16 实测）。
    *
    * <p>只在探测到 uid 0 时才包裹：普通 Shizuku 是 uid 2000，设备上通常没有 su，
    * 无条件包裹会让本可用的启动直接失败。su 一并从常见路径查找——Shizuku 进程的
@@ -414,7 +418,7 @@ public final class VdController {
         break;
       }
     }
-    return (su == null ? "su" : su) + " 2000 -g 1015 sh -c ";
+    return (su == null ? "su" : su) + " 2000 -g 1015 -G 1078 sh -c ";
   }
 
   /** 刷新当前状态；未运行返回 null。 */

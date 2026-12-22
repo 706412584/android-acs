@@ -266,15 +266,16 @@ public final class ShellSafetyPolicy {
     if (command == null) return null;
     if (uid == 0) {
       List<String> args = tokenize(command);
-      if (args != null && args.size() == 7) {
+      if (args != null && args.size() == 9) {
         String su = args.get(0);
         boolean knownSu = su.equals("su") || SU_CANDIDATES.contains(su);
         if (knownSu && args.get(1).equals("2000") && args.get(2).equals("-g")
-            && args.get(3).equals("1015") && args.get(4).equals("sh")
-            && args.get(5).equals("-c")) {
-          String inner = args.get(6);
+            && args.get(3).equals("1015") && args.get(4).equals("-G")
+            && args.get(5).equals("1078") && args.get(6).equals("sh")
+            && args.get(7).equals("-c")) {
+          String inner = args.get(8);
           if (isVdLaunch(inner, settings)
-              && command.equals(su + " 2000 -g 1015 sh -c " + quote(inner))) {
+              && command.equals(su + " 2000 -g 1015 -G 1078 sh -c " + quote(inner))) {
             return new Decision(Tier.CONFIRM_ONCE,
                 "以 shell(2000) 启动影子屏固定后台 runner；只允许本次执行。", command);
           }
