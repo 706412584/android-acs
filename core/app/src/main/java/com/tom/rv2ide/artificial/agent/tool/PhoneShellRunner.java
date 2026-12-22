@@ -170,8 +170,19 @@ final class PhoneShellRunner {
       }
       int exitCode = result.getExitCode();
       boolean ok = exitCode == 0;
+      // exitCode < 0 且没拿到进程退出码，通常是受控后端/安全策略拒绝或后端异常：
+      // 真实原因在 stderr 里（ShellResult.error(message)），透出来让工具报可读错误，
+      // 而不是退化成「命令失败（exit=-1）」。
+      String note = "";
+      if (!ok && exitCode < 0) {
+        String detail = result.getStderr() == null ? "" : result.getStderr().trim();
+        if (detail.isEmpty() && result.getStdout() != null) {
+          detail = result.getStdout().trim();
+        }
+        if (!detail.isEmpty()) note = detail;
+      }
       return new Output(
-          ok, exitCode, false, result.getStdout(), result.getStderr(), channel, "");
+          ok, exitCode, false, result.getStdout(), result.getStderr(), channel, note);
     } catch (RuntimeException e) {
       log.warn("{} 设备执行失败 ({})", channel, e.getClass().getSimpleName());
       return Output.failed(channel, backend.displayName() + " 执行异常: " + e.getMessage());

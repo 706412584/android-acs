@@ -122,6 +122,15 @@ public final class RunToolSettings implements ToolSettingsPort {
   @Override public boolean isDeviceArtifactPath(String path) {
     return delegate.isDeviceArtifactPath(path);
   }
+  @Override public boolean isVdArtifactPath(String path) {
+    return delegate.isVdArtifactPath(path);
+  }
+  @Override public boolean isVdRunnerSourcePath(String path) {
+    return delegate.isVdRunnerSourcePath(path);
+  }
+  @Override public boolean isVdRunnerDigest(String sha256) {
+    return delegate.isVdRunnerDigest(sha256);
+  }
   @Override public void clearRunApprovedRules(String id) { delegate.clearRunApprovedRules(id); }
   @Override public List<String> askUserQuestion(List<Question> questions) {
     return delegate.askUserQuestion(questions);

@@ -69,11 +69,12 @@ public final class VdTool extends BaseTool {
   private static final long SHELL_TIMEOUT_MS = 30_000L;
 
   private final Context appContext;
-  private final VdController vdController;
+  /** 共享 shell 后端表；每次 AI 调用经 forContext 绑定当前执行作用域（受控/审计）。 */
+  private final ShellBackendRegistry shellBackends;
 
   public VdTool(Context context, ShellBackendRegistry shellBackends) {
     this.appContext = context.getApplicationContext();
-    this.vdController = new VdController(appContext, shellBackends);
+    this.shellBackends = shellBackends;
   }
 
   @Override
@@ -91,7 +92,7 @@ public final class VdTool extends BaseTool {
         + "shot 截图（图片随结果返回，图上带坐标网格；传 ocr=true 则改回文字、传 grid=false 关闭网格、"
         + "传 inline=false 只返回原分辨率 PNG 路径供视觉回归工具复用）；"
         + "tap / swipe / key 触控；type 往焦点输入框输文字（text=内容，可选 submit=true 回车，支持中文）。"
-        + "需 Shizuku 就绪；未就绪时返回明确错误。";
+        + "需把 Shell 后端设为 Shizuku 或 Root（具备 adb 权限）；未就绪时返回明确错误。";
   }
 
   @Override
@@ -200,35 +201,34 @@ public final class VdTool extends BaseTool {
 
   @Override
   public ToolResult execute(JSONObject input, ToolContext context) {
-    if (context != null && context.getExecutionScope() != null) {
-      return error("影子屏使用脱管后台 runner，目前无法绑定进程归属与单次批准；AI 暂不执行。"
-          + "可使用受控的 phone_* 工具操作主屏，不会重启或接管原有 runner。");
-    }
     String action = input.optString("action", "").trim().toLowerCase(java.util.Locale.ROOT);
     if (action.isEmpty()) {
       return error("缺少 action（start / status / stop / launch / shot / tap / swipe / key / type）");
     }
     try {
+      // 绑定本次调用的执行作用域：影子屏的每条 shell 命令都要经过受控后端的分级判定、
+      // 单次批准与审计（与 phone_* 工具同一条路径）。每次新建控制器，避免跨调用共享状态。
+      VdController vdController = new VdController(appContext, shellBackends.forContext(context));
       switch (action) {
         case "start":
-          return doStart(input);
+          return doStart(input, vdController);
         case "status":
-          return doStatus();
+          return doStatus(vdController);
         case "stop":
           vdController.stop();
           return ok("影子屏已停止");
         case "launch":
-          return doLaunch(input);
+          return doLaunch(input, vdController);
         case "shot":
-          return doShot(input, context);
+          return doShot(input, context, vdController);
         case "tap":
-          return doTap(input);
+          return doTap(input, vdController);
         case "swipe":
-          return doSwipe(input);
+          return doSwipe(input, vdController);
         case "key":
-          return doKey(input);
+          return doKey(input, vdController);
         case "type":
-          return doType(input);
+          return doType(input, vdController);
         default:
           return error("不支持的 action：" + action);
       }
@@ -238,7 +238,7 @@ public final class VdTool extends BaseTool {
     }
   }
 
-  private ToolResult doStart(JSONObject input) {
+  private ToolResult doStart(JSONObject input, VdController vdController) {
     int w = input.optInt("width", VdController.DEFAULT_WIDTH);
     int h = input.optInt("height", VdController.DEFAULT_HEIGHT);
     int dpi = input.optInt("dpi", VdController.DEFAULT_DPI);
@@ -249,7 +249,7 @@ public final class VdTool extends BaseTool {
         + "\n" + infoJson(info));
   }
 
-  private ToolResult doStatus() {
+  private ToolResult doStatus(VdController vdController) {
     VdController.VdInfo info = vdController.refresh();
     if (info == null) {
       return ok("影子屏未运行（可用 action=start 创建）");
@@ -257,7 +257,7 @@ public final class VdTool extends BaseTool {
     return ok("运行中\n" + infoJson(info));
   }
 
-  private ToolResult doLaunch(JSONObject input) {
+  private ToolResult doLaunch(JSONObject input, VdController vdController) {
     String component = input.optString("component", "").trim();
     if (component.isEmpty()) {
       return error("launch 需要 component（\"pkg/act\" 或 \"pkg\"）");
@@ -266,7 +266,7 @@ public final class VdTool extends BaseTool {
     return ok("已在影子屏启动 " + component + "\n" + infoJson(info));
   }
 
-  private ToolResult doShot(JSONObject input, ToolContext context) {
+  private ToolResult doShot(JSONObject input, ToolContext context, VdController vdController) {
     VdController.VdInfo info = vdController.refresh();
     if (info == null) {
       return error("影子屏未运行，请先 action=start");
@@ -306,7 +306,7 @@ public final class VdTool extends BaseTool {
               dims[0] > 0 ? dims[0] : info.width,
               dims[1] > 0 ? dims[1] : info.height,
               1f);
-      String caption = buildCaption(info, shot);
+      String caption = buildCaption(vdController, info, shot);
       StringBuilder note = new StringBuilder();
       note.append("已截图");
       if (!caption.isEmpty()) {
@@ -330,7 +330,7 @@ public final class VdTool extends BaseTool {
 
     // 常规看图路径：解码 + 可选网格 + JPEG + base64。
     ShotImage shot = encodeScreenshot(file, wantGrid);
-    String caption = buildCaption(info, shot);
+    String caption = buildCaption(vdController, info, shot);
     StringBuilder note = new StringBuilder();
     note.append("已截图");
     if (!caption.isEmpty()) {
@@ -343,8 +343,8 @@ public final class VdTool extends BaseTool {
     return ToolResult.withImage(getName(), note.toString(), "image/jpeg", shot.base64);
   }
 
-  private ToolResult doTap(JSONObject input) {
-    VdController.VdInfo info = requireRunning();
+  private ToolResult doTap(JSONObject input, VdController vdController) {
+    VdController.VdInfo info = requireRunning(vdController);
     if (!input.has("x") || !input.has("y")) {
       return error("tap 需要 x / y");
     }
@@ -353,12 +353,15 @@ public final class VdTool extends BaseTool {
     if (Double.isNaN(x) || Double.isNaN(y)) {
       return error("x / y 必须是数字。");
     }
+    if (x < 0 || y < 0 || x > 16384 || y > 16384) {
+      return error("tap 坐标超出允许范围（0..16384）：(" + x + ", " + y + ")");
+    }
     vdController.tap(info, x, y);
     return ok(withLabelNote(input, "已点击 (" + x + ", " + y + ")"));
   }
 
-  private ToolResult doSwipe(JSONObject input) {
-    VdController.VdInfo info = requireRunning();
+  private ToolResult doSwipe(JSONObject input, VdController vdController) {
+    VdController.VdInfo info = requireRunning(vdController);
     if (!input.has("x") || !input.has("y") || !input.has("x2") || !input.has("y2")) {
       return error("swipe 需要 x / y / x2 / y2");
     }
@@ -367,12 +370,18 @@ public final class VdTool extends BaseTool {
     int x2 = (int) Math.round(input.optDouble("x2", 0));
     int y2 = (int) Math.round(input.optDouble("y2", 0));
     int duration = input.optInt("duration", 300);
+    if (x < 0 || y < 0 || x2 < 0 || y2 < 0 || x > 16384 || y > 16384 || x2 > 16384 || y2 > 16384) {
+      return error("swipe 坐标超出允许范围（0..16384）");
+    }
+    if (duration < 1 || duration > 30000) {
+      return error("swipe duration 超出允许范围（1..30000）：" + duration);
+    }
     vdController.swipe(info, x, y, x2, y2, duration);
     return ok("已滑动 (" + x + "," + y + ") → (" + x2 + "," + y2 + ")");
   }
 
-  private ToolResult doKey(JSONObject input) {
-    VdController.VdInfo info = requireRunning();
+  private ToolResult doKey(JSONObject input, VdController vdController) {
+    VdController.VdInfo info = requireRunning(vdController);
     String code = input.optString("keycode", "").trim();
     if (code.isEmpty()) {
       return error("key 需要 keycode（如 KEYCODE_BACK / 4）");
@@ -381,8 +390,8 @@ public final class VdTool extends BaseTool {
     return ok("已发送按键 " + code);
   }
 
-  private ToolResult doType(JSONObject input) {
-    VdController.VdInfo info = requireRunning();
+  private ToolResult doType(JSONObject input, VdController vdController) {
+    VdController.VdInfo info = requireRunning(vdController);
     if (!input.has("text")) {
       return error("type 需要 text");
     }
@@ -434,7 +443,7 @@ public final class VdTool extends BaseTool {
     return base + "\n\n" + assessment.warning;
   }
 
-  private VdController.VdInfo requireRunning() {
+  private VdController.VdInfo requireRunning(VdController vdController) {
     VdController.VdInfo info = vdController.refresh();
     if (info == null) {
       throw new IllegalStateException("影子屏未运行，请先 action=start");
@@ -455,9 +464,9 @@ public final class VdTool extends BaseTool {
   }
 
   /** 截图 caption：影子屏上的前台 App/Activity、画面像素尺寸、键盘是否在（拿不到的字段略去）。 */
-  private String buildCaption(VdController.VdInfo info, ShotImage shot) {
-    String[] fg = shadowForeground(info.displayId);
-    Boolean keyboard = shadowKeyboardShown();
+  private String buildCaption(VdController vdController, VdController.VdInfo info, ShotImage shot) {
+    String[] fg = shadowForeground(vdController, info.displayId);
+    Boolean keyboard = shadowKeyboardShown(vdController);
     return ScreenActionSemantics.caption(
         null,
         fg[0],
@@ -470,22 +479,18 @@ public final class VdTool extends BaseTool {
   /**
    * 影子屏上的前台包名与 Activity（best-effort：拿不到返回 null，不让截图因此失败）。
    *
-   * <p>行选择复用 {@link VdController#pickResumedLine}：awk 只圈 section 并收集所有
-   * resumed 行，Java 侧按优先级挑（topResumedActivity &gt; ResumedActivity:，
-   * 排除栈级的 mResumedActivity——裸子串匹配会先命中它取到过期值）。
-   * 退出条件带 {@code ActivityStackSupervisor} 防读到全局段（最后一块屏没有下一段头）。
+   * <p>行选择复用 {@link VdController#pickResumedLine}：先由
+   * {@link VdController#resumedLinesForDisplay} 圈出该屏 section 并收集所有 resumed 行，
+   * 再按优先级挑（topResumedActivity &gt; ResumedActivity:，排除栈级的 mResumedActivity——
+   * 裸子串匹配会先命中它取到过期值）。
    */
-  private String[] shadowForeground(int displayId) {
+  private String[] shadowForeground(VdController vdController, int displayId) {
     try {
-      String out =
+      String dump =
           PhoneUiSelector.exec(
-                  shellBackendsForCaption(),
-                  "dumpsys activity activities | awk '/Display #" + displayId
-                      + " \\(activities from top to bottom\\)/{f=1;next}"
-                      + " f&&/Display #/{exit} f&&/ActivityStackSupervisor/{exit}"
-                      + " f&&/ResumedActivity/{print}'",
-                  15_000L)
+                  vdController.shellBackends(), "dumpsys activity activities", 15_000L)
               .stdout;
+      String out = VdController.resumedLinesForDisplay(dump, displayId);
       String line = VdController.pickResumedLine(out);
       if (line == null) {
         return new String[] {null, null};
@@ -502,13 +507,10 @@ public final class VdTool extends BaseTool {
   }
 
   /** 键盘是否弹出（best-effort：dumpsys 报得不明就返回 null，caption 里略去）。 */
-  private Boolean shadowKeyboardShown() {
+  private Boolean shadowKeyboardShown(VdController vdController) {
     try {
       String out =
-          PhoneUiSelector.exec(
-                  shellBackendsForCaption(),
-                  "dumpsys input_method | grep -m3 -E 'mInputShown|mShowRequested'",
-                  10_000L)
+          PhoneUiSelector.exec(vdController.shellBackends(), "dumpsys input_method", 10_000L)
               .stdout;
       if (out.contains("mInputShown=true")) {
         return Boolean.TRUE;
@@ -520,10 +522,6 @@ public final class VdTool extends BaseTool {
     } catch (RuntimeException e) {
       return null;
     }
-  }
-
-  private ShellBackendRegistry shellBackendsForCaption() {
-    return vdController.shellBackends();
   }
 
   /** 一次截图的编码结果：base64 与图上像素/缩放信息，供模型换算坐标。 */

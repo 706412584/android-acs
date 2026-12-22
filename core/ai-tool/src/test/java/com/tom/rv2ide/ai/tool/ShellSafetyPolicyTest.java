@@ -12,6 +12,9 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 final class ShellSafetyPolicyTest {
+  private static final String VD_SHA =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
   private static class Settings implements ToolSettingsPort {
     int confirmations;
     boolean allow = true;
@@ -22,6 +25,15 @@ final class ShellSafetyPolicyTest {
     @Override public boolean isUserApplication(String pkg) { return "com.example.app".equals(pkg); }
     @Override public boolean isDeviceArtifactPath(String path) {
       return "/app/phone/screen_1.png".equals(path) || "/app/phone/acs_ui_dump_1_1.xml".equals(path);
+    }
+    @Override public boolean isVdArtifactPath(String path) {
+      return "/app/vd/frame-1234abcd.png".equals(path);
+    }
+    @Override public boolean isVdRunnerSourcePath(String path) {
+      return "/app/vd/acs-vd.jar".equals(path);
+    }
+    @Override public boolean isVdRunnerDigest(String sha256) {
+      return VD_SHA.equals(sha256);
     }
     @Override public boolean confirmExecution(ControlledShellBackend.Approval request) {
       confirmations++;
@@ -212,5 +224,116 @@ final class ShellSafetyPolicyTest {
     }
     assertFalse(ControlledShellBackend.confirmCode(context, "python", 10234, "os.system('su -c id')", "/w"));
     assertEquals(0, settings.confirmations);
+  }
+
+  private static final String VD_LAUNCH =
+      "CLASSPATH=/data/local/tmp/acs-vd.jar ACS_VD_JAR_SHA256=" + VD_SHA
+          + " setsid app_process / com.tom.rv2ide.vd.VdMain "
+          + "1080 1920 440 \"/app/vd/frame-1234abcd.png\" /data/local/tmp/acs-vd.shot "
+          + "> /data/local/tmp/acs-vd.log 2>&1 < /dev/null &";
+
+  @Test void vscreenLaunchOnlyMatchesExactFixedShape() {
+    Settings settings = new Settings();
+    var raw2000 = ShellSafetyPolicy.classify(VD_LAUNCH, 2000, settings);
+    assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, raw2000.tier);
+    assertEquals(VD_LAUNCH, raw2000.command);
+    // 降权包装只对 uid 0 放行，且 wrapper 已包含 su（必须先于提权黑名单判定）。
+    String wrapped = "su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'";
+    assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE,
+        ShellSafetyPolicy.classify(wrapped, 0, settings).tier);
+    String wrappedSbin = "/sbin/su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'";
+    var rootDecision = ShellSafetyPolicy.classify(wrappedSbin, 0, settings);
+    assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, rootDecision.tier);
+    assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE,
+        ShellSafetyPolicy.classify(rootDecision.command, 0, settings).tier);
+    assertEquals(ShellSafetyPolicy.Tier.DENY, ShellSafetyPolicy.classify(wrapped, 2000, settings).tier);
+    assertEquals(ShellSafetyPolicy.Tier.DENY, ShellSafetyPolicy.classify(VD_LAUNCH, 0, settings).tier);
+
+    for (String tampered : List.of(
+        VD_LAUNCH.replace("com.tom.rv2ide.vd.VdMain", "com.evil.Main"),
+        VD_LAUNCH.replace("/data/local/tmp/acs-vd.jar", "/data/local/tmp/evil.jar"),
+        VD_LAUNCH.replace("/app/vd/frame-1234abcd.png", "/data/local/tmp/evil.png"),
+        VD_LAUNCH.replace("/app/vd/frame-1234abcd.png", "/app/vd/acs-vd.jar"),
+        VD_LAUNCH.replace(VD_SHA, "b".repeat(64)),
+        VD_LAUNCH.replace("1080 1920 440", "0 1920 340"),
+        VD_LAUNCH.replace("1080 1920 440", "999999 1920 340"),
+        VD_LAUNCH + " ; id",
+        VD_LAUNCH.replace(" > /data/local/tmp/acs-vd.log", " > /data/local/tmp/evil.log"),
+        VD_LAUNCH.replace("/app/vd/frame-1234abcd.png", "/app/vd/frame-1234abcd.png\"; id; \""),
+        VD_LAUNCH.replace("/data/local/tmp/acs-vd.shot", "/data/local/tmp/evil.shot"),
+        "su 2000 -g 1015 sh -c 'id'",
+        "/tmp/su 2000 -g 1015 sh -c '" + VD_LAUNCH + "'",
+        "su 2000 -g 1015 sh -c '" + VD_LAUNCH + "' ; id")) {
+      assertEquals(ShellSafetyPolicy.Tier.DENY,
+          ShellSafetyPolicy.classify(tampered, tampered.startsWith("su ") ? 0 : 2000, settings).tier,
+          tampered);
+    }
+  }
+
+  @Test void vscreenCommandsAreNarrowlyAllowed() {
+    Settings settings = new Settings();
+    for (String read : List.of(
+        "md5sum /data/local/tmp/acs-vd.jar",
+        "cat /data/local/tmp/acs-vd.log",
+        "ls /sbin/su /system/bin/su /system/xbin/su /debug_ramdisk/su /data/adb/magisk/su",
+        "ps -A -o args",
+        "dumpsys SurfaceFlinger",
+        "dumpsys SurfaceFlinger --display-id",
+        "dumpsys input_method",
+        "touch /data/local/tmp/acs-vd.shot")) {
+      var decision = ShellSafetyPolicy.classify(read, 2000, settings);
+      assertEquals(ShellSafetyPolicy.Tier.DIAGNOSTIC, decision.tier, read);
+      // 规范化的命令在 Prepared 派发前会再次过策略，必须仍被放行而不是 DENY。
+      assertNotEquals(ShellSafetyPolicy.Tier.DENY,
+          ShellSafetyPolicy.classify(decision.command, 2000, settings).tier, read);
+    }
+    for (String modify : List.of(
+        "cp '/app/vd/acs-vd.jar' /data/local/tmp/acs-vd.jar",
+        "chmod 644 /data/local/tmp/acs-vd.jar",
+        "rm -f /data/local/tmp/acs-vd.stop /data/local/tmp/acs-vd.log",
+        "touch /data/local/tmp/acs-vd.stop",
+        "wm size -d 8 1080x1920",
+        "wm density -d 8 440",
+        "am start --display 8 -f 0x10000000 -n com.example.app/.Main",
+        "input -d 8 tap 100 200",
+        "input -d 8 swipe 1 2 3 4 500",
+        "input -d 8 keyevent BACK",
+        "input -d 8 keyevent KEYCODE_BACK",
+        "input -d 8 keyevent 279",
+        "input -d 8 keyevent PASTE",
+        "input -d 8 text 'hello%s'",
+        "input keyevent KEYCODE_BACK")) {
+      var decision = ShellSafetyPolicy.classify(modify, 2000, settings);
+      assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, decision.tier, modify);
+      assertNotEquals(ShellSafetyPolicy.Tier.DENY,
+          ShellSafetyPolicy.classify(decision.command, 2000, settings).tier, modify);
+    }
+    for (String denied : List.of(
+        "md5sum /data/local/tmp/other.jar",
+        "cat /data/local/tmp/other.log",
+        "ls /sbin/sh",
+        "cp '/tmp/evil.jar' /data/local/tmp/acs-vd.jar",
+        "cp '/app/vd/frame-1234abcd.png' /data/local/tmp/acs-vd.jar",
+        "cp '/app/vd/acs-vd.jar' /data/local/tmp/other.jar",
+        "chmod 777 /data/local/tmp/acs-vd.jar",
+        "rm -rf /data/local/tmp/acs-vd.log",
+        "touch /data/local/tmp/evil",
+        "wm size -d 0 1080x1920",
+        "wm size -d 8 0x1920",
+        "wm density -d 0 440",
+        "am start --display 0 -f 0x10000000 -n com.example.app/.Main",
+        "am start --display 8 -f 0x10000001 -n com.example.app/.Main",
+        "am start --display 8 -f 0x10000000 -n com.android.systemui/.Main",
+        "input -d 0 tap 100 200",
+        "input -d 8 tap -5 5",
+        "input -d 8 keyevent 26",
+        "input -d 8 keyevent KEYCODE_26",
+        "input keyevent 26",
+        "input keyevent 279",
+        "input keyevent KEYCODE_PASTE",
+        "input -d 8 tap 100")) {
+      assertEquals(ShellSafetyPolicy.Tier.DENY,
+          ShellSafetyPolicy.classify(denied, 2000, settings).tier, denied);
+    }
   }
 }

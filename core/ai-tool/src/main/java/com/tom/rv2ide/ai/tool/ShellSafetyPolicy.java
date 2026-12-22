@@ -31,6 +31,31 @@ public final class ShellSafetyPolicy {
           + "|(?:>|open\\s*\\()[^\\n;]*(?:/dev/block|/sys/fs/selinux|/sys/kernel))");
   private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+");
 
+  // 影子屏（vscreen）的固定产物路径/启动命令。由 VdController 生成、参数受校验，
+  // 不是模型可自由组合的 shell 片段；只在这里按精确形状放行，避免放开管道/后台语法。
+  private static final String VD_JAR = "/data/local/tmp/acs-vd.jar";
+  private static final String VD_LOG = "/data/local/tmp/acs-vd.log";
+  private static final String VD_STOP = "/data/local/tmp/acs-vd.stop";
+  private static final String VD_SHOT_REQ = "/data/local/tmp/acs-vd.shot";
+  public static final java.util.Set<String> SU_CANDIDATES =
+      java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(Arrays.asList(
+          "/sbin/su", "/system/bin/su", "/system/xbin/su", "/debug_ramdisk/su",
+          "/data/adb/magisk/su")));
+  private static final String VD_JAR_SHA_ENV = "ACS_VD_JAR_SHA256";
+  private static final Pattern VD_LAUNCH = Pattern.compile(
+      "^CLASSPATH=" + Pattern.quote(VD_JAR) + " " + VD_JAR_SHA_ENV + "=([0-9a-f]{64})"
+          + " setsid app_process / com\\.tom\\.rv2ide\\.vd\\.VdMain "
+          + "(\\d{1,5}) (\\d{1,5}) (\\d{1,5}) \"([^\"\\r\\n]+)\" " + Pattern.quote(VD_SHOT_REQ)
+          + " > " + Pattern.quote(VD_LOG) + " 2>&1 < /dev/null &$");
+  private static final java.util.Set<String> INPUT_KEYCODES =
+      java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(Arrays.asList(
+          "3", "4", "19", "20", "21", "22", "23", "24", "25", "61", "66", "67", "82", "92", "93",
+          "111", "112", "122", "123", "164", "187", "224",
+          "BACK", "HOME", "APP_SWITCH", "ENTER", "DEL", "FORWARD_DEL", "TAB", "ESCAPE",
+          "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MOVE_HOME",
+          "MOVE_END", "PAGE_UP", "PAGE_DOWN", "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE",
+          "WAKEUP")));
+
   private ShellSafetyPolicy() {}
 
   public static boolean containsKnownPrivilegedCode(String code) {
@@ -39,6 +64,10 @@ public final class ShellSafetyPolicy {
 
   public static Decision classify(String command, int uid, ToolSettingsPort settings) {
     if (uid < 0) return deny("无法核实实际执行 UID，拒绝执行。");
+    Decision vdLaunch = classifyVdLaunch(command, uid, settings);
+    if (vdLaunch != null) return vdLaunch;
+    Decision suProbe = classifySuProbe(command, uid);
+    if (suProbe != null) return suProbe;
     if (containsKnownPrivilegedCode(command)) {
       return deny("包含提权通道、动态注入或系统核心目标；不得改投其他工具执行。");
     }
@@ -64,7 +93,8 @@ public final class ShellSafetyPolicy {
         break;
       case "ps":
         read = args.size() == 1 || args.equals(Arrays.asList("ps", "-A"))
-            || args.equals(Arrays.asList("ps", "-A", "-o", "PID,PPID,UID,NAME"));
+            || args.equals(Arrays.asList("ps", "-A", "-o", "PID,PPID,UID,NAME"))
+            || args.equals(Arrays.asList("ps", "-A", "-o", "args"));
         break;
       case "pidof":
         read = args.size() == 2 && PACKAGE.matcher(args.get(1)).matches();
@@ -75,6 +105,9 @@ public final class ShellSafetyPolicy {
             || args.equals(Arrays.asList("dumpsys", "window"))
             || args.equals(Arrays.asList("dumpsys", "window", "windows"))
             || args.equals(Arrays.asList("dumpsys", "activity", "activities"))
+            || args.equals(Arrays.asList("dumpsys", "SurfaceFlinger"))
+            || args.equals(Arrays.asList("dumpsys", "SurfaceFlinger", "--display-id"))
+            || args.equals(Arrays.asList("dumpsys", "input_method"))
             || (args.size() == 3 && Arrays.asList("meminfo", "gfxinfo").contains(args.get(1))
                 && PACKAGE.matcher(args.get(2)).matches());
         break;
@@ -82,10 +115,41 @@ public final class ShellSafetyPolicy {
         read = boundedLogcat(args);
         break;
       case "cat":
-        read = args.size() == 2 && Arrays.asList("/proc/uptime", "/proc/meminfo").contains(args.get(1));
+        read = args.size() == 2
+            && (Arrays.asList("/proc/uptime", "/proc/meminfo").contains(args.get(1))
+                || args.get(1).equals(VD_LOG));
+        break;
+      case "md5sum":
+        read = args.size() == 2 && args.get(1).equals(VD_JAR);
+        break;
+      case "cp":
+        modify = args.size() == 3 && args.get(2).equals(VD_JAR)
+            && settings.isVdRunnerSourcePath(args.get(1));
+        break;
+      case "chmod":
+        modify = args.equals(Arrays.asList("chmod", "644", VD_JAR));
+        break;
+      case "rm":
+        modify = args.size() >= 3 && args.get(1).equals("-f") && vdTrashOnly(args);
+        break;
+      case "touch":
+        if (args.size() == 2 && args.get(1).equals(VD_SHOT_REQ)) {
+          // 让影子屏 runner 截一帧与 screencap 同属只读诊断：只是触发我们自己的 runner 出图。
+          read = true;
+        } else if (args.size() == 2 && args.get(1).equals(VD_STOP)) {
+          modify = true;
+        }
         break;
       case "wm":
         read = args.equals(Arrays.asList("wm", "size")) || args.equals(Arrays.asList("wm", "density"));
+        if (args.size() == 5 && args.get(2).equals("-d") && number(args.get(3), 1, 1000)) {
+          if (args.get(1).equals("size")) {
+            String[] wh = args.get(4).split("x", -1);
+            modify = wh.length == 2 && number(wh[0], 100, 8192) && number(wh[1], 100, 8192);
+          } else if (args.get(1).equals("density")) {
+            modify = number(args.get(4), 40, 1000);
+          }
+        }
         break;
       case "screencap":
         read = args.size() == 3 && args.get(1).equals("-p")
@@ -107,10 +171,12 @@ public final class ShellSafetyPolicy {
           modify = userPackage(args.get(2), settings);
         } else if ((args.size() == 4 && args.get(1).equals("start") && args.get(2).equals("-n"))
             || (args.size() == 5 && args.subList(1, 4).equals(Arrays.asList("start", "-W", "-n")))) {
-          String component = args.get(args.size() - 1);
-          String[] parts = component.split("/", -1);
-          modify = parts.length == 2 && userPackage(parts[0], settings)
-              && parts[1].matches("[A-Za-z0-9_.$]+") && !parts[1].contains("$");
+          modify = userComponent(args.get(args.size() - 1), settings);
+        } else if (args.size() == 8 && args.subList(1, 3).equals(Arrays.asList("start", "--display"))
+            && number(args.get(3), 1, 1000) && args.get(4).equals("-f")
+            && args.get(5).equals("0x10000000") && args.get(6).equals("-n")) {
+          // 影子屏直启：只允许用户应用 + 非物理屏（display id > 0），参数固定为 NEW_TASK。
+          modify = userComponent(args.get(7), settings);
         }
         break;
       case "settings":
@@ -120,16 +186,7 @@ public final class ShellSafetyPolicy {
         }
         break;
       case "input":
-        modify = (args.size() == 4 && args.get(1).equals("tap")
-            && number(args.get(2), 0, 16384) && number(args.get(3), 0, 16384))
-            || (args.size() == 3 && args.get(1).equals("keyevent")
-                && Arrays.asList("3", "4", "19", "20", "21", "22", "23", "24", "25", "61", "66", "67", "82", "92", "93", "111", "112", "122", "123", "164", "187", "224",
-                    "BACK", "HOME", "APP_SWITCH", "ENTER", "DEL", "FORWARD_DEL", "TAB", "ESCAPE", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MOVE_HOME", "MOVE_END", "PAGE_UP", "PAGE_DOWN", "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE", "WAKEUP").contains(args.get(2)))
-            || (args.size() == 7 && args.get(1).equals("swipe")
-                && number(args.get(2), 0, 16384) && number(args.get(3), 0, 16384)
-                && number(args.get(4), 0, 16384) && number(args.get(5), 0, 16384)
-                && number(args.get(6), 1, 30000))
-            || (args.size() == 3 && args.get(1).equals("text") && args.get(2).length() <= 1500);
+        modify = inputModify(args);
         break;
       default:
         return deny("此特权命令没有受控的参数与目标规则，拒绝执行。");
@@ -148,6 +205,135 @@ public final class ShellSafetyPolicy {
 
   private static boolean userPackage(String value, ToolSettingsPort settings) {
     return PACKAGE.matcher(value).matches() && settings.isUserApplication(value);
+  }
+
+  private static boolean userComponent(String component, ToolSettingsPort settings) {
+    String[] parts = component.split("/", -1);
+    return parts.length == 2 && userPackage(parts[0], settings)
+        && parts[1].matches("[A-Za-z0-9_.$]+") && !parts[1].contains("$");
+  }
+
+  private static boolean vdTrashOnly(List<String> args) {
+    boolean saw = false;
+    for (int i = 2; i < args.size(); i++) {
+      String arg = args.get(i);
+      if (!arg.equals(VD_STOP) && !arg.equals(VD_LOG)) return false;
+      saw = true;
+    }
+    return saw;
+  }
+
+  private static boolean inputModify(List<String> args) {
+    int offset = 1;
+    if (args.size() > 2 && args.get(1).equals("-d")) {
+      if (!number(args.get(2), 1, 1000)) return false;
+      offset = 3;
+    }
+    if (args.size() <= offset) return false;
+    String action = args.get(offset);
+    int count = args.size() - offset;
+    if (count == 3 && action.equals("tap")) {
+      return number(args.get(offset + 1), 0, 16384) && number(args.get(offset + 2), 0, 16384);
+    }
+    if (count == 2 && action.equals("keyevent")) {
+      String code = args.get(offset + 1);
+      if (code.startsWith("KEYCODE_")) {
+        code = code.substring("KEYCODE_".length());
+      }
+      boolean allowed = INPUT_KEYCODES.contains(code);
+      // 剪贴板粘贴（279/PASTE）只给影子屏（带 -d）用，不给物理屏新增能力。
+      if (offset > 1) {
+        allowed = allowed || code.equals("279") || code.equals("PASTE");
+      }
+      return allowed;
+    }
+    if (count == 6 && action.equals("swipe")) {
+      return number(args.get(offset + 1), 0, 16384) && number(args.get(offset + 2), 0, 16384)
+          && number(args.get(offset + 3), 0, 16384) && number(args.get(offset + 4), 0, 16384)
+          && number(args.get(offset + 5), 1, 30000);
+    }
+    return count == 2 && action.equals("text") && args.get(offset + 1).length() <= 1500;
+  }
+
+  /**
+   * 影子屏固定 launch 命令（或 root 身份下降权到 shell 后的包装形式）。
+   *
+   * <p>这里必须在 {@link #containsKnownPrivilegedCode} 之前调用：包装形式含 {@code su}，
+   * 但整条命令限定为「固定 jar + 固定类名 + 校验过的数字/产物路径」这一种精确形状，
+   * 不接受任何自由文本或额外 shell 片段。返回 null 表示不是影子屏 launch，继续走常规规则。
+   */
+  private static Decision classifyVdLaunch(String command, int uid, ToolSettingsPort settings) {
+    if (command == null) return null;
+    if (uid == 0) {
+      List<String> args = tokenize(command);
+      if (args != null && args.size() == 7) {
+        String su = args.get(0);
+        boolean knownSu = su.equals("su") || SU_CANDIDATES.contains(su);
+        if (knownSu && args.get(1).equals("2000") && args.get(2).equals("-g")
+            && args.get(3).equals("1015") && args.get(4).equals("sh")
+            && args.get(5).equals("-c")) {
+          String inner = args.get(6);
+          if (isVdLaunch(inner, settings)
+              && command.equals(su + " 2000 -g 1015 sh -c " + quote(inner))) {
+            return new Decision(Tier.CONFIRM_ONCE,
+                "以 shell(2000) 启动影子屏固定后台 runner；只允许本次执行。", command);
+          }
+        }
+      }
+      return null;
+    }
+    if (uid == 2000 && isVdLaunch(command, settings)) {
+      return new Decision(Tier.CONFIRM_ONCE,
+          "启动影子屏虚拟显示屏固定后台 runner（内置 jar，参数受校验）；只允许本次执行。", command);
+    }
+    return null;
+  }
+
+  private static boolean isVdLaunch(String command, ToolSettingsPort settings) {
+    if (command == null) return false;
+    java.util.regex.Matcher m = VD_LAUNCH.matcher(command);
+    if (!m.matches()) return false;
+    try {
+      int width = Integer.parseInt(m.group(2));
+      int height = Integer.parseInt(m.group(3));
+      int dpi = Integer.parseInt(m.group(4));
+      if (width < 100 || width > 8192 || height < 100 || height > 8192 || dpi < 40 || dpi > 1000) {
+        return false;
+      }
+    } catch (NumberFormatException e) {
+      return false;
+    }
+    if (!settings.isVdRunnerDigest(m.group(1))) return false;
+    String path = m.group(5);
+    // 不直接信任字符串：真正的约束是 settings.isVdArtifactPath（限定在应用自己的 vd 目录与文件名）；
+    // 这里只排除引号/空白/常见 shell 元字符（含 Windows 测试路径允许的盘符与反斜杠）。
+    return path.matches("[A-Za-z0-9_./\\\\:-]+") && settings.isVdArtifactPath(path);
+  }
+
+  private static String quote(String value) {
+    return "'" + value.replace("'", "'\\''") + "'";
+  }
+
+  /**
+   * 影子屏 root 模式下降权前需要找 su 路径：只读 {@code ls} 固定候选列表。
+   * 候选路径里天然含字面量 {@code /su}，会提前命中提权黑名单，因此在它之前单独放行。
+   */
+  private static Decision classifySuProbe(String command, int uid) {
+    if ((uid != 0 && uid != 2000) || command == null) return null;
+    List<String> args = tokenize(command);
+    if (args == null || args.size() < 2 || args.size() > SU_CANDIDATES.size() + 1
+        || (!args.get(0).equals("ls") && !args.get(0).equals("/system/bin/ls"))) {
+      return null;
+    }
+    for (int i = 1; i < args.size(); i++) {
+      if (!SU_CANDIDATES.contains(args.get(i))) return null;
+    }
+    StringBuilder normalized = new StringBuilder("'/system/bin/ls'");
+    for (int i = 1; i < args.size(); i++) {
+      normalized.append(' ').append(quote(args.get(i)));
+    }
+    return new Decision(Tier.DIAGNOSTIC,
+        "只读列出 su 候选路径（固定列表），保留执行审计。", normalized.toString());
   }
 
   private static boolean boundedLogcat(List<String> args) {

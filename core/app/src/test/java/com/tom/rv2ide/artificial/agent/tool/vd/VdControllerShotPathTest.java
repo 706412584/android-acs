@@ -61,6 +61,18 @@ public class VdControllerShotPathTest {
   }
 
   @Test
+  public void parse_readsUnquotedArgsFromAndroid10Ps() {
+    // Android 10 toybox `ps -A -o args` 把 argv 直接以空格拼接，引号已被 shell 去掉。
+    String args =
+        "app_process / com.tom.rv2ide.vd.VdMain 1080 1920 440 "
+            + "/storage/emulated/0/Android/data/dev.acs.ide/files/vd/frame-422179fc.png "
+            + "/data/local/tmp/acs-vd.shot";
+    assertEquals(
+        "/storage/emulated/0/Android/data/dev.acs.ide/files/vd/frame-422179fc.png",
+        VdController.parseRunnerShotPath(args));
+  }
+
+  @Test
   public void parse_returnsNullWhenNoRunnerLine() {
     assertNull(VdController.parseRunnerShotPath(""));
     assertNull(VdController.parseRunnerShotPath("com[.]tom[.]rv2ide[.]vd[.]VdMain"));

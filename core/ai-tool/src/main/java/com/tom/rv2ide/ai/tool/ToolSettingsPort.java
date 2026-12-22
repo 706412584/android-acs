@@ -203,6 +203,18 @@ public interface ToolSettingsPort {
   default boolean isDeviceArtifactPath(String path) { return false; }
 
   /**
+   * 只允许影子屏截图产物：应用外部私有目录 {@code vd/frame-<8hex>.png}。
+   * 不接受公共目录、符号链接或其它文件名（runner jar 用 {@link #isVdRunnerSourcePath}）。
+   */
+  default boolean isVdArtifactPath(String path) { return false; }
+
+  /** 只允许 App 自己导出的影子屏 runner jar（{@code vd/acs-vd.jar}）。 */
+  default boolean isVdRunnerSourcePath(String path) { return false; }
+
+  /** 影子屏 launch 命令携带的 jar SHA-256 是否与内置资产一致（小写 hex）。 */
+  default boolean isVdRunnerDigest(String sha256) { return false; }
+
+  /**
    * 丢弃某个会话的运行内授权记忆。会话运行结束时调用，避免条目随会话数累积。
    *
    * <p>默认空实现。

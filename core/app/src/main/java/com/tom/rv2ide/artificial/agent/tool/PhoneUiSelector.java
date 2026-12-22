@@ -138,6 +138,8 @@ public final class PhoneUiSelector {
   public static final class Exec {
     /** 命令是否以 exit=0 成功结束。 */
     public final boolean ok;
+    /** 进程退出码；未执行/策略拒绝/异常时为 -1。 */
+    public final int exitCode;
     public final String stdout;
     public final String stderr;
     /** 失败原因；成功时为 null。 */
@@ -145,8 +147,9 @@ public final class PhoneUiSelector {
     /** 实际执行该命令的后端展示名；未执行时为空串。 */
     public final String backendName;
 
-    Exec(boolean ok, String stdout, String stderr, String error, String backendName) {
+    Exec(boolean ok, int exitCode, String stdout, String stderr, String error, String backendName) {
       this.ok = ok;
+      this.exitCode = exitCode;
       this.stdout = stdout == null ? "" : stdout;
       this.stderr = stderr == null ? "" : stderr;
       this.error = error;
@@ -154,7 +157,7 @@ public final class PhoneUiSelector {
     }
 
     static Exec failure(String message) {
-      return new Exec(false, "", "", message, "");
+      return new Exec(false, -1, "", "", message, "");
     }
   }
 
@@ -176,14 +179,14 @@ public final class PhoneUiSelector {
     long timeout = timeoutMs > 0 ? timeoutMs : ShellRequest.DEFAULT_TIMEOUT_MS;
     PhoneShellRunner.Output output = PhoneShellRunner.exec(registry, command, timeout);
     if (output.ok) {
-      return new Exec(true, output.stdout, output.stderr, null, output.channel);
+      return new Exec(true, output.exitCode, output.stdout, output.stderr, null, output.channel);
     }
     String error = output.note;
     if (error == null || error.trim().isEmpty()) {
       // 兜底：执行器未给说明时，至少给出退出码与命令。
       error = "命令失败（exit=" + output.exitCode + "）：" + command;
     }
-    return new Exec(false, output.stdout, output.stderr, error, output.channel);
+    return new Exec(false, output.exitCode, output.stdout, output.stderr, error, output.channel);
   }
 
   // =====================================================================================

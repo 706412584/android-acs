@@ -334,6 +334,68 @@ public final class AgentToolSettings implements ToolSettingsPort {
     }
   }
 
+  @Override
+  public boolean isVdArtifactPath(String path) {
+    java.io.File base = appContext.getExternalFilesDir(null);
+    if (base == null || path == null) return false;
+    try {
+      java.io.File file = new java.io.File(path);
+      java.io.File vd = new java.io.File(base, "vd").getCanonicalFile();
+      return file.isAbsolute()
+          && !java.nio.file.Files.isSymbolicLink(file.toPath())
+          && vd.equals(file.getCanonicalFile().getParentFile())
+          && file.getName().matches("frame-[0-9a-f]{8}\\.png");
+    } catch (java.io.IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  @Override
+  public boolean isVdRunnerSourcePath(String path) {
+    java.io.File base = appContext.getExternalFilesDir(null);
+    if (base == null || path == null) return false;
+    try {
+      java.io.File file = new java.io.File(path);
+      java.io.File vd = new java.io.File(base, "vd").getCanonicalFile();
+      return file.isAbsolute()
+          && !java.nio.file.Files.isSymbolicLink(file.toPath())
+          && vd.equals(file.getCanonicalFile().getParentFile())
+          && file.getName().equals("acs-vd.jar");
+    } catch (java.io.IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  private volatile String bundledVdRunnerDigest;
+
+  @Override
+  public boolean isVdRunnerDigest(String sha256) {
+    if (sha256 == null) return false;
+    String expected = bundledVdRunnerDigest;
+    if (expected == null) {
+      synchronized (this) {
+        expected = bundledVdRunnerDigest;
+        if (expected == null) {
+          try (java.io.InputStream input = appContext.getAssets().open("vd/acs-vd.jar")) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) > 0) {
+              digest.update(buffer, 0, read);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+            expected = hex.toString();
+            bundledVdRunnerDigest = expected;
+          } catch (java.io.IOException | java.security.NoSuchAlgorithmException | RuntimeException e) {
+            return false;
+          }
+        }
+      }
+    }
+    return expected.equalsIgnoreCase(sha256);
+  }
+
   public void setDangerousToolConfirmer(DangerousToolConfirmer confirmer) {
     this.confirmer = confirmer;
   }
