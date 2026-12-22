@@ -161,12 +161,10 @@ $token = Get-GiteeToken
 $headers = @{ Authorization = "token $token" }
 
 # ---------- 清理旧版本资产（腾 Gitee 附件配额） ----------
-# Gitee 仓库附件配额 1GB，而每个 CN 版本约占 280MB（两个 ABI 各 2 卷），
-# 3 个版本就撑满——实测 r12 发布时上传被拒「文件大小已超出仓库附件配额 1 GB」，
-# 手工删掉 r09 才通过。这里按 KeepReleases 自动保留最近 N 个版本。
-#
-# 删除是安全的：GitHub Release 保留全部 CN 整包（不分卷），
-# Gitee 历史资产没有任何引用方。
+# Gitee 仓库附件配额 1GB，每个新仓 CN 版本约 270MB（两个 ABI 各 2 卷），
+# 再加上旧仓（android-code-studio）遗留的 r40 附件约 256MB（r35 已删），只能保留
+# 最近 N 个新仓版本。这里按 KeepReleases 保留「本次版本向前数 N 个」新仓版本，且
+# 只删 android-acs-* 附件；旧仓 android-code-studio-* 不动（旧版清单仍指向 r40）。
 function Get-GiteeReleases([string]$repo) {
     $base = "https://gitee.com/api/v5/repos/$repo/releases"
     $all = @()
@@ -180,7 +178,12 @@ function Get-GiteeReleases([string]$repo) {
 }
 
 function Get-GiteeAttachments([string]$repo, $releaseId) {
-    return @(Invoke-RestMethod -Uri "https://gitee.com/api/v5/repos/$repo/releases/$releaseId/attach_files?access_token=$token" -Method Get)
+    # 注意：`@(Invoke-RestMethod ...)` 在函数里会把空数组（[]）包成一个对象返回，
+    # StrictMode 下游读 .name 会报「找不到属性 name」——必须先取回再判空。
+    $rows = Invoke-RestMethod -Uri "https://gitee.com/api/v5/repos/$repo/releases/$releaseId/attach_files?access_token=$token" -Method Get
+    if ($null -eq $rows) { return }
+    if ($rows -is [array] -and $rows.Count -eq 0) { return }
+    return $rows
 }
 
 function Remove-OldCnAssets([string]$repo, [string]$currentTag, [int]$keep, [bool]$dryRun) {
@@ -188,6 +191,40 @@ function Remove-OldCnAssets([string]$repo, [string]$currentTag, [int]$keep, [boo
         Write-Host '  KeepReleases=0：跳过清理（配额需自行盯）。'
         return
     }
+    $curMatch = [regex]::Match($currentTag, '^cn-v1\.0\.0\+gh\.r(\d+)$')
+    $curRev = if ($curMatch.Success) { [int]$curMatch.Groups[1].Value } else { -1 }
+    if ($curRev -lt 0) {
+        Write-Host '  无法解析版本号，跳过清理。'
+        return
+    }
+
+    # **已发布版本比本次新时一律不动**（防线必需：脚本的 APK 来源有两个，
+    # apk-staging 缺失时会退回 build/outputs/apk/release，那里可能残留旧版本产物；
+    # 实测 DryRun 选到过 r07，若无防线会把已发布版本当旧版删掉）。
+    # 新旧判断以清单 updater-cn.json 的 baseVersionName 为准，不能按全仓 tag 数字：
+    # Gitee 分卷仓里旧仓（android-code-studio）的 r12~r40 编号都比新仓 r02~r11 大，
+    # 按数字比较会永远触发「有更新版本」而跳过清理。
+    $publishedRev = -1
+    $manifestPath = Join-Path $repoRoot 'updater-cn.json'
+    if (Test-Path $manifestPath) {
+        try {
+            $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $pm = [regex]::Match([string]$manifest.baseVersionName, '^1\.0\.0\+gh\.r(\d+)$')
+            if ($pm.Success) { $publishedRev = [int]$pm.Groups[1].Value }
+        }
+        catch { }
+    }
+    if ($publishedRev -lt 0) {
+        Write-Warning '无法从 updater-cn.json 读取已发布版本，跳过清理以免误删。'
+        return
+    }
+    if ($publishedRev -gt $curRev) {
+        Write-Warning ("已发布版本 1.0.0+gh.r$('{0:D2}' -f $publishedRev) 比本次要发布的 $currentTag 更新——" +
+            '确认 APK 来源是否正确（apk-staging 缺失时会回退到 build/outputs/apk/release，' +
+            '该目录可能残留旧产物）。已跳过清理以免误删。')
+        return
+    }
+
     $releases = Get-GiteeReleases $repo
     # 只认版本发布（cn-v1.0.0+gh.rNN）。仓库里若混入别的 tag，一律不碰。
     $versioned = @()
@@ -201,42 +238,25 @@ function Remove-OldCnAssets([string]$repo, [string]$currentTag, [int]$keep, [boo
             }
         }
     }
-    $versioned = @($versioned | Sort-Object Rev -Descending)
 
-    $curMatch = [regex]::Match($currentTag, '^cn-v1\.0\.0\+gh\.r(\d+)$')
-    $curRev = if ($curMatch.Success) { [int]$curMatch.Groups[1].Value } else { -1 }
+    # 保留窗口 = 本次版本向前数 $keep 个（新仓编号连续）。不能对全仓 tag 数字排序
+    # 取前 N：旧仓 r12~r40 数字更大，会把新仓当前版本全删掉（r11 发布实测
+    # r02~r10 被清空）。
+    $keepRevs = @()
+    for ($i = 0; $i -lt $keep; $i++) { $keepRevs += ($curRev - $i) }
+    $keepTags = @($versioned | Where-Object { $keepRevs -contains $_.Rev } | ForEach-Object { $_.Tag })
 
-    # **比本次要发的版本更新的，一律不动**。
-    #
-    # 这条防线是必需的：脚本的 APK 来源有两个（apk-staging 优先，缺失时退回
-    # build/outputs/apk/release），而后者可能残留旧版本的产物。实测 DryRun 时
-    # 选中的是 r07（staging 已清、回退目录里留着 r07 的包），若无此防线，
-    # 清理逻辑会把已经发布过的 r10/r11 当成「旧版本」删掉。
-    $newer = @($versioned | Where-Object { $_.Rev -gt $curRev })
-    if ($newer.Count -gt 0) {
-        Write-Warning ("现有版本 $($newer.Tag -join '、') 比本次要发布的 $currentTag 更新——" +
-            '确认 APK 来源是否正确（apk-staging 缺失时会回退到 build/outputs/apk/release，' +
-            '该目录可能残留旧产物）。已跳过清理以免误删。')
-        return
-    }
-
-    # 保留集合：本次版本 + 次新的若干个，凑够 $keep 个。
-    $keepTags = @($currentTag)
-    foreach ($v in $versioned) {
-        if ($keepTags.Count -ge $keep) { break }
-        if ($keepTags -notcontains $v.Tag) { $keepTags += $v.Tag }
-    }
-
-    $toDelete = @($versioned | Where-Object { $keepTags -notcontains $_.Tag })
-    if ($toDelete.Count -eq 0) {
-        Write-Host "  无需清理（现有 $($versioned.Count) 个版本，保留：$($keepTags -join '、')）"
-        return
-    }
+    # 只删新仓附件（android-acs-*）。android-code-studio-* 是旧仓资产，旧版更新
+    # 清单 acs-mirror/updater-cn.json 仍指向 r40，不能动。
+    $toDelete = @($versioned | Where-Object { $keepRevs -notcontains $_.Rev })
+    $planned = 0
     foreach ($v in $toDelete) {
-        $assets = Get-GiteeAttachments $repo $v.Id
+        $assets = @(Get-GiteeAttachments $repo $v.Id | Where-Object { [string]$_.name -like 'android-acs-*' })
+        if ($assets.Count -eq 0) { continue }
+        $planned += $assets.Count
         $sum = 0
         foreach ($a in $assets) { $sum += [int64]($a.size) }
-        Write-Host "  清理旧版本 $($v.Tag)：$($assets.Count) 个附件，$([math]::Round($sum / 1MB, 1)) MB"
+        Write-Host "  清理旧版本 $($v.Tag)：$($assets.Count) 个新仓附件，$([math]::Round($sum / 1MB, 1)) MB"
         foreach ($a in $assets) {
             if ($dryRun) {
                 Write-Host "    [DryRun] 将删除 $($a.name)"
@@ -247,6 +267,9 @@ function Remove-OldCnAssets([string]$repo, [string]$currentTag, [int]$keep, [boo
                 Write-Host "    已删除 $($a.name)"
             }
         }
+    }
+    if ($planned -eq 0) {
+        Write-Host "  无需清理（保留：$($keepTags -join '、')）"
     }
 }
 

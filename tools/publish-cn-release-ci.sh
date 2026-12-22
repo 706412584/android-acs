@@ -60,41 +60,50 @@ else
   log "警告：未找到 aapt2，跳过 versionCode 校验（信任 workflow 注入值）"
 fi
 
-# ---------- 配额清理：删除较早版本的附件（保留最近 KEEP-1 个旧版 + 本次） ----------
-# 分卷仓混有旧仓编号的 release 壳（r09~r40，无附件）与新仓版本；壳不删（无成本），
-# 只对「能解析出编号且排不进保留窗口」的版本清空附件。GitHub 保留全部整包，
-# Gitee 历史分卷没有任何引用方，删除安全。
+# ---------- 配额清理：只清新仓版本（按本次版本号向前保留 KEEP_RELEASES 个） ----------
+# 分卷仓里还留着旧仓（android-code-studio）的 release：旧仓 r09~r41 与新仓编号
+# 重叠，r40 仍带旧版分卷附件（旧版 CN 清单 acs-mirror/updater-cn.json 指向它；
+# r35 已删）。因此清理必须满足两点：
+#   1. 保留窗口按「本次发布的版本号向前数」计算，不能对全仓 tag 数字排序——
+#      旧仓 r12~r40 的数字比新仓 r02~r11 大，按数字保留前 N 会把当前新版本全删掉
+#      （r11 发布时实测：r02~r10 附件被清空，正在广告的 r10 链接短暂 404）；
+#   2. 只删 `android-acs-*` 命名的附件（新仓）；`android-code-studio-*` 是旧仓
+#      资产，不动。壳 release 无附件成本，不删。
 # 注意：不能写成 `echo "$releases_json" | python3 - ... <<'PY'`——管道与 heredoc
 # 都重定向 stdin，heredoc 优先，脚本从 heredoc 读完后 json.load(sys.stdin) 只能
 # 读到空（r03 发布实测：Expecting value: char 0）。JSON 走环境变量，stdin 专供脚本。
-log "清理旧版本附件（保留 $KEEP_RELEASES 个版本）…"
+log "清理旧版本附件（保留 $KEEP_RELEASES 个新仓版本，从 $VERSION_NAME 向前数）…"
 releases_json=$(curl -sS --fail "${API}/repos/${CN_REPO}/releases?access_token=${GITEE_TOKEN}&per_page=100" || die "拉取 release 列表失败")
-to_clean=$(RELEASES_JSON="$releases_json" python3 - "$KEEP_RELEASES" <<'PY'
-import json, os, sys
+to_clean=$(RELEASES_JSON="$releases_json" python3 - "$KEEP_RELEASES" "$VERSION_NAME" <<'PY'
+import json, os, re, sys
 keep = int(sys.argv[1])
+m = re.search(r'\+gh\.r(\d+)$', sys.argv[2])
+if not m:
+    sys.exit('无法从 VERSION_NAME 解析修订号: ' + sys.argv[2])
+cur = int(m.group(1))
+keep_revs = set(range(max(cur - keep + 1, 0), cur + 1))
 rows = []
 for r in json.loads(os.environ['RELEASES_JSON']):
-    tag = r.get('tag_name', '')
-    if not tag.startswith('cn-v1.0.0+gh.r'):
+    mt = re.match(r'^cn-v1\.0\.0\+gh\.r(\d+)$', r.get('tag_name', ''))
+    if not mt:
         continue
-    try:
-        rev = int(tag.rsplit('r', 1)[-1])
-    except ValueError:
+    if int(mt.group(1)) in keep_revs:
         continue
-    rows.append((rev, r['id']))
-rows.sort(reverse=True)
-for rev, rid in rows[keep:]:
+    rows.append(r['id'])
+for rid in rows:
     print(rid)
 PY
 )
 for rid in $to_clean; do
+  # 只挑新仓附件（android-acs-*）；旧仓的 android-code-studio-* 不属于本次清理范围。
   attach_ids=$(curl -sS "${API}/repos/${CN_REPO}/releases/${rid}/attach_files?access_token=${GITEE_TOKEN}" \
-    | python3 -c "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin)))" 2>/dev/null || true)
+    | python3 -c "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin) if str(a.get('name','')).startswith('android-acs-')))" 2>/dev/null || true)
+  [ -n "$attach_ids" ] || continue
   for aid in $attach_ids; do
     curl -sS -X DELETE "${API}/repos/${CN_REPO}/releases/${rid}/attach_files/${aid}?access_token=${GITEE_TOKEN}" -o /dev/null \
       || log "警告：删附件 $aid 失败（继续）"
   done
-  log "release id=$rid 附件已清理"
+  log "release id=$rid 新仓附件已清理"
 done
 
 # ---------- 确保 release 存在 ----------
