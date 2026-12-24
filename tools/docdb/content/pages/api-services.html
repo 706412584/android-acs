@@ -6,7 +6,7 @@
 </head>
 <body>
   <h1>Plugin API: org.appdevforall.codeonthego.plugins.services</h1>
-  <p>20 source file(s), 101 type(s), 275 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
+  <p>21 source file(s), 113 type(s), 287 public member(s). Generated from <code>plugin-api/api/plugin-api.snapshot.txt</code>.</p>
   <p><a href="api-reference.html">All packages</a> &middot; <a href="index.html">Help index</a></p>
   <section class="api-file" id="capabilitystatus">
     <h2>CapabilityStatus</h2>
@@ -416,6 +416,7 @@
       <li><code>fun onFileSaved(file: File)</code></li>
       <li><code>fun onProjectClosed(projectDir: File)</code></li>
       <li><code>fun onProjectOpened(projectDir: File)</code></li>
+      <li><code>fun openEditorTab( pluginId: String, fragmentClassName: String, title: String, tabId: String? = null, file: File? = null, ): Boolean = false</code></li>
       <li><code>fun openFile(file: File): Boolean</code></li>
       <li><code>fun openFileAt( file: File, line: Int, column: Int, ): Boolean</code></li>
       <li><code>fun openPluginScreen( pluginId: String, fragmentClassName: String, title: String? = null, ): Boolean = false</code></li>
@@ -538,6 +539,39 @@
     <ul class="api-decls">
       <li><code>fun showTooltip( anchorView: View, category: String, tag: String, )</code></li>
       <li><code>fun showTooltip( anchorView: View, tag: String, )</code></li>
+    </ul>
+  </section>
+  <section class="api-file" id="ideubuntuservice">
+    <h2>IdeUbuntuService</h2>
+    <p class="api-source"><code>plugin-api/src/main/kotlin/org/appdevforall/codeonthego/plugins/services/IdeUbuntuService.kt</code></p>
+    <h3>Types</h3>
+    <ul class="api-decls">
+      <li><code>interface IdeUbuntuService {</code></li>
+      <li><code>data class Completed( val exitCode: Int, val stdout: String, val stderr: String, val stdoutTruncated: Boolean = false, val stderrTruncated: Boolean = false, ) : UbuntuCommandResult()</code></li>
+      <li><code>data class Failed( val reason: UbuntuFailure, val message: String, ) : UbuntuCommandResult()</code></li>
+      <li><code>data class Failed( val reason: UbuntuFailure, val message: String, val status: UbuntuServiceStatus? = null, ) : UbuntuServiceStartResult()</code></li>
+      <li><code>data class Started( val status: UbuntuServiceStatus, ) : UbuntuServiceStartResult()</code></li>
+      <li><code>data class TimedOut( val timeoutMs: Long, val stdout: String, val stderr: String, val stdoutTruncated: Boolean = false, val stderrTruncated: Boolean = false, ) : UbuntuCommandResult()</code></li>
+      <li><code>data class UbuntuLogs( val text: String, val truncated: Boolean = false, )</code></li>
+      <li><code>data class UbuntuServiceStatus( val id: String, val state: UbuntuServiceState, val pid: Int? = null, val port: Int? = null, val portReady: Boolean? = null, val lastError: String? = null, )</code></li>
+      <li><code>enum class UbuntuFailure {</code></li>
+      <li><code>enum class UbuntuServiceState {</code></li>
+      <li><code>sealed class UbuntuCommandResult {</code></li>
+      <li><code>sealed class UbuntuServiceStartResult {</code></li>
+    </ul>
+    <h3>Members</h3>
+    <ul class="api-decls">
+      <li><code>companion object {</code></li>
+      <li><code>const val DEFAULT_COMMAND_TIMEOUT_MS: Long = 60_000L</code></li>
+      <li><code>const val DEFAULT_LOG_LINES: Int = 200</code></li>
+      <li><code>const val DEFAULT_START_TIMEOUT_MS: Long = 12_000L</code></li>
+      <li><code>suspend fun isUbuntuReady(): Boolean</code></li>
+      <li><code>suspend fun list(): List&lt;UbuntuServiceStatus&gt;</code></li>
+      <li><code>suspend fun logs( id: String, maxLines: Int = DEFAULT_LOG_LINES, ): UbuntuLogs?</code></li>
+      <li><code>suspend fun runCommand( command: String, workingDirectory: String? = null, timeoutMs: Long = DEFAULT_COMMAND_TIMEOUT_MS, ): UbuntuCommandResult</code></li>
+      <li><code>suspend fun startService( id: String, command: String, workingDirectory: String? = null, port: Int? = null, timeoutMs: Long = DEFAULT_START_TIMEOUT_MS, ): UbuntuServiceStartResult</code></li>
+      <li><code>suspend fun status(id: String): UbuntuServiceStatus?</code></li>
+      <li><code>suspend fun stopService(id: String): UbuntuServiceStatus?</code></li>
     </ul>
   </section>
   <section class="api-file" id="quickbuild">
