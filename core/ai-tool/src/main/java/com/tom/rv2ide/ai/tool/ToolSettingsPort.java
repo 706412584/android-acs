@@ -51,12 +51,24 @@ public interface ToolSettingsPort {
    * shell 执行身份审计（ControlledShellBackend 的逐条命令确认）仍然生效；
    * unlimited 连这一层也跳过——普通身份的 shell 命令直接执行，不再弹窗。
    * 特权身份（root/shell）与含提权/破坏特征的命令仍会被硬性拒绝，
-   * unlimited 不是把安全策略整个关掉，而是关掉「每条命令问一次」。
+   * 除非用户另外显式开启 {@link #isPrivilegedUnrestricted()}；unlimited 不是把
+   * 安全策略整个关掉，而是关掉「每条命令问一次」。
    */
   String PERMISSION_UNLIMITED = "unlimited";
 
   /** 当前权限模式，取值为 {@link #PERMISSION_AUTO} / {@link #PERMISSION_CONFIRM} / {@link #PERMISSION_READONLY} / {@link #PERMISSION_UNLIMITED}。 */
   String getPermissionMode();
+
+  /**
+   * 是否彻底放开 Shizuku/root 特权后端（默认 false，危险开关）。
+   *
+   * <p>仅在 {@link #PERMISSION_UNLIMITED} 下生效：特权身份（uid 0 / 2000）跳过
+   * 确认与 {@code ShellSafetyPolicy} 命令白名单，允许任意命令；仍保留 uid 校验与
+   * 执行身份核对。默认实现返回 false，未接入该设置的调用方行为不变。
+   */
+  default boolean isPrivilegedUnrestricted() {
+    return false;
+  }
 
   /**
    * 模式级自动放行（破甲开关，仅红队/无限制模式）：跳过危险工具与 shell 执行的

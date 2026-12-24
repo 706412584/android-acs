@@ -18,8 +18,11 @@ final class ShellSafetyPolicyTest {
   private static class Settings implements ToolSettingsPort {
     int confirmations;
     boolean allow = true;
+    String permissionMode = PERMISSION_AUTO;
+    boolean privilegedUnrestricted = false;
     Runnable duringApproval = () -> {};
-    @Override public String getPermissionMode() { return PERMISSION_AUTO; }
+    @Override public String getPermissionMode() { return permissionMode; }
+    @Override public boolean isPrivilegedUnrestricted() { return privilegedUnrestricted; }
     @Override public boolean areDangerousToolsConfirmed() { return true; }
     @Override public boolean hasDangerousToolRule(String key) { return true; }
     @Override public boolean isUserApplication(String pkg) { return "com.example.app".equals(pkg); }
@@ -67,6 +70,13 @@ final class ShellSafetyPolicyTest {
   private ToolContext context(Settings settings, ToolExecutionAuditPort audit, AtomicBoolean cancelled) {
     return ToolContext.builder().homePath("/w").conversationId("c").settings(settings)
         .executionScope(ToolExecutionScope.forRun("c", audit, cancelled::get).child("call", "test_tool")).build();
+  }
+
+  private static Process shell(String script) throws IOException {
+    boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
+    return windows
+        ? new ProcessBuilder("cmd", "/c", script).start()
+        : new ProcessBuilder("/bin/sh", "-c", script).start();
   }
 
   @Test void rootOnlyAcceptsCompletePositiveGrammar() {
@@ -337,5 +347,150 @@ final class ShellSafetyPolicyTest {
       assertEquals(ShellSafetyPolicy.Tier.DENY,
           ShellSafetyPolicy.classify(denied, 2000, settings).tier, denied);
     }
+  }
+
+  @Test void privilegedUnrestrictedBypassesWhitelistOnlyInUnlimitedMode() {
+    Settings settings = new Settings();
+    settings.privilegedUnrestricted = true;
+    // 非 unlimited 模式不生效。
+    assertEquals(ShellSafetyPolicy.Tier.DENY,
+        ShellSafetyPolicy.classify("sh -c id", 2000, settings).tier);
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    for (int uid : new int[] {0, 2000}) {
+      for (String command : List.of("sh -c id", "su -c id", "pm list packages", "reboot",
+          "dd if=/tmp/x of=/dev/block/sda", "id; id", "id | cat", "rm -rf /system")) {
+        var decision = ShellSafetyPolicy.classify(command, uid, settings);
+        assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE, decision.tier, command);
+        assertEquals(command, decision.command);
+      }
+    }
+    // 仅放开 uid 0/2000；非特权身份与非法 uid 仍走原规则。
+    assertEquals(ShellSafetyPolicy.Tier.DENY,
+        ShellSafetyPolicy.classify("su -c id", 10123, settings).tier);
+    assertEquals(ShellSafetyPolicy.Tier.DENY,
+        ShellSafetyPolicy.classify("id", -1, settings).tier);
+  }
+
+  @Test void privilegedUnrestrictedSkipsConfirmationStdinAndFileChecks() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    settings.privilegedUnrestricted = true;
+    Backend backend = new Backend(2000);
+    List<ToolExecutionAuditPort.Event> events = new ArrayList<>();
+    ControlledShellBackend controlled = new ControlledShellBackend(backend,
+        context(settings, events::add, new AtomicBoolean()));
+    String command = "sh -c 'id; rm -rf /data/local/tmp/x'";
+    var result = controlled.execute(new ShellRequest(command, "/w", 1000, null), null);
+    assertTrue(result.isSuccess());
+    assertEquals(1, backend.executions);
+    assertEquals(0, settings.confirmations);
+    assertTrue(events.stream().anyMatch(e ->
+        e.getStage() == ToolExecutionAuditPort.Stage.APPROVED
+            && e.getDetails().optString("reason", "").contains("彻底放开")));
+
+    var withStdin = controlled.execute(
+        new ShellRequest("sh", "/w", 1000, "su -c id"), null);
+    assertTrue(withStdin.isSuccess());
+    assertEquals(2, backend.executions);
+    assertEquals(0, settings.confirmations);
+  }
+
+  @Test void privilegedUnrestrictedOffStillRequiresConfirmationForPrivilegedCommands() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    Backend backend = new Backend(2000);
+    ControlledShellBackend controlled = new ControlledShellBackend(backend,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var result = controlled.execute(
+        new ShellRequest("pm clear com.example.app", "/w", 1000, null), null);
+    assertTrue(result.isSuccess());
+    assertEquals(1, backend.executions);
+    assertEquals(1, settings.confirmations);
+  }
+
+  @Test void privilegedUnrestrictedSkipsRootIdentityProbeConfirmation() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    settings.privilegedUnrestricted = true;
+    RootShellBackend root = new RootShellBackend(
+        List.of("/fake/su"),
+        (argv, cwd, stdin) -> shell("echo 0"),
+        5_000L, 60_000L, 10_000L);
+    ControlledShellBackend controlled = new ControlledShellBackend(root,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var result = controlled.execute(new ShellRequest("pm list packages", "/w", 1000, null), null);
+    assertTrue(result.isSuccess());
+    assertEquals(0, settings.confirmations);
+  }
+
+  @Test void privilegedUnrestrictedStillFailsWhenRootIdentityProbeFails() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    settings.privilegedUnrestricted = true;
+    RootShellBackend root = new RootShellBackend(
+        List.of("/fake/su"),
+        (argv, cwd, stdin) -> shell("echo 2000"),
+        5_000L, 60_000L, 10_000L);
+    ControlledShellBackend controlled = new ControlledShellBackend(root,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var result = controlled.execute(new ShellRequest("id", "/w", 1000, null), null);
+    assertFalse(result.isSuccess());
+    assertEquals(0, settings.confirmations);
+  }
+
+  @Test void rootIdentityProbeStillConfirmsWithoutUnrestrictedSwitch() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    RootShellBackend root = new RootShellBackend(
+        List.of("/fake/su"),
+        (argv, cwd, stdin) -> shell("echo 0"),
+        5_000L, 60_000L, 10_000L);
+    ControlledShellBackend controlled = new ControlledShellBackend(root,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var result = controlled.execute(new ShellRequest("id", "/w", 1000, null), null);
+    assertTrue(result.isSuccess());
+    assertEquals(1, settings.confirmations);
+  }
+
+  @Test void restrictedRunDoesNotInheritPrivilegedUnrestricted() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    settings.privilegedUnrestricted = true;
+    RunToolSettings restricted = new RunToolSettings(settings, null, true);
+    assertFalse(restricted.isPrivilegedUnrestricted());
+    assertEquals(ToolSettingsPort.PERMISSION_CONFIRM, restricted.getPermissionMode());
+    assertEquals(ShellSafetyPolicy.Tier.DENY,
+        ShellSafetyPolicy.classify("sh -c id", 2000, restricted).tier);
+    RunToolSettings open = new RunToolSettings(settings, null, false);
+    assertTrue(open.isPrivilegedUnrestricted());
+    assertEquals(ShellSafetyPolicy.Tier.CONFIRM_ONCE,
+        ShellSafetyPolicy.classify("sh -c id", 2000, open).tier);
+  }
+
+  @Test void autoApprovalIsRevokedWhenPolicyTightensBeforeDispatch() {
+    Settings settings = new Settings();
+    settings.permissionMode = ToolSettingsPort.PERMISSION_UNLIMITED;
+    settings.privilegedUnrestricted = true;
+    Backend backend = new Backend(2000);
+    ControlledShellBackend controlled = new ControlledShellBackend(backend,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var ticket = controlled.prepare(
+        new ShellRequest("pm clear com.example.app", "/w", 1000, null));
+    settings.privilegedUnrestricted = false;
+    assertThrows(SecurityException.class, () -> ticket.execute(null, null));
+    assertEquals(0, backend.executions);
+    assertEquals(0, settings.confirmations);
+
+    // 无限制模式下普通身份自动放行的命令，执行前切回逐次确认同样必须拒绝。
+    settings.privilegedUnrestricted = false;
+    Backend normal = new Backend(10234);
+    ControlledShellBackend normalControlled = new ControlledShellBackend(normal,
+        context(settings, event -> {}, new AtomicBoolean()));
+    var normalTicket = normalControlled.prepare(
+        new ShellRequest("python app.py", "/w", 1000, null));
+    settings.permissionMode = ToolSettingsPort.PERMISSION_CONFIRM;
+    assertThrows(SecurityException.class, () -> normalTicket.execute(null, null));
+    assertEquals(0, normal.executions);
+    assertEquals(0, settings.confirmations);
   }
 }

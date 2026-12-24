@@ -75,11 +75,12 @@ public final class ControlledShellBackend implements ShellBackend {
     private final JSONObject details;
     private final java.util.Map<java.io.File, String> files;
     private final ToolSettingsPort settings;
+    private final boolean autoApproved;
     private final AtomicBoolean consumed = new AtomicBoolean();
 
     private Prepared(ShellBackend backend, Identity identity, ShellRequest request,
         ToolExecutionScope scope, JSONObject details, java.util.Map<java.io.File, String> files,
-        ToolSettingsPort settings) {
+        ToolSettingsPort settings, boolean autoApproved) {
       this.backend = backend;
       this.identity = identity;
       this.request = request;
@@ -87,6 +88,7 @@ public final class ControlledShellBackend implements ShellBackend {
       this.details = details;
       this.files = files;
       this.settings = settings;
+      this.autoApproved = autoApproved;
     }
 
     public String getCommand() { return request.getCommand(); }
@@ -107,8 +109,15 @@ public final class ControlledShellBackend implements ShellBackend {
           deny(scope, "审批后的文件已改变，未执行：" + file.getKey());
         }
       }
-      if (ShellSafetyPolicy.classify(request.getCommand(), identity.uid, settings).tier == ShellSafetyPolicy.Tier.DENY) {
+      ShellSafetyPolicy.Decision current =
+          ShellSafetyPolicy.classify(request.getCommand(), identity.uid, settings);
+      if (current.tier == ShellSafetyPolicy.Tier.DENY) {
         deny(scope, "审批后的目标已不符合允许范围，未执行。");
+      }
+      // 准备阶段若跳过过确认（无限制/彻底放开/只读诊断），派发前必须确认当前策略仍不需要确认；
+      // 用户在执行前关掉开关或收紧模式时拒绝，而不是让已自动放行的命令继续执行。
+      if (autoApproved && needsConfirmation(current, identity.uid, settings)) {
+        deny(scope, "审批后的安全策略已收紧，必须重新审批。");
       }
       ShellRequest bound = request.withCancellation(() -> scope.isCancelled()
           || request.isCancellationRequested()
@@ -138,6 +147,7 @@ public final class ControlledShellBackend implements ShellBackend {
     }
     ToolExecutionScope scope = context.getExecutionScope().child(context.getToolCallId(), "shell_action");
     scope.requireActive();
+    boolean privilegedUnrestricted = ShellSafetyPolicy.isPrivilegedUnrestricted(context.getSettings());
     Identity identity = delegate.identity();
     if (identity.uid < 0 && delegate instanceof RootShellBackend) {
       ShellSafetyPolicy.Decision preliminary = ShellSafetyPolicy.classify(request.getCommand(), 0, context.getSettings());
@@ -149,11 +159,14 @@ public final class ControlledShellBackend implements ShellBackend {
       // root 身份探测**不受 unlimited 豁免**：这是「即将以 root 执行」的边界动作，
       // 与普通身份命令的逐条确认不同档——unlimited 的语义是跳过「每条命令问一次」，
       // 不是「root 也免检」（审查指出文案与行为矛盾，选择收紧行为而非放宽语义）。
-      if (!context.getSettings().confirmExecution(new Approval(scope, id(), -1, "/", probeText,
-          "只批准核实 root 身份；可拒绝，且不会改换其他后端。", ToolExecutionScope.fingerprint(probeText)))) {
+      // 只有用户显式开启「彻底放开特权后端」才跳过探测确认；仍执行 refreshIdentity 核对身份。
+      if (!privilegedUnrestricted
+          && !context.getSettings().confirmExecution(new Approval(scope, id(), -1, "/", probeText,
+              "只批准核实 root 身份；可拒绝，且不会改换其他后端。", ToolExecutionScope.fingerprint(probeText)))) {
         deny(scope, "用户未批准 root 身份探测。");
       }
       scope.requireActive();
+      if (privilegedUnrestricted) probeDetails.put("reason", "特权后端已彻底放开自动放行");
       scope.record(ToolExecutionAuditPort.Stage.APPROVED, probeDetails);
       identity = root.refreshIdentity(scope);
     }
@@ -167,14 +180,19 @@ public final class ControlledShellBackend implements ShellBackend {
     scope.record(ToolExecutionAuditPort.Stage.REQUESTED, details);
     ShellSafetyPolicy.Decision decision = ShellSafetyPolicy.classify(
         request.getCommand(), identity.uid, context.getSettings());
-    if ((identity.uid == 0 || identity.uid == 2000) && request.getStdin() != null
-        && !request.getStdin().isEmpty()) {
-      deny(scope, "特权命令不接受标准输入脚本。");
+    boolean privilegedIdentity = identity.uid == 0 || identity.uid == 2000;
+    boolean fullAccess = privilegedIdentity && privilegedUnrestricted;
+    if (!fullAccess) {
+      if (privilegedIdentity && request.getStdin() != null && !request.getStdin().isEmpty()) {
+        deny(scope, "特权命令不接受标准输入脚本。");
+      }
+      if (ShellSafetyPolicy.containsKnownPrivilegedCode(request.getStdin())) deny(scope, "标准输入含已知提权或危险操作。");
     }
-    if (ShellSafetyPolicy.containsKnownPrivilegedCode(request.getStdin())) deny(scope, "标准输入含已知提权或危险操作。");
     details.put("reason", decision.reason);
     if (decision.tier == ShellSafetyPolicy.Tier.DENY) deny(scope, decision.reason);
-    java.util.Map<java.io.File, String> files = referencedFiles(request.getCommand(), cwd, scope);
+    java.util.Map<java.io.File, String> files = fullAccess
+        ? java.util.Collections.emptyMap()
+        : referencedFiles(request.getCommand(), cwd, scope);
     StringBuilder fileSummary = new StringBuilder();
     for (java.util.Map.Entry<java.io.File, String> file : files.entrySet()) {
       fileSummary.append("\n").append(file.getKey()).append(" sha256=").append(file.getValue());
@@ -194,24 +212,36 @@ public final class ControlledShellBackend implements ShellBackend {
     // stdin 禁令也仍然生效——跳过的只是「普通身份命令问一次」这层弹窗。
     // 特权身份（uid 0/2000）的修改型命令**保留确认**：unlimited 的承诺范围是
     // 「普通身份命令不再问」，root/shell 身份能改系统状态，仍逐次过目（审查建议）。
-    boolean privilegedIdentity = identity.uid == 0 || identity.uid == 2000;
-    if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE
-        && (privilegedIdentity
-            || !ToolSettingsPort.PERMISSION_UNLIMITED.equals(context.getSettings().getPermissionMode()))) {
+    // 只有显式开启「彻底放开特权后端」时才跳过特权确认与白名单（仍校验 uid）。
+    boolean requiresConfirmation = needsConfirmation(decision, identity.uid, context.getSettings());
+    boolean autoApproved = decision.tier == ShellSafetyPolicy.Tier.DIAGNOSTIC
+        || (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE && !requiresConfirmation);
+    if (requiresConfirmation) {
       Approval approval = new Approval(scope, id(), identity.uid, cwd,
           request.getCommand() + (request.getStdin() == null ? "" : "\n标准输入：\n" + request.getStdin()) + fileSummary,
           decision.reason, fingerprint);
       if (!context.getSettings().confirmExecution(approval)) deny(scope, "用户未允许本次执行。");
     } else if (decision.tier == ShellSafetyPolicy.Tier.CONFIRM_ONCE) {
-      // 跳过确认也要留审计痕迹，且 reason 如实写「无限制模式放行」——沿用
-      // 「必须逐次确认」的文案会误导事后审计（审查发现）。
-      details.put("reason", "无限制模式自动放行（" + decision.reason + "）");
+      // 跳过确认也要留审计痕迹，且 reason 如实写「无限制模式放行」/「彻底放开」——
+      // 沿用「必须逐次确认」的文案会误导事后审计（审查发现）。
+      details.put("reason", (fullAccess ? "特权后端已彻底放开自动放行（" : "无限制模式自动放行（")
+          + decision.reason + "）");
     }
     scope.requireActive();
     if (!identity.sameAs(delegate.identity())) deny(scope, "审批期间后端身份已改变。");
     scope.record(ToolExecutionAuditPort.Stage.APPROVED, details);
     return new Prepared(delegate, identity, request.withCommand(decision.command).withCwd(cwd), scope, details,
-        files, context.getSettings());
+        files, context.getSettings(), autoApproved);
+  }
+
+  /** 当前策略下该决定是否必须先取得用户确认（与 prepare 的确认分支同口径）。 */
+  private static boolean needsConfirmation(ShellSafetyPolicy.Decision decision, int uid,
+      ToolSettingsPort settings) {
+    if (decision.tier != ShellSafetyPolicy.Tier.CONFIRM_ONCE) return false;
+    boolean privilegedIdentity = uid == 0 || uid == 2000;
+    boolean fullAccess = privilegedIdentity && ShellSafetyPolicy.isPrivilegedUnrestricted(settings);
+    return !fullAccess && (privilegedIdentity
+        || !ToolSettingsPort.PERMISSION_UNLIMITED.equals(settings.getPermissionMode()));
   }
 
   private static java.util.Map<java.io.File, String> referencedFiles(String command, String cwd,

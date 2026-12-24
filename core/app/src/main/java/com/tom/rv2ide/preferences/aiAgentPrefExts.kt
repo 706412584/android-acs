@@ -212,6 +212,7 @@ private class ToolsActionOptions(
     addPreference(ChatModePreference())
     addPreference(WorkStylePreference())
     addPreference(PermissionModePreference())
+    addPreference(PrivilegedUnrestrictedSwitch())
     addPreference(NewSessionPermissionPreference())
     addPreference(AuthorizedToolsPreference())
     addPreference(HardcoreModeSwitch())
@@ -1710,6 +1711,58 @@ private class PermissionModePreference(
         .setNegativeButton(android.R.string.cancel, null)
         .show()
     return true
+  }
+}
+
+/**
+ * 「彻底放开 Shizuku/root 后端」开关（默认关，仅「无限制」模式生效）。
+ *
+ * <p>开启后特权身份（uid 0/2000）命令跳过确认与 ShellSafetyPolicy 白名单，允许任意命令
+ * （仅保留 uid 校验与执行身份核对）。高风险开关：开启时弹二次确认，未确认前保持关闭。
+ */
+@Parcelize
+private class PrivilegedUnrestrictedSwitch(
+    override val key: String = AgentToolSettings.KEY_PRIVILEGED_UNRESTRICTED,
+    override val title: Int = R.string.ai_agent_privileged_unrestricted_title,
+    override val summary: Int? = R.string.ai_agent_privileged_unrestricted_summary,
+) : BasePreference() {
+
+  override fun onCreatePreference(context: Context): Preference {
+    return androidx.preference.SwitchPreference(context).apply {
+      key = AgentToolSettings.KEY_PRIVILEGED_UNRESTRICTED
+      title = context.getString(R.string.ai_agent_privileged_unrestricted_title)
+      summary = context.getString(R.string.ai_agent_privileged_unrestricted_summary)
+      isChecked =
+          agentPrefs(context).getBoolean(AgentToolSettings.KEY_PRIVILEGED_UNRESTRICTED, false)
+      isPersistent = false
+    }
+  }
+
+  override fun onPreferenceChanged(preference: Preference, newValue: Any?): Boolean {
+    val enabled = newValue as? Boolean ?: false
+    if (!enabled) {
+      agentPrefs(preference.context)
+          .edit()
+          .putBoolean(AgentToolSettings.KEY_PRIVILEGED_UNRESTRICTED, false)
+          .apply()
+      return true
+    }
+    val switch = preference as? androidx.preference.TwoStatePreference
+    MaterialAlertDialogBuilder(preference.context)
+        .setTitle(R.string.ai_agent_privileged_unrestricted_title)
+        .setMessage(R.string.ai_agent_privileged_unrestricted_confirm)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+          agentPrefs(preference.context)
+              .edit()
+              .putBoolean(AgentToolSettings.KEY_PRIVILEGED_UNRESTRICTED, true)
+              .apply()
+          switch?.isChecked = true
+        }
+        .setNegativeButton(android.R.string.cancel) { _, _ -> switch?.isChecked = false }
+        .setOnCancelListener { switch?.isChecked = false }
+        .show()
+    // 未确认前不改变偏好，也不让 AndroidX 自行持久化开关状态。
+    return false
   }
 }
 

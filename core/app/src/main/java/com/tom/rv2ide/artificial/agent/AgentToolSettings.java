@@ -53,6 +53,14 @@ public final class AgentToolSettings implements ToolSettingsPort {
   /** 权限模式键。 */
   public static final String KEY_PERMISSION_MODE = "permission_mode";
 
+  /**
+   * 彻底放开 Shizuku/root 特权后端键（默认关，仅「无限制」模式生效）。
+   *
+   * <p>开启后特权身份（uid 0/2000）跳过确认与 ShellSafetyPolicy 白名单，允许任意命令，
+   * 仅保留 uid 校验与执行身份核对。高风险开关，设置页开启前需要二次确认。
+   */
+  public static final String KEY_PRIVILEGED_UNRESTRICTED = "privileged_unrestricted";
+
   /** shell 后端键。 */
   public static final String KEY_SHELL_BACKEND = "shell_backend";
 
@@ -723,6 +731,16 @@ public final class AgentToolSettings implements ToolSettingsPort {
         || PERMISSION_UNLIMITED.equals(mode)) {
       prefs.edit().putString(KEY_PERMISSION_MODE, mode).apply();
     }
+  }
+
+  @Override
+  public boolean isPrivilegedUnrestricted() {
+    return prefs.getBoolean(KEY_PRIVILEGED_UNRESTRICTED, false);
+  }
+
+  /** 设置是否彻底放开 Shizuku/root 特权后端（默认关）。 */
+  public void setPrivilegedUnrestricted(boolean enabled) {
+    prefs.edit().putBoolean(KEY_PRIVILEGED_UNRESTRICTED, enabled).apply();
   }
 
   @Override

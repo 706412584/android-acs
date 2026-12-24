@@ -41,6 +41,10 @@ public final class RunToolSettings implements ToolSettingsPort {
 
   @Override public boolean isAutoApprovalEnabled() { return autoApproval; }
   @Override public boolean areReadCapsRaised() { return readCapsRaised; }
+  @Override public boolean isPrivilegedUnrestricted() {
+    // 每次运行可以收紧确认，但不能把彻底放开特权后端的开关意外漏给受限运行。
+    return !requireConfirmation && delegate.isPrivilegedUnrestricted();
+  }
 
   @Override public boolean allowsTool(String name) {
     return (allowedTools == null || allowedTools.contains(name)) && delegate.allowsTool(name)

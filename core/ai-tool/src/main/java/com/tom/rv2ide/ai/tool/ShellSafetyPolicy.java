@@ -62,8 +62,19 @@ public final class ShellSafetyPolicy {
     return code != null && (ELEVATION.matcher(code).find() || DESTRUCTIVE.matcher(code).find());
   }
 
+  /** 是否已彻底放开 Shizuku/root 特权后端（仅在 unlimited 模式下生效）。 */
+  public static boolean isPrivilegedUnrestricted(ToolSettingsPort settings) {
+    return settings != null
+        && settings.isPrivilegedUnrestricted()
+        && ToolSettingsPort.PERMISSION_UNLIMITED.equals(settings.getPermissionMode());
+  }
+
   public static Decision classify(String command, int uid, ToolSettingsPort settings) {
     if (uid < 0) return deny("无法核实实际执行 UID，拒绝执行。");
+    if ((uid == 0 || uid == 2000) && isPrivilegedUnrestricted(settings)) {
+      return new Decision(Tier.CONFIRM_ONCE,
+          "特权后端已彻底放开：跳过命令白名单与确认（仅校验 UID）。", command);
+    }
     Decision vdLaunch = classifyVdLaunch(command, uid, settings);
     if (vdLaunch != null) return vdLaunch;
     Decision suProbe = classifySuProbe(command, uid);

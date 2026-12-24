@@ -45,6 +45,7 @@
 - **自动压缩熔断在 `AutoCompactGuard`**（编排层按会话持有，跨用户回合共享）：连续失败 3 次（失败或 ineffective——压缩后消息体量仍 ≥ 阈值）后跳过自动压缩并提示一次；rapid-refill 连续 3 次（压缩后首次响应 usage ≥ 触发阈值 75%，且 <3 轮又回阈值）结束本轮并重置链。入口 `maybeCompact` 的「尝试过」（含失败）也要传给 session 做初始冷却，否则同一段历史会在循环首轮立刻再摘要一次。
 - **服务商硬上限记忆在 `ProviderContextLimits`**：只在超限重试被接受后写入 `files/ai/provider-context-limits.json`（key 为 baseUrl+model 的 sha256、7 天 TTL、min 合并、原子替换）；`ConversationCompaction.contextSizeOf` 取 min(配置窗口, 已学上限)，`contextManager.setContextSize` 让当前运行立即跟随。
 - **自动压缩阈值与保留预算对齐 cc-haha**：`ConversationCompaction.autoCompactThreshold(contextSize)` = `effective(contextSize − min(20000, 25%)) − min(13000, effective/3)`（1M 窗口 → 967000，小窗口按比例缩缓冲），入口 `maybeCompact`、`TokenUsageTracker.shouldHardCompact`、`RunContextManager.exceedsCompactTrigger`、`AgentSession.compactTriggerPoint` 共用；压缩保留预算改为 `compactKeepBudget(config)`（手动/自动共用，大窗口上限 8192），自动压缩不再只压到阈值附近（旧行为 800K 只降到 600–700K），而是和手动一样降到约 10–20K。
+- **「无限制」不等于放开特权后端**：`PERMISSION_UNLIMITED` 只跳过普通身份命令的确认弹窗；uid 0/2000 仍受 `ShellSafetyPolicy` 白名单约束。彻底放开是独立危险开关 `KEY_PRIVILEGED_UNRESTRICTED`（默认关，仅 unlimited 生效），开启后跳过白名单、确认、特权 stdin 与脚本检查，仍校验 UID 与执行身份；`RunToolSettings` 在 `requireConfirmation` 时不继承它。
 
 ## 测试
 

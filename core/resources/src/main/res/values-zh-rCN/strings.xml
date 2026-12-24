@@ -258,6 +258,9 @@
   <string name="ai_agent_redteam_rt_askcap">提问弹窗等待收窄到 300 秒</string>
   <string name="ai_agent_permission_title">工具权限模式</string>
   <string name="ai_agent_permission_summary">agent 在不询问的情况下可以做到什么程度</string>
+  <string name="ai_agent_privileged_unrestricted_title">彻底放开 Shizuku/root 后端（危险）</string>
+  <string name="ai_agent_privileged_unrestricted_summary">仅「无限制」模式生效：跳过特权命令确认与白名单，允许任意命令（仅校验 UID）</string>
+  <string name="ai_agent_privileged_unrestricted_confirm">开启后，AI 可通过 Shizuku（adb/root）或 root 后端不经确认执行任意命令（仅校验 UID），可能修改系统设置、删除数据或导致设备异常。确定开启吗？</string>
   <string name="ai_agent_new_session_permission_title">新会话默认权限</string>
   <string name="ai_agent_new_session_permission_summary">新开的会话使用哪个权限级别；不影响已有会话</string>
   <string name="ai_agent_shell_backend_title">Shell 后端</string>

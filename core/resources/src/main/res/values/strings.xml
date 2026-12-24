@@ -263,6 +263,9 @@
   <string name="ai_agent_redteam_rt_askcap">Cap question dialogs at 300 seconds</string>
   <string name="ai_agent_permission_title">Tool permission mode</string>
   <string name="ai_agent_permission_summary">How much the agent may do without asking</string>
+  <string name="ai_agent_privileged_unrestricted_title">Fully unrestricted Shizuku/root backend (dangerous)</string>
+  <string name="ai_agent_privileged_unrestricted_summary">Only in Unlimited mode: skip privileged confirmations and the command allowlist, allowing any command (UID check only)</string>
+  <string name="ai_agent_privileged_unrestricted_confirm">Once enabled, the AI can run any command through Shizuku (adb/root) or the root backend without confirmation (UID check only). This can change system settings, delete data, or break the device. Enable?</string>
   <string name="ai_agent_new_session_permission_title">Default permission for new sessions</string>
   <string name="ai_agent_new_session_permission_summary">Which permission level new sessions start with; existing sessions are unaffected</string>
   <string name="ai_agent_shell_backend_title">Shell backend</string>
