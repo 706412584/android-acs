@@ -1067,12 +1067,12 @@ public final class AgentSession {
     }
   }
 
-  /** 触发压缩的 token 阈值（上下文窗口 × 触发比例）；窗口未知时返回 0。 */
+  /** 触发压缩的 token 阈值（对齐 cc-haha 自动压缩阈值）；窗口未知时返回 0。 */
   private static int compactTriggerPoint(RunContextManager contextManager) {
     int contextSize = contextManager.contextSize();
     return contextSize <= 0
         ? 0
-        : (int) (contextSize * com.tom.rv2ide.ai.agent.context.TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+        : ConversationCompaction.autoCompactThreshold(contextSize);
   }
 
   private MidRunResult tryCompactMidRun(

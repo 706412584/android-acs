@@ -415,9 +415,10 @@ final class ConversationCompactionTest {
 
   @Test
   void historyBudgetSubtractsOverheadAndOutputReserve() {
-    // 100000 * 0.8 = 80000；再扣 overhead 1000 与输出预留 8192
+    // 100000 窗口 → cc-haha 触发阈值 67000（摘要预留 20k + 缓冲 13k）；
+    // 再扣 overhead 1000 与输出预留 8192
     assertEquals(
-        80_000 - 1_000 - ConversationCompaction.RESERVE_OUTPUT_TOKENS,
+        67_000 - 1_000 - ConversationCompaction.RESERVE_OUTPUT_TOKENS,
         ConversationCompaction.historyBudget(configWithContext(100_000), 1_000));
   }
 
@@ -434,8 +435,96 @@ final class ConversationCompactionTest {
   @Test
   void negativeOverheadIsTreatedAsZero() {
     assertEquals(
-        80_000 - ConversationCompaction.RESERVE_OUTPUT_TOKENS,
+        67_000 - ConversationCompaction.RESERVE_OUTPUT_TOKENS,
         ConversationCompaction.historyBudget(configWithContext(100_000), -5_000));
+  }
+
+  @Test
+  void autoCompactThresholdMatchesCcHahaForDifferentContextWindows() {
+    assertEquals(0, ConversationCompaction.autoCompactThreshold(0));
+    // 小窗口：摘要预留最多 25%，缓冲最多 effective/3
+    assertEquals(8_000, ConversationCompaction.autoCompactThreshold(16_000));
+    assertEquals(16_000, ConversationCompaction.autoCompactThreshold(32_000));
+    assertEquals(67_000, ConversationCompaction.autoCompactThreshold(100_000));
+    // 1M 窗口与 cc-haha 测试固定值一致（967000）
+    assertEquals(967_000, ConversationCompaction.autoCompactThreshold(1_000_000));
+  }
+
+  @Test
+  void compactKeepBudgetMatchesManualAndStaysBounded() {
+    assertEquals(
+        ConversationCompaction.COMPACT_KEEP_TOKENS,
+        ConversationCompaction.compactKeepBudget(configWithContext(1_000_000)));
+    assertEquals(
+        ConversationCompaction.COMPACT_KEEP_TOKENS,
+        ConversationCompaction.compactKeepBudget(configWithContext(200_000)));
+    assertEquals(
+        ConversationCompaction.COMPACT_KEEP_TOKENS,
+        ConversationCompaction.compactKeepBudget(null));
+    // 小窗口按触发前历史预算的四分之一收缩，避免再次立刻超限。
+    ModelConfig small = configWithContext(20_000);
+    int expected =
+        Math.max(
+            1,
+            Math.min(
+                ConversationCompaction.historyBudget(small, 0) / 4,
+                ConversationCompaction.COMPACT_KEEP_TOKENS));
+    assertEquals(expected, ConversationCompaction.compactKeepBudget(small));
+    assertTrue(expected < ConversationCompaction.COMPACT_KEEP_TOKENS);
+  }
+
+  @Test
+  void autoCompactKeepBudgetSummarizesAlmostAllHistory(@TempDir Path dir) throws IOException {
+    ConversationLog log = logAt(dir);
+    // 每条约 2000 token；30 条约 60K token。
+    for (int i = 0; i < 30; i++) {
+      log.append(UserMessageEntry.create(null, T0 + i, "历史" + i + "汉".repeat(2_000)));
+    }
+    ModelConfig bigWindow = configWithContext(1_000_000);
+    int keepBudget = ConversationCompaction.compactKeepBudget(bigWindow);
+
+    ConversationCompaction.Selection selection =
+        ConversationCompaction.select(log.readAll(), keepBudget);
+
+    assertFalse(selection.isEmpty());
+    // 只保留预算内的少量近期消息，其余全部进入摘要段（不再像旧的阈值预算那样
+    // 在大窗口下只压掉一小段、压完仍占 600-700K）。
+    assertTrue(TokenEstimator.estimate(selection.getMessages()) > 50_000);
+    int kept = 0;
+    int all = log.readAll().size();
+    for (ConversationLog.EntryLocation location : log.readAll()) {
+      if (location.getOrdinal() > selection.getUpToOrdinal()) kept++;
+    }
+    assertEquals(all, kept + selection.getMessages().size());
+  }
+
+  @Test
+  void autoCompactAtCcHahaThresholdShrinksLargeWindowHistory(@TempDir Path dir) throws IOException {
+    ConversationStore store = new FileConversationStore(dir.toFile());
+    String id = store.create("测试", "/w", "m", "confirm").getId();
+    String chunk = "汉".repeat(4_000);
+    for (int i = 0; i < 245; i++) {
+      store.append(id, UserMessageEntry.create(null, T0 + i, "历史" + i + chunk));
+    }
+    ModelConfig bigWindow = configWithContext(1_000_000);
+    List<ConversationLog.EntryLocation> entries = store.read(id);
+    int before = TokenEstimator.estimate(ConversationHistory.fold(entries));
+    assertTrue(
+        before >= ConversationCompaction.autoCompactThreshold(1_000_000),
+        "历史应达到 cc-haha 自动压缩阈值（1M 窗口 → 967000）");
+
+    ConversationCompaction.CompactOutcome outcome =
+        ConversationCompaction.compactWithOutcome(
+            store, id, entries, ConversationCompaction.compactKeepBudget(bigWindow),
+            CompactionStatus.Trigger.AUTO, prompt -> "摘要内容",
+            new ModelCancellationToken(), null, new Object());
+
+    assertTrue(outcome.isSucceeded());
+    assertTrue(
+        outcome.getAfterTokens() < 20_000,
+        "自动压缩应把 1M 窗口的历史压到 20K 以内（旧行为只降到 600-700K）");
+    List<ModelMessage> after = ConversationHistory.fold(store.read(id));
+    assertTrue(TokenEstimator.estimate(after) < 20_000);
   }
 
   @Test

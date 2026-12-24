@@ -17,8 +17,6 @@
 
 package com.tom.rv2ide.services.builder
 
-import java.io.File
-import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -26,21 +24,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * 回归守护（ADFA-4930 移植）：[BuildOutputLocation] 与 [ProjectStorageKey] 的参数、目录键、
  * 旧产物清理、启动清扫与同步引导语义。
  */
 class BuildOutputLocationTest {
-
   @get:Rule val tmp = TemporaryFolder()
 
   private fun sha256Prefix(identity: String): String =
-      MessageDigest
-          .getInstance("SHA-256")
-          .digest(identity.toByteArray(Charsets.UTF_8))
-          .joinToString("") { "%02x".format(it) }
-          .take(16)
+    MessageDigest
+      .getInstance("SHA-256")
+      .digest(identity.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+      .take(16)
 
   private fun project(name: String = "MyApp"): File = File(tmp.root, name).apply { mkdirs() }
 
@@ -70,14 +69,14 @@ class BuildOutputLocationTest {
     assertEquals(File(File(noBackup, BuildOutputLocation.DIR_NAME), ProjectStorageKey.of(File(p.canonicalPath))), tree)
 
     assertEquals(
-        listOf(
-            "-Pacs.build.outputDir=${tree.absolutePath}",
-            "--project-cache-dir",
-            File(tree, "project-cache").absolutePath,
-            "-Pkotlin.project.persistent.dir=${File(tree, "kotlin").absolutePath}",
-            "--no-watch-fs",
-        ),
-        BuildOutputLocation.gradleArgs(tree),
+      listOf(
+        "-Pacs.build.outputDir=${tree.absolutePath}",
+        "--project-cache-dir",
+        File(tree, "project-cache").absolutePath,
+        "-Pkotlin.project.persistent.dir=${File(tree, "kotlin").absolutePath}",
+        "--no-watch-fs",
+      ),
+      BuildOutputLocation.gradleArgs(tree),
     )
     assertTrue(BuildOutputLocation.isRelocating(BuildOutputLocation.gradleArgs(tree)))
     assertFalse(BuildOutputLocation.isRelocating(listOf("assembleDebug")))
@@ -86,33 +85,32 @@ class BuildOutputLocationTest {
   @Test
   fun withoutWatchConflictDropsWatchFsOnlyWhenRelocatingCache() {
     assertEquals(
-        listOf("--project-cache-dir", "x", "--no-watch-fs"),
-        BuildOutputLocation.withoutWatchConflict(
-            listOf("--watch-fs", "--project-cache-dir", "x", "--no-watch-fs")),
+      listOf("--project-cache-dir", "x", "--no-watch-fs"),
+      BuildOutputLocation.withoutWatchConflict(listOf("--watch-fs", "--project-cache-dir", "x", "--no-watch-fs")),
     )
     assertEquals(
-        listOf("--watch-fs", "assembleDebug"),
-        BuildOutputLocation.withoutWatchConflict(listOf("--watch-fs", "assembleDebug")),
+      listOf("--watch-fs", "assembleDebug"),
+      BuildOutputLocation.withoutWatchConflict(listOf("--watch-fs", "assembleDebug")),
     )
   }
 
   @Test
   fun withoutProjectCacheDirDropsOnlyOurCachePair() {
     val args =
-        listOf(
-            "-Pacs.build.outputDir=/tmp/tree",
-            "--project-cache-dir",
-            "/tmp/tree/project-cache",
-            "-Pkotlin.project.persistent.dir=/tmp/tree/kotlin",
-            "--no-watch-fs",
-        )
+      listOf(
+        "-Pacs.build.outputDir=/tmp/tree",
+        "--project-cache-dir",
+        "/tmp/tree/project-cache",
+        "-Pkotlin.project.persistent.dir=/tmp/tree/kotlin",
+        "--no-watch-fs",
+      )
     assertEquals(
-        listOf(
-            "-Pacs.build.outputDir=/tmp/tree",
-            "-Pkotlin.project.persistent.dir=/tmp/tree/kotlin",
-            "--no-watch-fs",
-        ),
-        BuildOutputLocation.withoutProjectCacheDir(args),
+      listOf(
+        "-Pacs.build.outputDir=/tmp/tree",
+        "-Pkotlin.project.persistent.dir=/tmp/tree/kotlin",
+        "--no-watch-fs",
+      ),
+      BuildOutputLocation.withoutProjectCacheDir(args),
     )
   }
 
@@ -182,5 +180,103 @@ class BuildOutputLocationTest {
     assertEquals(1, BuildOutputLocation.sweep(noBackup, tmp.root))
     assertFalse(goneTree.exists())
     assertTrue(liveTree.isDirectory)
+  }
+
+  @Test
+  fun syncArgsForModeSkipsRelocationInProjectMode() {
+    val noBackup = tmp.newFolder("no-backup")
+    val p = project()
+    val tree = BuildOutputLocation.treeFor(noBackup, p)
+
+    assertTrue(BuildOutputLocation.syncArgsForMode(false, tree, p).isEmpty())
+    assertFalse("工程目录模式不应创建私有目录树", tree.exists())
+
+    assertTrue(BuildOutputLocation.syncArgsForMode(true, tree, p).isNotEmpty())
+    assertTrue(tree.isDirectory)
+  }
+
+  @Test
+  fun usageCountsRegularFilesAndMapsTreesToProjectPaths() {
+    val noBackup = tmp.newFolder("no-backup")
+    val bigProject = project("Big")
+    val smallProject = project("Small")
+    val bigTree = BuildOutputLocation.treeFor(noBackup, bigProject)
+    val smallTree = BuildOutputLocation.treeFor(noBackup, smallProject)
+    BuildOutputLocation.prepare(bigTree, bigProject)
+    BuildOutputLocation.prepare(smallTree, smallProject)
+    File(bigTree, "main/root-1").mkdirs()
+    File(bigTree, "main/root-1/out.bin").writeBytes(ByteArray(100))
+    File(smallTree, "main/root-2").mkdirs()
+    File(smallTree, "main/root-2/out.bin").writeBytes(ByteArray(10))
+
+    val usages = BuildOutputLocation.usage(noBackup)
+
+    assertEquals(
+      listOf(bigProject.canonicalPath, smallProject.canonicalPath),
+      usages.map { it.projectPath },
+    )
+    assertTrue(usages[0].bytes > usages[1].bytes)
+    assertEquals(usages.sumOf { it.bytes }, BuildOutputLocation.totalUsage(noBackup))
+    assertEquals(usages[0].bytes, BuildOutputLocation.sizeOf(bigTree))
+  }
+
+  @Test
+  fun clearAllDeletesEveryTreeIncludingMarkerLessLeftovers() {
+    val noBackup = tmp.newFolder("no-backup")
+    val p = project("One")
+    val tree = BuildOutputLocation.treeFor(noBackup, p)
+    BuildOutputLocation.prepare(tree, p)
+    File(tree, "main").mkdirs()
+    val leftover =
+      File(File(noBackup, BuildOutputLocation.DIR_NAME), "leftover").apply {
+        mkdirs()
+        resolve("junk.txt").writeText("x")
+      }
+    val outside = File(tmp.root, "keep.txt").apply { writeText("keep") }
+
+    assertEquals(2, BuildOutputLocation.clearAll(noBackup))
+    assertFalse(tree.exists())
+    assertFalse(leftover.exists())
+    assertTrue(outside.exists())
+    assertEquals(0, BuildOutputLocation.clearAll(noBackup))
+  }
+
+  @Test
+  fun clearSelectedDeletesOnlyChosenTreesAndRejectsForeignPaths() {
+    val noBackup = tmp.newFolder("no-backup")
+    val keepProject = project("Keep")
+    val removeProject = project("Remove")
+    val keepTree = BuildOutputLocation.treeFor(noBackup, keepProject)
+    val removeTree = BuildOutputLocation.treeFor(noBackup, removeProject)
+    BuildOutputLocation.prepare(keepTree, keepProject)
+    BuildOutputLocation.prepare(removeTree, removeProject)
+    val outside = File(tmp.root, "outside").apply { mkdirs() }.resolve("junk.txt").apply { writeText("x") }
+
+    val deleted =
+      BuildOutputLocation.clearSelected(
+        noBackup,
+        listOf(removeTree, outside.parentFile!!, outside),
+      )
+
+    assertEquals(1, deleted)
+    assertFalse(removeTree.exists())
+    assertTrue(keepTree.isDirectory)
+    assertTrue(outside.exists())
+  }
+
+  @Test
+  fun clearRelocatingSyncRemovesMarkerAndKeepsTree() {
+    val noBackup = tmp.newFolder("no-backup")
+    val p = project()
+    val tree = BuildOutputLocation.treeFor(noBackup, p)
+    BuildOutputLocation.prepare(tree, p)
+    BuildOutputLocation.recordRelocatingSync(tree)
+
+    BuildOutputLocation.clearRelocatingSync(tree)
+
+    assertFalse(File(tree, BuildOutputLocation.RELOCATING_SYNC_FILE).exists())
+    assertTrue(File(tree, BuildOutputLocation.PROJECT_PATH_FILE).isFile)
+    // 不存在的树调用也不抛。
+    BuildOutputLocation.clearRelocatingSync(File(tmp.root, "missing"))
   }
 }

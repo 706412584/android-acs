@@ -77,3 +77,32 @@
 - **slim 构建去重**：代码路径已实现（`withoutSlimConflict`），未做实机精简打包验证。
 - **删除工程清理**：仅单测覆盖（`removeTreesOf`），未在设备上删除用户工程。
 - **性能对比**：尚未记录 P0 基线耗时（同一工程 warm 增量构建）与 P1 后对比；建议后续用 `MyProject*` 小工程补测。
+
+## 2026-12-24 增补：构建位置切换与工程构建缓存清理
+
+**设置入口**（「设置 → 构建与运行」）
+- `GradleOptions` 新增「构建产物位置」单选（`BuildPreferences.BUILD_OUTPUT_LOCATION`，默认 `private`）：
+  - `private`（默认）：`no_backup/gradle-build/<projectKey>/`（ADFA-4930，跳过 /sdcard FUSE）；
+  - `project`：工程目录里 Gradle 默认的 `build/`、`.gradle/`、`.kotlin/`。
+- `MoreBuildOptions` 新增「清理工程构建缓存」：后台统计 `no_backup/gradle-build/` 总占用与各工程树大小（`project-path` 标记映射到工程名）；弹窗为多选列表（标题带总占用，默认全选），只删除勾选的工程树；构建/同步进行中时拒绝；清理后通知 Quick Build 会话刷新基线。
+- 同页「清除 Gradle 缓存」摘要与确认框显示 `GRADLE_USER_HOME/caches` 当前占用（原只有文字说明），构建/同步进行中同样拒绝。
+- 字符串（en + zh-rCN）：`idepref_build_output_location_*`、`idepref_build_clearBuildOutput_*`、`idepref_build_clearCache_*`、`msg_clear_build_output*`、`msg_clear_cache_size`、`msg_sync_build_output_restore`。
+
+**语义**
+- 偏好只决定「同步时把产物迁向哪」：`ToolingConnection.getBuildArguments()` 在同步分支调用 `BuildOutputLocation.syncArgsForMode(isPrivateBuildOutput, tree, projectDir)`；构建分支仍跟随已同步 model（`modelRelocated`），所以切换后不会出现产物位置与 model 不一致。
+- 切换后 banner：工程目录模式下若 model 仍在私有树里，`reconcileBuildOutputSyncOffer` 显示 `msg_sync_build_output_restore` 引导同步；私有目录模式沿用原 `msg_sync_build_output_relocate`。`removeOldBuildOutput` 与 `recordRelocatingSync` 仅在私有目录模式执行；工程目录模式同步成功时 `clearRelocatingSync` 清除旧标记。
+- `BuildOutputLocation` 新增 `trees`/`usage`/`totalUsage`/`sizeOf`/`clearSelected`/`clearAll`/`clearRelocatingSync`（不跟随符号链接；`clearSelected` 只接受 `gradle-build` 下的直接子目录）。`clearAll` 等价于 `clearSelected(全部树)`。
+
+**测试**
+- `BuildOutputLocationTest` 新增 5 条：`syncArgsForMode`（工程目录不建树）、`usage`/`totalUsage` 统计、`clearAll`（含无标记残留）、`clearSelected`（只删所选、拒绝越界路径）、`clearRelocatingSync`。
+- `BuildConnectionRegistryTest` 新增 `anyBuildInProgress`。
+- `BuildPreferencesTest`（Robolectric）：默认私有目录、可切工程目录、未知值回退。
+- 定向复跑：`BuildOutputLocationTest` 14/14、`BuildConnectionRegistryTest` 13/13、`BuildPreferencesTest` 2/2 通过。
+
+**实机验证（黑鲨 9c18cb30，2026-12-24）**
+- 设置 → 构建与运行：新增「构建产物位置」（默认显示「当前：应用私有目录（推荐）。切换后需同步项目生效。」），「精简打包与更多设置」内新增「清理工程构建缓存」（摘要「当前占用 252 MB」）。
+- 清理：弹窗列出各工程占用（UbuntuSvcTest3 170 MB / MyProject803580 81.65 MB / MyProject152376 138 B / MyProject726594 54 B），确认后 `no_backup/gradle-build` 清空，摘要更新为「当前没有工程构建缓存」。
+- 切到「工程目录」并同步 MyProject803580：工程目录出现 `.gradle/`、`build/`，`no_backup/gradle-build` 保持为空；偏好保存为 `ide.build.outputLocation=project`。
+- 切回「应用私有目录」并重新同步：`no_backup/gradle-build/MyProject803580-6b9736a234ab9d51` 重新生成（含 `project-path`、`relocating-sync`、`project-cache`、`main/root-...`），工程目录的 `.gradle`、`build` 由旧产物清理移除。
+- 未在设备上覆盖：构建/同步进行中点击清理的拒绝提示（`anyBuildInProgress` 由单测覆盖）；切换后 banner 停留视角（重新打开工程即自动同步，未停留在旧 model 的编辑器界面）。
+- 2026-12-24 复验（多选 + Gradle 缓存大小）：弹窗标题「清理工程构建缓存（共 169 kB）」，多选列表含 `MyProject803580 — 169 kB`、`DummyProj-1234 — 0 B`（默认勾选）；取消勾选前者后确认，仅删除 `DummyProj-1234`，`MyProject803580` 树保留、摘要更新为「当前占用 169 kB」；「清除 Gradle 缓存」摘要显示「当前占用 1.32 GB · 清除后，下次构建需重新下载依赖」，确认框显示「Gradle 缓存当前占用 1.32 GB…」（取消未删）。

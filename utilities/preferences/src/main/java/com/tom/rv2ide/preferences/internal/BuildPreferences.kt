@@ -20,7 +20,6 @@ package com.tom.rv2ide.preferences.internal
 /** @author Akash Yadav */
 @Suppress("MemberVisibilityCanBePrivate")
 object BuildPreferences {
-
   const val STACKTRACE = "idepref_gradleCmd_stacktrace"
   const val DEBUG = "idepref_gradleCmd_debug"
   const val SCAN = "idepref_gradleCmd_scan"
@@ -41,6 +40,12 @@ object BuildPreferences {
   const val ENABLE_BUILD_OUTPUT = "ide.build.enableBuildOutput"
   const val DEPENDENCIES_UPDATER = "ide.build.enableDependenciesUpdater"
   const val KT_INDEXING_NOTIFICATION = "ide.build.enableKotlinIndexingNotification"
+
+  /** 构建产物位置：默认 [BUILD_OUTPUT_LOCATION_PRIVATE]（应用私有目录，ADFA-4930）。 */
+  const val BUILD_OUTPUT_LOCATION = "ide.build.outputLocation"
+  const val BUILD_OUTPUT_LOCATION_PRIVATE = "private"
+  const val BUILD_OUTPUT_LOCATION_PROJECT = "project"
+  const val CLEAR_BUILD_OUTPUT_CACHE = "idepref_build_clearBuildOutput"
 
   const val SLIM_BUILD_ENABLED = "idepref_slimBuild_enabled"
   const val SLIM_BUILD_MODE = "idepref_slimBuild_mode"
@@ -68,6 +73,31 @@ object BuildPreferences {
   var isBuildOutputEnabled: Boolean
     get() = prefManager.getBoolean(ENABLE_BUILD_OUTPUT, true)
     set(value) = prefManager.putBoolean(ENABLE_BUILD_OUTPUT, value)
+
+  /**
+   * 构建产物位置：
+   * - [BUILD_OUTPUT_LOCATION_PRIVATE]（默认）：`noBackupFilesDir/gradle-build/<projectKey>/`，
+   *   避开 /sdcard（FUSE）让增量构建更快；
+   * - [BUILD_OUTPUT_LOCATION_PROJECT]：工程目录（Gradle 默认的 `build/`、`.gradle/`、`.kotlin/`）。
+   *
+   * <p>它只决定「同步时把产物迁向哪」；构建跟随已同步的 model，所以切换后需要再同步一次生效。
+   * 缺失或未知值按默认私有目录，从旧版本升级的用户保持现有行为。
+   */
+  var buildOutputLocation: String
+    get() =
+      prefManager.getString(BUILD_OUTPUT_LOCATION, BUILD_OUTPUT_LOCATION_PRIVATE).let {
+        if (it == BUILD_OUTPUT_LOCATION_PROJECT) it else BUILD_OUTPUT_LOCATION_PRIVATE
+      }
+    set(value) {
+      prefManager.putString(
+        BUILD_OUTPUT_LOCATION,
+        if (value == BUILD_OUTPUT_LOCATION_PROJECT) value else BUILD_OUTPUT_LOCATION_PRIVATE,
+      )
+    }
+
+  /** 构建产物是否放在应用私有目录（[buildOutputLocation] 的快捷读法）。 */
+  val isPrivateBuildOutput: Boolean
+    get() = buildOutputLocation == BUILD_OUTPUT_LOCATION_PRIVATE
 
   /** Switch for Gradle `--debug` option. */
   var isDebugEnabled: Boolean
@@ -185,9 +215,9 @@ object BuildPreferences {
   /** 精简打包的默认模式：[SLIM_MODE_SHRINK]（仅压缩不混淆）或 [SLIM_MODE_OBFUSCATE]。 */
   var slimBuildMode: String
     get() =
-        prefManager.getString(SLIM_BUILD_MODE, SLIM_MODE_SHRINK).let {
-          if (it == SLIM_MODE_OBFUSCATE) it else SLIM_MODE_SHRINK
-        }
+      prefManager.getString(SLIM_BUILD_MODE, SLIM_MODE_SHRINK).let {
+        if (it == SLIM_MODE_OBFUSCATE) it else SLIM_MODE_SHRINK
+      }
     set(value) {
       prefManager.putString(SLIM_BUILD_MODE, value)
     }

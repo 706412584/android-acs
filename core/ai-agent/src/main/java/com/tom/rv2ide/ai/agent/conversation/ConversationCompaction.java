@@ -23,7 +23,6 @@ import com.tom.rv2ide.ai.agent.context.ContextCompactor;
 import com.tom.rv2ide.ai.agent.context.ContextTrimmer;
 import com.tom.rv2ide.ai.agent.context.ProviderContextLimits;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
-import com.tom.rv2ide.ai.agent.context.TokenUsageTracker;
 import com.tom.rv2ide.ai.protocol.ModelCancellationToken;
 import com.tom.rv2ide.ai.protocol.ModelConfig;
 import com.tom.rv2ide.ai.protocol.ModelContextParser;
@@ -67,13 +66,61 @@ public final class ConversationCompaction {
   /** 至少要保留的模型可见消息数：压缩不能把历史清空成只剩一段摘要。 */
   public static final int MIN_KEEP_MESSAGES = ContextTrimmer.MIN_KEEP_MESSAGES;
 
+  /**
+   * 摘要输出预留上限（对齐 cc-haha {@code MAX_OUTPUT_TOKENS_FOR_SUMMARY}）。
+   *
+   * <p>自动压缩阈值按「上下文窗口 − 摘要预留 − 缓冲」计算，保证摘要请求本身
+   * （接近窗口上限的输入 + 摘要输出）不会超限。
+   */
+  public static final int SUMMARY_OUTPUT_RESERVE_TOKENS = 20_000;
+
+  /** 摘要输出预留最多占上下文窗口的比例（对齐 cc-haha {@code MAX_SUMMARY_RESERVE_CONTEXT_FRACTION}）。 */
+  public static final double SUMMARY_OUTPUT_RESERVE_FRACTION = 0.25d;
+
+  /** 自动压缩阈值的安全缓冲（对齐 cc-haha {@code AUTOCOMPACT_BUFFER_TOKENS}）。 */
+  public static final int AUTOCOMPACT_BUFFER_TOKENS = 13_000;
+
+  /** 压缩后保留的近期历史预算上限（手动与自动共用）。 */
+  public static final int COMPACT_KEEP_TOKENS = 8_192;
+
   private ConversationCompaction() {}
+
+  /**
+   * 有效上下文窗口（对齐 cc-haha {@code getEffectiveContextWindowSize}）：
+   * 窗口减去为摘要输出预留的部分（最多 20000，且不超过窗口的 25%）。
+   */
+  public static int effectiveContextWindow(int contextSize) {
+    if (contextSize <= 0) {
+      return 0;
+    }
+    int reserve =
+        Math.min(
+            SUMMARY_OUTPUT_RESERVE_TOKENS,
+            (int) Math.floor(contextSize * SUMMARY_OUTPUT_RESERVE_FRACTION));
+    return Math.max(0, contextSize - reserve);
+  }
+
+  /**
+   * 自动压缩触发阈值（对齐 cc-haha {@code getAutoCompactThreshold}）：
+   * {@code effectiveContextWindow - min(13000, effectiveContextWindow / 3)}。
+   *
+   * <p>窗口越大阈值越接近窗口本身（1M 窗口 → 967000），小窗口按比例收缩缓冲，
+   * 避免 16K/32K 模型因固定 13K 缓冲失去压缩能力。
+   */
+  public static int autoCompactThreshold(int contextSize) {
+    int effective = effectiveContextWindow(contextSize);
+    if (effective <= 0) {
+      return 0;
+    }
+    int buffer = Math.min(AUTOCOMPACT_BUFFER_TOKENS, effective / 3);
+    return Math.max(0, effective - buffer);
+  }
 
   /**
    * 可用于历史消息的 token 预算。
    *
-   * <p>从上下文窗口的**硬压缩阈值**（而非窗口本身）往下扣：阈值以上就该压缩，
-   * 因此预算是"到触发点为止还剩多少"。再扣掉系统提示词、工具定义与输出预留——
+   * <p>从自动压缩阈值（而非窗口本身）往下扣：阈值以上就该压缩，因此预算是
+   * "到触发点为止还剩多少"。再扣掉系统提示词、工具定义与输出预留——
    * 这些不占历史预算但确实占窗口。
    *
    * @param config 模型配置，用于解析上下文窗口
@@ -85,9 +132,26 @@ public final class ConversationCompaction {
     if (contextSize <= 0) {
       return Integer.MAX_VALUE;
     }
-    int triggerPoint = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int triggerPoint = autoCompactThreshold(contextSize);
     int budget = triggerPoint - Math.max(0, overheadTokens) - RESERVE_OUTPUT_TOKENS;
     return Math.max(0, budget);
+  }
+
+  /**
+   * 压缩后保留的近期历史预算（手动与自动共用）。
+   *
+   * <p>对齐 cc-haha 的自动压缩预算设计：触发后把历史压到很小的占用，而不是只压到
+   * 刚好低于阈值。cc-haha 的 {@code compactConversation} 会把消息全部交给摘要
+   * （{@code messagesToKeep} 为空），只保留摘要与受 {@code POST_COMPACT_TOKEN_BUDGET}
+   * 约束的附件；ACS 没有附件还原，等价地只保留最近少量历史（大窗口上限 8K token）
+   * 并摘要其余部分，手动与自动两条路径共用同一预算。
+   */
+  public static int compactKeepBudget(ModelConfig config) {
+    int autoBudget = historyBudget(config, 0);
+    if (autoBudget == Integer.MAX_VALUE) {
+      return COMPACT_KEEP_TOKENS;
+    }
+    return Math.max(1, Math.min(autoBudget / 4, COMPACT_KEEP_TOKENS));
   }
 
   /**

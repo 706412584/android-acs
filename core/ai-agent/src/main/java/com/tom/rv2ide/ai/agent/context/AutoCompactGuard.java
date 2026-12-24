@@ -150,7 +150,8 @@ public final class AutoCompactGuard {
   /**
    * 压缩前的统一闸门：先看连续失败熔断，再算 rapid-refill。
    *
-   * @param autoCompactThreshold 触发压缩的 token 阈值（上下文窗口 × 触发比例）
+   * @param autoCompactThreshold 触发压缩的 token 阈值（cc-haha 自动压缩阈值，见
+   *     {@link com.tom.rv2ide.ai.agent.conversation.ConversationCompaction#autoCompactThreshold(int)}）
    * @param currentTokens 当前整条请求的用量估算（含固定开销）
    */
   public GateDecision decideBeforeCompaction(int autoCompactThreshold, int currentTokens) {

@@ -442,9 +442,10 @@ final class RunContextManagerTest {
 
   @Test
   void systemPromptIsNotDoubleCountedInUsageOrCompactTrigger() {
-    String prompt = "汉".repeat(8_000);
+    String prompt = "汉".repeat(7_900);
     int overhead = TokenEstimator.estimate(prompt); // 模拟系统提示词计入 overhead（无工具）
-    // 窗口 16000 → 历史预算 = 16000 - 8000 - 8192 < 0 → 历史被裁空。
+    // 窗口 16000 → 历史预算 = 16000 - 7900 - 8192 < 0 → 历史被裁空；
+    // cc-haha 阈值 = 12000(effective) - 4000(缓冲) = 8000，固定开销 7900 + 本次请求 < 阈值。
     RunContextManager mgr = new RunContextManager(new TokenUsageTracker(16_000), overhead);
     List<ModelMessage> input = new ArrayList<>();
     input.add(new SystemModelMessage(prompt));

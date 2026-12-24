@@ -3906,9 +3906,7 @@ public final class AgentOrchestrator {
         return true;
       }
       // 大窗口也只保留最近少量历史；与自动路径共用选择、提交与统计。
-      int autoBudget = ConversationCompaction.historyBudget(config, 0);
-      int keepBudget = autoBudget == Integer.MAX_VALUE
-          ? 8192 : Math.max(1, Math.min(autoBudget / 4, 8192));
+      int keepBudget = ConversationCompaction.compactKeepBudget(config);
       ConversationCompaction.CompactOutcome outcome =
           ConversationCompaction.compactWithOutcome(
               conversationStore, conversationId, entries, keepBudget,
@@ -4025,7 +4023,7 @@ public final class AgentOrchestrator {
       return new EntryCompaction(history, false, false, null);
     }
 
-    int threshold = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int threshold = ConversationCompaction.autoCompactThreshold(contextSize);
     int rapidRefills = 0;
     if (guard != null) {
       AutoCompactGuard.GateDecision decision =
@@ -4044,8 +4042,12 @@ public final class AgentOrchestrator {
       rapidRefills = decision.getRapidRefills();
     }
 
-    int budget = ConversationCompaction.historyBudget(config, overhead);
-    if (ConversationCompaction.select(entries, budget).isEmpty()) {
+    // 对齐 cc-haha 的自动压缩预算设计：压缩后只保留少量近期历史（与手动共用
+    // compactKeepBudget），而不是只压到刚好低于阈值——否则大窗口下 800K 只会降到
+    // 600-700K，很快又要再压一次。触发阈值本身也按 cc-haha 的
+    // effectiveContextWindow − min(13000, effective/3) 计算。
+    int keepBudget = ConversationCompaction.compactKeepBudget(config);
+    if (ConversationCompaction.select(entries, keepBudget).isEmpty()) {
       return new EntryCompaction(history, false, false, null);
     }
     ConversationCompaction.CompactOutcome outcome =
@@ -4053,7 +4055,7 @@ public final class AgentOrchestrator {
             conversationStore,
             conversationId,
             entries,
-            budget,
+            keepBudget,
             CompactionStatus.Trigger.AUTO,
             buildSummarizer(config, cancellation, attemptConfigSource),
             cancellation,

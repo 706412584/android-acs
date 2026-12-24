@@ -4,7 +4,7 @@
 
 ## 07a 构建与性能
 - [x] P0 回归守护：`tools/verify-apk-packaging.py` + `asm_build.yml` 步骤；基线记录（r04：.so 23 全 DEFLATE，services 33）
-- [x] P1 构建产物重定向（核心类/init script/接线/生命周期/设备验收）— 见 `07a-p1-verification.md`
+- [x] P1 构建产物重定向（核心类/init script/接线/生命周期/设备验收）— 见 `07a-p1-verification.md`；2026-12-24 增补：设置内切换构建产物位置（默认私有目录/工程目录）+ 清理工程构建缓存入口（按工程多选，Gradle 缓存显示占用）
 - [x] P2 原生库压缩守护：`AndroidModuleConf` 所有 app 模块统一 `useLegacyPackaging=true`；脚本断言 `.so` DEFLATE
 - [x] P3 kapt 资源守护：脚本断言 Lookup/IProjectManager/ActionsRegistry 三个 `META-INF/services`
 - [x] P4 ABI 决策留档：`AndroidModuleConf` 注释（保留 `splits.abi`，不迁 flavors）

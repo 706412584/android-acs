@@ -19,8 +19,8 @@ package com.tom.rv2ide.services.builder
 
 import com.tom.rv2ide.lookup.Lookup
 import com.tom.rv2ide.projects.builder.BuildOutcome
-import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.projects.builder.BuildOutputBuffer
+import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.tooling.api.CrossPlatformProject
 import com.tom.rv2ide.tooling.api.ForwardingToolingApiClient
@@ -37,12 +37,6 @@ import com.tom.rv2ide.tooling.api.messages.result.InitializeResult
 import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult
 import com.tom.rv2ide.tooling.api.models.ToolingServerMetadata
 import com.tom.rv2ide.tooling.events.ProgressEvent
-import java.io.File
-import java.io.InputStream
-import java.util.Objects
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +44,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import java.io.File
+import java.io.InputStream
+import java.util.Objects
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.TimeUnit
 
 /**
  * 一个项目 ↔ 一个 tooling JVM 子进程。
@@ -69,25 +69,27 @@ import org.slf4j.LoggerFactory
  * 与 `buildOutput` 的写入都在 `performBuildTasks` 的异步链上。
  */
 internal class ToolingConnection(
-    val projectPath: String,
-    private val sink: BuildNotificationSink?,
-    private val clientFactory: () -> IToolingApiClient,
-    /**
-     * 是否把 tooling server 返回的项目代理发布到全局 `Lookup`（`KEY_PROJECT_PROXY`）。
-     *
-     * <p>只有**编辑器连接**可以发布：`IProjectManager.setupProject()` 的默认参数从那里
-     * 取代理，后台连接发布会把它指向后台项目。这也符合本类的硬边界（后台不得污染全局）。
-     */
-    private val publishProjectProxy: Boolean = false,
-    /**
-     * 应用私有目录（`Context.noBackupFilesDir`），用于把工程的 `build/`、`.gradle/`、
-     * `.kotlin/` 重定向到 `noBackupFilesDir/gradle-build/<projectKey>/`（ADFA-4930）。
-     *
-     * <p>为 null 时不做任何重定向（保持旧行为）。
-     */
-    private val noBackupDir: File? = null,
-) : BuildService, IToolingApiClient, ToolingServerRunner.Observer, AutoCloseable {
-
+  val projectPath: String,
+  private val sink: BuildNotificationSink?,
+  private val clientFactory: () -> IToolingApiClient,
+  /**
+   * 是否把 tooling server 返回的项目代理发布到全局 `Lookup`（`KEY_PROJECT_PROXY`）。
+   *
+   * <p>只有**编辑器连接**可以发布：`IProjectManager.setupProject()` 的默认参数从那里
+   * 取代理，后台连接发布会把它指向后台项目。这也符合本类的硬边界（后台不得污染全局）。
+   */
+  private val publishProjectProxy: Boolean = false,
+  /**
+   * 应用私有目录（`Context.noBackupFilesDir`），用于把工程的 `build/`、`.gradle/`、
+   * `.kotlin/` 重定向到 `noBackupFilesDir/gradle-build/<projectKey>/`（ADFA-4930）。
+   *
+   * <p>为 null 时不做任何重定向（保持旧行为）。
+   */
+  private val noBackupDir: File? = null,
+) : BuildService,
+  IToolingApiClient,
+  ToolingServerRunner.Observer,
+  AutoCloseable {
   companion object {
     private val log = LoggerFactory.getLogger(ToolingConnection::class.java)
   }
@@ -116,13 +118,13 @@ internal class ToolingConnection(
   @Volatile private var lastProjectProxy: IProject? = null
 
   private var server: IToolingApiServer? = null
-  private var _toolingApiClient: ForwardingToolingApiClient? = null
+  private var toolingApiClient: ForwardingToolingApiClient? = null
   private var toolingServerRunner: ToolingServerRunner? = null
   private var outputReaderJob: Job? = null
   private var eventListener: GradleBuildService.EventListener? = null
 
   private val connectionScope =
-      CoroutineScope(Dispatchers.IO + CoroutineName("ToolingConnection[$projectPath]"))
+    CoroutineScope(Dispatchers.IO + CoroutineName("ToolingConnection[$projectPath]"))
 
   /** 构建期间注入的 init script 路径；按连接隔离，避免并发连接互相覆盖。 */
   @Volatile private var loggerInitScriptPath: String? = null
@@ -168,9 +170,9 @@ internal class ToolingConnection(
   // ---- ToolingServerRunner.Observer ----
 
   override fun onListenerStarted(
-      server: IToolingApiServer,
-      projectProxy: IProject,
-      errorStream: InputStream,
+    server: IToolingApiServer,
+    projectProxy: IProject,
+    errorStream: InputStream,
   ) {
     startServerOutputReader(errorStream)
     this.server = server
@@ -208,22 +210,23 @@ internal class ToolingConnection(
   }
 
   override fun getClient(): IToolingApiClient {
-    if (_toolingApiClient == null) {
-      _toolingApiClient = ForwardingToolingApiClient(this)
+    if (toolingApiClient == null) {
+      toolingApiClient = ForwardingToolingApiClient(this)
     }
-    return _toolingApiClient!!
+    return toolingApiClient!!
   }
 
   // ---- 生命周期 ----
 
   fun startToolingServer(
-      envs: Map<String, String>,
-      listener: ToolingServerRunner.OnServerStartListener?,
+    envs: Map<String, String>,
+    listener: ToolingServerRunner.OnServerStartListener?,
   ) {
     if (toolingServerRunner?.isStarted != true) {
-      toolingServerRunner = ToolingServerRunner(listener, this).also {
-        it.startAsync(CrossPlatformBuildEnvironment.apply(projectPath, envs))
-      }
+      toolingServerRunner =
+        ToolingServerRunner(listener, this).also {
+          it.startAsync(CrossPlatformBuildEnvironment.apply(projectPath, envs))
+        }
       return
     }
     if (listener != null) {
@@ -253,8 +256,8 @@ internal class ToolingConnection(
     server = null
     toolingServerRunner?.release()
     toolingServerRunner = null
-    _toolingApiClient?.client = null
-    _toolingApiClient = null
+    toolingApiClient?.client = null
+    toolingApiClient = null
     outputReaderJob?.cancel()
     outputReaderJob = null
     isToolingServerStarted = false
@@ -266,8 +269,11 @@ internal class ToolingConnection(
   override fun logMessage(params: LogMessageParams) {
     val logger = LoggerFactory.getLogger(params.tag)
     val message =
-        if (params.throwable.isNullOrBlank()) params.message
-        else "${params.message}\n${params.throwable}"
+      if (params.throwable.isNullOrBlank()) {
+        params.message
+      } else {
+        "${params.message}\n${params.throwable}"
+      }
     when (params.level) {
       'D' -> logger.debug(message)
       'W' -> logger.warn(message)
@@ -316,13 +322,15 @@ internal class ToolingConnection(
     val aapt2 = Aapt2Selector.effective()
     if (aapt2.isFile) {
       args.add(
-          "-P${com.tom.rv2ide.tooling.api.Aapt2Config.PROPERTY_AAPT2_FROM_MAVEN_OVERRIDE}=" +
-              aapt2.absolutePath)
+        "-P${com.tom.rv2ide.tooling.api.Aapt2Config.PROPERTY_AAPT2_FROM_MAVEN_OVERRIDE}=" +
+          aapt2.absolutePath,
+      )
     }
 
     args.add(
-        "-P${com.tom.rv2ide.tooling.api.LogSenderConfig.PROPERTY_LOGSENDER_ENABLED}=" +
-            "${com.tom.rv2ide.preferences.internal.DevOpsPreferences.logsenderEnabled}")
+      "-P${com.tom.rv2ide.tooling.api.LogSenderConfig.PROPERTY_LOGSENDER_ENABLED}=" +
+        "${com.tom.rv2ide.preferences.internal.DevOpsPreferences.logsenderEnabled}",
+    )
 
     // init script 路径由本连接持有（而不是进程级 System.setProperty），
     // 这样多个连接并发构建时不会互相覆盖。
@@ -331,13 +339,13 @@ internal class ToolingConnection(
     // （早先共用一个字段，导致关掉 logwire 时镜像加速一起失效）。
     // 顺序无要求——四份脚本改的是不同东西（依赖注入 vs 仓库列表 vs 资源优化任务 vs 签名）。
     val initScripts =
-        listOfNotNull(
-            loggerInitScriptPath,
-            mirrorInitScriptPath,
-            compatInitScriptPath,
-            signingInitScriptPath,
-            buildOutputInitScriptPath,
-        )
+      listOfNotNull(
+        loggerInitScriptPath,
+        mirrorInitScriptPath,
+        compatInitScriptPath,
+        signingInitScriptPath,
+        buildOutputInitScriptPath,
+      )
     for (initScript in initScripts) {
       args.add("--init-script")
       args.add(initScript)
@@ -361,39 +369,42 @@ internal class ToolingConnection(
     if (prefs.isOfflineEnabled) args.add("--offline")
 
     // 构建产物重定向（ADFA-4930）：把 build/、.gradle/、.kotlin/ 从 /sdcard(FUSE)
-    // 重定向到 app 私有目录。同步总是尝试重定向；构建只在 model 已重定向时才带参数，
-    // 否则旧工程会写错目录（IDE 读不到产物）。
+    // 重定向到 app 私有目录。同步按「构建产物位置」偏好决定是否重定向（私有目录为默认，
+    // 工程目录则交给 Gradle 默认位置）；构建始终跟随已同步的 model，所以切换偏好后只需
+    // 再同步一次，不会出现构建写的位置与 IDE 读的位置不一致。
     val noBackup = noBackupDir
     if (noBackup != null) {
       val projectDir = File(projectPath)
       val tree = BuildOutputLocation.treeFor(noBackup, projectDir)
       val relocationArgs =
-          if (relocatingSync) {
-            BuildOutputLocation.syncArgs(tree, projectDir).also {
-              if (it.isEmpty()) {
-                log.warn(
-                    "Cannot write build output tree {}; syncing with output in project folder",
-                    tree,
-                )
-              }
-            }
-          } else {
-            // 只读会话表：不写全局、不发事件、不碰 LSP（见类注释的硬边界）。
-            val workspace =
-                try {
-                  ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
-                } catch (t: Throwable) {
-                  null
-                }
-            if (BuildOutputLocation.modelRelocated(noBackup, projectDir, workspace) == true) {
-              if (!BuildOutputLocation.prepare(tree, projectDir)) {
-                log.warn("Cannot write build output directory {}; Gradle will report it", tree)
-              }
-              BuildOutputLocation.gradleArgs(tree)
-            } else {
-              emptyList()
+        if (relocatingSync) {
+          val privateOutput =
+            com.tom.rv2ide.preferences.internal.BuildPreferences.isPrivateBuildOutput
+          BuildOutputLocation.syncArgsForMode(privateOutput, tree, projectDir).also {
+            if (privateOutput && it.isEmpty()) {
+              log.warn(
+                "Cannot write build output tree {}; syncing with output in project folder",
+                tree,
+              )
             }
           }
+        } else {
+          // 只读会话表：不写全局、不发事件、不碰 LSP（见类注释的硬边界）。
+          val workspace =
+            try {
+              ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
+            } catch (t: Throwable) {
+              null
+            }
+          if (BuildOutputLocation.modelRelocated(noBackup, projectDir, workspace) == true) {
+            if (!BuildOutputLocation.prepare(tree, projectDir)) {
+              log.warn("Cannot write build output directory {}; Gradle will report it", tree)
+            }
+            BuildOutputLocation.gradleArgs(tree)
+          } else {
+            emptyList()
+          }
+        }
       args.addAll(withoutSlimConflict(relocationArgs))
     }
     return CompletableFuture.completedFuture(BuildOutputLocation.withoutWatchConflict(args))
@@ -429,34 +440,38 @@ internal class ToolingConnection(
   }
 
   override fun initializeProject(
-      params: InitializeProjectParams
+    params: InitializeProjectParams,
   ): CompletableFuture<InitializeResult> {
     checkServerStarted()
     Objects.requireNonNull(params)
     val project = CrossPlatformProject.resolve(java.io.File(projectPath))
-    val effective = params.copy(
+    val effective =
+      params.copy(
         directory = project.gradleRoot.absolutePath,
-        gradleDistribution = if (project.kind == CrossPlatformProject.Kind.ANDROID)
-            params.gradleDistribution else com.tom.rv2ide.tooling.api.messages.GradleDistributionParams.WRAPPER,
-    )
+        gradleDistribution =
+          if (project.kind == CrossPlatformProject.Kind.ANDROID) {
+            params.gradleDistribution
+          } else {
+            com.tom.rv2ide.tooling.api.messages.GradleDistributionParams.WRAPPER
+          },
+      )
     // 同步期间 getBuildArguments() 走 syncArgs（总是尝试重定向）；完成或失败后清零。
     relocatingSync = true
     val future =
-        try {
-          performBuildTasks { server!!.initialize(effective) }
-        } catch (error: Throwable) {
-          relocatingSync = false
-          throw error
-        }
+      try {
+        performBuildTasks { server!!.initialize(effective) }
+      } catch (error: Throwable) {
+        relocatingSync = false
+        throw error
+      }
     return future.whenComplete { _, _ -> relocatingSync = false }
   }
 
-  override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> =
-    executeTasks(tasks.toList(), emptyList())
+  override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> = executeTasks(tasks.toList(), emptyList())
 
   override fun executeTasks(
-      tasks: List<String>,
-      arguments: List<String>,
+    tasks: List<String>,
+    arguments: List<String>,
   ): CompletableFuture<TaskExecutionResult> {
     checkServerStarted()
 
@@ -467,31 +482,31 @@ internal class ToolingConnection(
     val acquired = registry == null || registry.tryAcquireBuildPermit()
     if (!acquired) {
       recordRejectedBuildAttempt()
-      return CompletableFuture.failedFuture(
-          IllegalStateException("另一个项目的构建正在进行，请稍后重试。"))
+      return CompletableFuture.failedFuture(IllegalStateException("另一个项目的构建正在进行，请稍后重试。"))
     }
 
     val message = TaskExecutionMessage(tasks, arguments)
     val startedAt = System.currentTimeMillis()
     // 记下调用方参数，供 getBuildArguments() 检测 slim 冲突（--project-cache-dir）。
     pendingTaskArguments = arguments
-    val future = try {
-      performBuildTasks { server!!.executeTasks(message) }
-    } catch (error: Throwable) {
-      pendingTaskArguments = emptyList()
-      registry?.releaseBuildPermit()
-      recordRejectedBuildAttempt()
-      return CompletableFuture.failedFuture(error)
-    }
+    val future =
+      try {
+        performBuildTasks { server!!.executeTasks(message) }
+      } catch (error: Throwable) {
+        pendingTaskArguments = emptyList()
+        registry?.releaseBuildPermit()
+        recordRejectedBuildAttempt()
+        return CompletableFuture.failedFuture(error)
+      }
     return future
-        .whenComplete { result, error ->
-          pendingTaskArguments = emptyList()
-          val successful = error == null && result != null && result.isSuccessful
-          _lastBuildOutcome = BuildOutcome(successful, startedAt)
-          // 许可必须无条件释放：构建失败、取消、超时都要还回去，
-          // 否则一次失败就永久锁死后续所有构建。
-          registry?.releaseBuildPermit()
-        }
+      .whenComplete { result, error ->
+        pendingTaskArguments = emptyList()
+        val successful = error == null && result != null && result.isSuccessful
+        _lastBuildOutcome = BuildOutcome(successful, startedAt)
+        // 许可必须无条件释放：构建失败、取消、超时都要还回去，
+        // 否则一次失败就永久锁死后续所有构建。
+        registry?.releaseBuildPermit()
+      }
   }
 
   override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> {
@@ -506,16 +521,17 @@ internal class ToolingConnection(
    * 后台连接不应触碰（见类注释的硬边界）。因此这里只做**只读**检查，路径来自
    * 构造参数而不是全局单例。
    */
-  override fun checkGradleWrapperAvailability():
-      CompletableFuture<com.tom.rv2ide.tooling.api.messages.result.GradleWrapperCheckResult> {
+  override fun checkGradleWrapperAvailability(): CompletableFuture<com.tom.rv2ide.tooling.api.messages.result.GradleWrapperCheckResult> {
     val root = CrossPlatformProject.resolve(java.io.File(projectPath)).gradleRoot
     val complete =
-        root.isDirectory &&
-            java.io.File(root, "gradlew").exists() &&
-            java.io.File(root, "gradle/wrapper/gradle-wrapper.jar").exists() &&
-            java.io.File(root, "gradle/wrapper/gradle-wrapper.properties").exists()
+      root.isDirectory &&
+        java.io.File(root, "gradlew").exists() &&
+        java.io.File(root, "gradle/wrapper/gradle-wrapper.jar").exists() &&
+        java.io.File(root, "gradle/wrapper/gradle-wrapper.properties").exists()
     return CompletableFuture.completedFuture(
-        com.tom.rv2ide.tooling.api.messages.result.GradleWrapperCheckResult(complete))
+      com.tom.rv2ide.tooling.api.messages.result
+        .GradleWrapperCheckResult(complete),
+    )
   }
 
   // ---- 内部 ----
@@ -530,9 +546,9 @@ internal class ToolingConnection(
     if (args.isEmpty()) return args
     val callerArgs = pendingTaskArguments
     val hasSlimConflict =
-        callerArgs.any {
-          it == "--project-cache-dir" || it.startsWith("-Pacs.slim.request=")
-        }
+      callerArgs.any {
+        it == "--project-cache-dir" || it.startsWith("-Pacs.slim.request=")
+      }
     if (!hasSlimConflict) return args
     return BuildOutputLocation.withoutProjectCacheDir(args)
   }
@@ -577,7 +593,8 @@ internal class ToolingConnection(
 
   private fun checkServerStarted() {
     if (!isToolingServerStarted()) {
-      throw com.tom.rv2ide.services.ToolingServerNotStartedException()
+      throw com.tom.rv2ide.services
+        .ToolingServerNotStartedException()
     }
   }
 
@@ -586,25 +603,25 @@ internal class ToolingConnection(
       return
     }
     outputReaderJob =
-        connectionScope.launch {
-          val reader = input.bufferedReader()
-          // 子进程 stderr 不全是错误：JDK 会在这里输出弃用/原生访问等警告
-          // （如 sun.misc.Unsafe、System::load）。一律记为 ERROR 会把这些
-          // 无害提示刷成报错，淹没真正的失败信息。
-          val stderrLog = LoggerFactory.getLogger("ToolingApiErrorStream")
-          try {
-            reader.forEachLine { line ->
-              when {
-                line.isBlank() -> return@forEachLine
-                line.startsWith("WARNING:") -> stderrLog.warn(line)
-                else -> stderrLog.error(line)
-              }
-            }
-          } catch (e: Throwable) {
-            if (e !is CancellationException) {
-              log.error("[{}] Failed to read tooling server output", projectPath, e)
+      connectionScope.launch {
+        val reader = input.bufferedReader()
+        // 子进程 stderr 不全是错误：JDK 会在这里输出弃用/原生访问等警告
+        // （如 sun.misc.Unsafe、System::load）。一律记为 ERROR 会把这些
+        // 无害提示刷成报错，淹没真正的失败信息。
+        val stderrLog = LoggerFactory.getLogger("ToolingApiErrorStream")
+        try {
+          reader.forEachLine { line ->
+            when {
+              line.isBlank() -> return@forEachLine
+              line.startsWith("WARNING:") -> stderrLog.warn(line)
+              else -> stderrLog.error(line)
             }
           }
+        } catch (e: Throwable) {
+          if (e !is CancellationException) {
+            log.error("[{}] Failed to read tooling server output", projectPath, e)
+          }
         }
+      }
   }
 }

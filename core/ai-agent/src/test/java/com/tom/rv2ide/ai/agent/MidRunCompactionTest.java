@@ -143,7 +143,7 @@ final class MidRunCompactionTest {
 
   /** 构造一段估算用量超过触发点的历史（每条 CJK 约 2000 tokens）。 */
   private static List<ModelMessage> bigHistory(int contextSize) {
-    int trigger = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int trigger = ConversationCompaction.autoCompactThreshold(contextSize);
     StringBuilder chunk = new StringBuilder(2_000);
     for (int i = 0; i < 2_000; i++) {
       chunk.append('汉');
@@ -421,7 +421,7 @@ final class MidRunCompactionTest {
   @Test
   void rapidRefillBreakerEndsRunWithExplanation(@TempDir Path workspace) {
     int contextSize = 20_000;
-    int threshold = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int threshold = ConversationCompaction.autoCompactThreshold(contextSize);
     List<ModelMessage> history = bigHistory(contextSize);
     AutoCompactGuard guard = new AutoCompactGuard();
     // 模拟已连续 2 次回填：压缩后用量恰好达到阈值 75%，且只过了 1 轮。

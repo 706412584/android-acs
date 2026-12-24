@@ -21,8 +21,12 @@ import com.tom.rv2ide.projects.IWorkspace
 import com.tom.rv2ide.tooling.api.ToolingConfig
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Where a project's Gradle build output goes when it is moved off the FUSE-backed project folder
@@ -61,13 +65,13 @@ object BuildOutputLocation {
    *   spelling of the project's path (`/sdcard` against `/storage/emulated/0`) names the same tree.
    */
   fun treeFor(
-      noBackupDir: File,
-      projectDir: File,
+    noBackupDir: File,
+    projectDir: File,
   ): File =
-      File(
-          File(noBackupDir, DIR_NAME),
-          ProjectStorageKey.of(File(projectDir.canonicalProjectLocation())),
-      )
+    File(
+      File(noBackupDir, DIR_NAME),
+      ProjectStorageKey.of(File(projectDir.canonicalProjectLocation())),
+    )
 
   /**
    * The Gradle arguments that send a project's build output into [tree]: every project's build
@@ -79,13 +83,13 @@ object BuildOutputLocation {
    * [withoutWatchConflict] removes `--watch-fs` wherever it sits.
    */
   fun gradleArgs(tree: File): List<String> =
-      listOf(
-          "-P${ToolingConfig.PROPERTY_BUILD_OUTPUT_DIR}=${tree.absolutePath}",
-          PROJECT_CACHE_DIR,
-          File(tree, "project-cache").absolutePath,
-          "-P$KOTLIN_PERSISTENT_DIR=${File(tree, "kotlin").absolutePath}",
-          NO_WATCH_FS,
-      )
+    listOf(
+      "-P${ToolingConfig.PROPERTY_BUILD_OUTPUT_DIR}=${tree.absolutePath}",
+      PROJECT_CACHE_DIR,
+      File(tree, "project-cache").absolutePath,
+      "-P$KOTLIN_PERSISTENT_DIR=${File(tree, "kotlin").absolutePath}",
+      NO_WATCH_FS,
+    )
 
   /**
    * The arguments a sync passes so it relocates, or none when [tree] cannot be written ([prepare]);
@@ -94,20 +98,29 @@ object BuildOutputLocation {
    * stand. Its success is recorded after its model loads ([recordRelocatingSync]).
    */
   fun syncArgs(
-      tree: File,
-      projectDir: File,
+    tree: File,
+    projectDir: File,
   ): List<String> = if (prepare(tree, projectDir)) gradleArgs(tree) else emptyList()
 
+  /**
+   * 同步时是否传重定向参数：[privateOutput] 为 true 时用 [syncArgs]（创建树并返回参数），
+   * false（构建产物位置 = 工程目录）时返回空列表，由 Gradle 使用工程目录里的默认位置。
+   * 无论哪种，构建本身仍跟随已同步的 model（见 [gradleArgs] 的调用方）。
+   */
+  fun syncArgsForMode(
+    privateOutput: Boolean,
+    tree: File,
+    projectDir: File,
+  ): List<String> = if (privateOutput) syncArgs(tree, projectDir) else emptyList()
+
   /** Whether a sync's or build's arguments relocate its output, from [gradleArgs]. */
-  fun isRelocating(args: List<String>): Boolean =
-      args.any { it.startsWith("-P${ToolingConfig.PROPERTY_BUILD_OUTPUT_DIR}=") }
+  fun isRelocating(args: List<String>): Boolean = args.any { it.startsWith("-P${ToolingConfig.PROPERTY_BUILD_OUTPUT_DIR}=") }
 
   /**
    * Drops `--watch-fs` from a build's complete argument list when it also relocates the project
    * cache, so the build does not fail whatever order the tuner's and these arguments are in.
    */
-  fun withoutWatchConflict(args: List<String>): List<String> =
-      if (PROJECT_CACHE_DIR in args) args.filterNot { it == WATCH_FS } else args
+  fun withoutWatchConflict(args: List<String>): List<String> = if (PROJECT_CACHE_DIR in args) args.filterNot { it == WATCH_FS } else args
 
   /**
    * Drops our `--project-cache-dir <path>` pair from [args] when a slim request brings its own
@@ -142,8 +155,8 @@ object BuildOutputLocation {
    *   project folder.
    */
   fun prepare(
-      tree: File,
-      projectDir: File,
+    tree: File,
+    projectDir: File,
   ): Boolean {
     if (!tree.isDirectory && !tree.mkdirs()) return false
     val marker = File(tree, PROJECT_PATH_FILE)
@@ -164,8 +177,8 @@ object BuildOutputLocation {
    * @return how many trees were deleted.
    */
   fun removeTreesOf(
-      noBackupDir: File,
-      projectDir: File,
+    noBackupDir: File,
+    projectDir: File,
   ): Int {
     val location = projectDir.canonicalProjectLocation()
     return deleteTreesWhere(noBackupDir) { _, project ->
@@ -183,8 +196,8 @@ object BuildOutputLocation {
    * @return how many trees were deleted.
    */
   fun sweep(
-      noBackupDir: File,
-      volumesRoot: File = STORAGE_ROOT,
+    noBackupDir: File,
+    volumesRoot: File = STORAGE_ROOT,
   ): Int = deleteTreesWhere(noBackupDir) { _, project -> isGone(project, volumesRoot) }
 
   /**
@@ -194,14 +207,14 @@ object BuildOutputLocation {
    * mounted.
    */
   private fun isGone(
-      project: File,
-      volumesRoot: File,
+    project: File,
+    volumesRoot: File,
   ): Boolean {
     if (project.isDeletedProjectDirectory()) return true
     if (project.exists()) return false
     val nearest =
-        generateSequence(project.parentFile) { it.parentFile }.firstOrNull { it.exists() }
-            ?: return false
+      generateSequence(project.parentFile) { it.parentFile }.firstOrNull { it.exists() }
+        ?: return false
     return try {
       val ancestor = nearest.canonicalFile
       val root = volumesRoot.canonicalFile
@@ -212,18 +225,95 @@ object BuildOutputLocation {
   }
 
   private fun deleteTreesWhere(
-      noBackupDir: File,
-      isOrphan: (tree: File, project: File) -> Boolean,
-  ): Int {
-    // A link among the trees is not a tree; following it would delete what it points to.
-    val trees =
-        File(noBackupDir, DIR_NAME).listFiles { file ->
-          Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
-        } ?: return 0
-    return trees.count { tree ->
+    noBackupDir: File,
+    isOrphan: (tree: File, project: File) -> Boolean,
+  ): Int =
+    trees(noBackupDir).count { tree ->
       val project = projectOf(tree)
       project != null && isOrphan(tree, project) && deleteTree(tree)
     }
+
+  /** 一个工程树的占用信息（[projectPath] 来自 `project-path` 标记，可能缺失）。 */
+  data class TreeUsage(
+    val tree: File,
+    val projectPath: String?,
+    val bytes: Long,
+  )
+
+  /** 应用私有目录下所有工程树（不含指向目录的符号链接）。 */
+  fun trees(noBackupDir: File): List<File> =
+    File(noBackupDir, DIR_NAME)
+      .listFiles { file -> Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS) }
+      ?.toList() ?: emptyList()
+
+  /** 各工程树的占用，从大到小；不跟随符号链接。 */
+  fun usage(noBackupDir: File): List<TreeUsage> =
+    trees(noBackupDir)
+      .map { TreeUsage(it, projectOf(it)?.path, sizeOf(it)) }
+      .sortedByDescending { it.bytes }
+
+  /** 所有工程树的总占用字节数；不跟随符号链接。 */
+  fun totalUsage(noBackupDir: File): Long = trees(noBackupDir).sumOf { sizeOf(it) }
+
+  /** 目录 [tree] 下常规文件的总字节数；不跟随符号链接，读不了的条目跳过。 */
+  fun sizeOf(tree: File): Long {
+    if (!tree.isDirectory) return 0
+    var total = 0L
+    try {
+      Files.walkFileTree(
+        tree.toPath(),
+        object : SimpleFileVisitor<Path>() {
+          override fun visitFile(
+            file: Path,
+            attrs: BasicFileAttributes,
+          ): FileVisitResult {
+            if (attrs.isRegularFile) total += attrs.size()
+            return FileVisitResult.CONTINUE
+          }
+
+          override fun visitFileFailed(
+            file: Path,
+            exc: IOException,
+          ): FileVisitResult = FileVisitResult.CONTINUE
+        },
+      )
+    } catch (_: IOException) {
+      // Partial read: return what was counted so far.
+    } catch (_: SecurityException) {
+      // Same as above: unreadable entries contribute nothing.
+    }
+    return total
+  }
+
+  /**
+   * 删除 [noBackupDir] 下选中的工程树（设置里的「清理工程构建缓存」可多选列表）；只接受直接位于
+   * `gradle-build` 下的目录，其它路径忽略，不跟随符号链接。
+   *
+   * @return 删除的树数量。
+   */
+  fun clearSelected(
+    noBackupDir: File,
+    selected: Collection<File>,
+  ): Int {
+    val parent = File(noBackupDir, DIR_NAME).absoluteFile.normalize()
+    return selected.count { tree ->
+      tree.absoluteFile.normalize().parentFile == parent &&
+        Files.isDirectory(tree.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+        deleteTree(tree)
+    }
+  }
+
+  /**
+   * 删除 [noBackupDir] 下的全部工程树（设置里的「清理工程构建缓存」），包括缺少标记的残留树；
+   * 不跟随符号链接。
+   *
+   * @return 删除的树数量。
+   */
+  fun clearAll(noBackupDir: File): Int = clearSelected(noBackupDir, trees(noBackupDir))
+
+  /** 删除 [tree] 里的「已重定向同步」标记：工程目录模式同步成功后，旧的私有目录结论失效。 */
+  fun clearRelocatingSync(tree: File) {
+    File(tree, RELOCATING_SYNC_FILE).delete()
   }
 
   /**
@@ -235,21 +325,21 @@ object BuildOutputLocation {
     val marker = File(tree, PROJECT_PATH_FILE)
     val contents = tree.listFiles() ?: return false
     val deleted =
-        contents.filter { it != marker }.map { deleteWithoutFollowingLinks(it) }.all { it }
+      contents.filter { it != marker }.map { deleteWithoutFollowingLinks(it) }.all { it }
     return deleted && (!marker.exists() || marker.delete()) && tree.delete()
   }
 
   /** The project [tree] belongs to, from its marker, or null when the marker is missing or unreadable. */
   private fun projectOf(tree: File): File? =
-      try {
-        File(tree, PROJECT_PATH_FILE)
-            .takeIf { it.isFile }
-            ?.readText()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::File)
-      } catch (e: IOException) {
-        null
-      }
+    try {
+      File(tree, PROJECT_PATH_FILE)
+        .takeIf { it.isFile }
+        ?.readText()
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::File)
+    } catch (e: IOException) {
+      null
+    }
 
   /**
    * Whether a synced model's build directory lies in [tree], meaning the sync that produced the
@@ -259,10 +349,9 @@ object BuildOutputLocation {
    * @param tree the project's tree, from [treeFor].
    */
   fun isRelocated(
-      modelBuildDir: File,
-      tree: File,
-  ): Boolean =
-      modelBuildDir.absoluteFile.normalize().startsWith(tree.absoluteFile.normalize())
+    modelBuildDir: File,
+    tree: File,
+  ): Boolean = modelBuildDir.absoluteFile.normalize().startsWith(tree.absoluteFile.normalize())
 
   /**
    * Whether the synced model of the project was produced by a relocating sync, or null when no
@@ -277,16 +366,16 @@ object BuildOutputLocation {
    *   non-active sessions; the active workspace is not enough in a multi-tab editor).
    */
   fun modelRelocated(
-      noBackupDir: File,
-      projectDir: File,
-      workspace: IWorkspace? = null,
+    noBackupDir: File,
+    projectDir: File,
+    workspace: IWorkspace? = null,
   ): Boolean? =
-      workspace?.let { model ->
-        val tree = treeFor(noBackupDir, projectDir)
-        (listOf(model.getRootProject()) + model.getSubProjects()).any {
-          isRelocated(it.buildDir, tree)
-        }
+    workspace?.let { model ->
+      val tree = treeFor(noBackupDir, projectDir)
+      (listOf(model.getRootProject()) + model.getSubProjects()).any {
+        isRelocated(it.buildDir, tree)
       }
+    }
 
   /**
    * Whether the synced model still builds into the project folder, so the next sync would move the
@@ -316,7 +405,7 @@ object BuildOutputLocation {
    * [tree] when it is missing ([prepare]); runs on a background thread.
    */
   fun syncCanRelocate(
-      tree: File,
-      projectDir: File,
+    tree: File,
+    projectDir: File,
   ): Boolean = !File(tree, RELOCATING_SYNC_FILE).exists() && prepare(tree, projectDir)
 }

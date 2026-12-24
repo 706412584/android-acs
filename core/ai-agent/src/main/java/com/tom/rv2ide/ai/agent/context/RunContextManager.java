@@ -325,7 +325,8 @@ public final class RunContextManager {
   }
 
   /**
-   * 估算用量是否超过压缩触发点（窗口 × {@code COMPACT_TRIGGER_RATIO}）。
+   * 估算用量是否超过压缩触发点（对齐 cc-haha 自动压缩阈值，见
+   * {@link ConversationCompaction#autoCompactThreshold(int)}）。
    *
    * <p>供 mid-run 压缩判断「该不该摘要最旧一段」——与入口压缩同一触发口径。
    * 窗口未配置时恒 false：无从判断用量比例，也就不做运行中途压缩（fit 仍会限图）。
@@ -335,7 +336,7 @@ public final class RunContextManager {
     if (contextSize <= 0 || messages == null) {
       return false;
     }
-    int triggerPoint = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int triggerPoint = ConversationCompaction.autoCompactThreshold(contextSize);
     return windowTokens(messages) >= triggerPoint;
   }
 

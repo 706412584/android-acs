@@ -21,12 +21,16 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams
-import com.google.android.material.chip.Chip
-import com.tom.rv2ide.ui.WorkspaceViews
+import android.view.WindowManager
 import androidx.activity.viewModels
 import androidx.annotation.GravityInt
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
 import com.blankj.utilcode.util.ThreadUtils
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.chip.Chip
 import com.tom.rv2ide.R
 import com.tom.rv2ide.R.string
 import com.tom.rv2ide.databinding.LayoutSearchProjectBinding
@@ -39,6 +43,7 @@ import com.tom.rv2ide.lookup.Lookup
 import com.tom.rv2ide.lsp.IDELanguageClientImpl
 import com.tom.rv2ide.lsp.api.ILanguageServerRegistry
 import com.tom.rv2ide.lsp.java.utils.CancelChecker
+import com.tom.rv2ide.preferences.internal.BuildPreferences
 import com.tom.rv2ide.preferences.internal.GeneralPreferences
 import com.tom.rv2ide.projects.GradleProject
 import com.tom.rv2ide.projects.IProjectManager
@@ -47,8 +52,8 @@ import com.tom.rv2ide.projects.builder.BuildService
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.quickbuild.GenerateSourcesDeferral
 import com.tom.rv2ide.quickbuild.GradleQuickBuildProvisioner
-import com.tom.rv2ide.quickbuild.QuickBuildFlashes
 import com.tom.rv2ide.quickbuild.QuickBuildFlash
+import com.tom.rv2ide.quickbuild.QuickBuildFlashes
 import com.tom.rv2ide.quickbuild.QuickBuildGate
 import com.tom.rv2ide.quickbuild.QuickBuildGraphWarmUp
 import com.tom.rv2ide.quickbuild.QuickBuildOutputNarrator
@@ -56,15 +61,12 @@ import com.tom.rv2ide.quickbuild.QuickBuildPrebuildStagger
 import com.tom.rv2ide.quickbuild.QuickBuildStatusBarUpdate
 import com.tom.rv2ide.quickbuild.QuickBuildStatusTracker
 import com.tom.rv2ide.quickbuild.QuickBuildWontStayUpRestart
-import com.tom.rv2ide.quickbuild.quickBuildStatusBarUpdate
-import com.tom.rv2ide.quickbuild.resolve
-import com.tom.rv2ide.quickbuild.domain.session.QuickBuildStatus
 import com.tom.rv2ide.quickbuild.domain.session.QuickBuildNotice
 import com.tom.rv2ide.quickbuild.domain.session.QuickBuildSessionState
+import com.tom.rv2ide.quickbuild.domain.session.QuickBuildStatus
+import com.tom.rv2ide.quickbuild.quickBuildStatusBarUpdate
+import com.tom.rv2ide.quickbuild.resolve
 import com.tom.rv2ide.quickbuild.service.session.QuickBuildSessionManager
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.Observer
 import com.tom.rv2ide.services.builder.BuildOutputLocation
 import com.tom.rv2ide.services.builder.GradleBuildService
 import com.tom.rv2ide.services.builder.GradleBuildServiceConnnection
@@ -80,6 +82,7 @@ import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult.Failure.PR
 import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult.Failure.PROJECT_NOT_FOUND
 import com.tom.rv2ide.tooling.api.models.BuildVariantInfo
 import com.tom.rv2ide.tooling.api.models.mapToSelectedVariants
+import com.tom.rv2ide.ui.WorkspaceViews
 import com.tom.rv2ide.utils.DURATION_INDEFINITE
 import com.tom.rv2ide.utils.DialogUtils.newMaterialDialogBuilder
 import com.tom.rv2ide.utils.RecursiveFileSearcher
@@ -91,14 +94,12 @@ import com.tom.rv2ide.utils.resolveAttr
 import com.tom.rv2ide.utils.showOnUiThread
 import com.tom.rv2ide.utils.withIcon
 import com.tom.rv2ide.viewmodel.BuildVariantsViewModel
-import java.io.File
-import java.util.concurrent.CompletableFuture
-import java.util.stream.Collectors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.view.WindowManager
-import com.google.android.material.bottomsheet.BottomSheetBehavior
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.stream.Collectors
 
 /** @author Akash Yadav
  * Modifications by
@@ -106,7 +107,6 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
  */
 @Suppress("MemberVisibilityCanBePrivate")
 abstract class ProjectHandlerActivity : BaseEditorActivity() {
-
   protected val buildVariantsViewModel by viewModels<BuildVariantsViewModel>()
 
   protected var mSearchingProgress: ProgressSheet? = null
@@ -152,12 +152,11 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    * 知道有构建在跑而 Run 按钮不把它当成用户自己的构建。
    */
   private val internalBuildObserver =
-      Observer<Boolean> { inProgress -> editorViewModel.isInternalBuildInProgress = inProgress }
+    Observer<Boolean> { inProgress -> editorViewModel.isInternalBuildInProgress = inProgress }
 
   private val buildServiceConnection = GradleBuildServiceConnnection()
 
   companion object {
-
     const val STATE_KEY_FROM_SAVED_INSTANACE = "ide.editor.isFromSavedInstance"
     const val STATE_KEY_SHOULD_INITIALIZE = "ide.editor.isInitializing"
     private const val BOTTOM_SHEET_HIDE_REASON_FIND_DIALOG = "find_in_project_dialog"
@@ -188,10 +187,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       this.shouldInitialize = it.getBoolean(STATE_KEY_SHOULD_INITIALIZE, true)
       this.isFromSavedInstance = it.getBoolean(STATE_KEY_FROM_SAVED_INSTANACE, false)
     }
-        ?: run {
-          this.shouldInitialize = true
-          this.isFromSavedInstance = false
-        }
+      ?: run {
+        this.shouldInitialize = true
+        this.isFromSavedInstance = false
+      }
 
     editorViewModel._isSyncNeeded.observe(this) { isSyncNeeded ->
       if (!isSyncNeeded) {
@@ -230,7 +229,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     editorViewModel.isBuildInProgress = service?.isUserVisibleBuildInProgress == true
     editorViewModel.isInternalBuildInProgress =
-        (service as? GradleBuildService)?.isInternalBuildInProgress == true
+      (service as? GradleBuildService)?.isInternalBuildInProgress == true
     // 02 Quick Build：回到 IDE 前台时告知会话——停靠在「等待安装确认/等待重试」的会话据此重试
     // （安装确认对话框只在 IDE 前台才能拉起）。
     if (QuickBuildGate.isEnabled()) {
@@ -274,8 +273,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    *
    * <p>protected：长按下拉菜单在 [EditorHandlerActivity] 里也用它。
    */
-  protected fun quickBuildSessionManager(): QuickBuildSessionManager? =
-      QuickBuildGraphWarmUp.INSTANCE.sessionManagerOrNull
+  protected fun quickBuildSessionManager(): QuickBuildSessionManager? = QuickBuildGraphWarmUp.INSTANCE.sessionManagerOrNull
 
   /**
    * 02 Quick Build：任何完成的外部 Gradle 构建（Standard Run / 同步 / 用户构建）都可能改写
@@ -292,7 +290,6 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   override fun preDestroy() {
-
     syncNotificationFlashbar?.dismiss()
     syncNotificationFlashbar = null
 
@@ -302,7 +299,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
       this.initializingFuture = null
 
       // 01 P1：编辑器整体关闭时向插件回报项目关闭（必须在 closeProject 清会话之前）。
-      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.projectClosed()
+      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter
+        .projectClosed()
       closeProject(false)
     }
 
@@ -313,7 +311,6 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     super.preDestroy()
 
     if (isDestroying && !abortedOnCreateForDeepLink) {
-
       // 单 Activity 承载全部标签：Activity 结束 = 编辑器关闭，语言服务器可以整体停掉。
       // （关单个标签不会走到这里，见 closeProjectTab。）
       try {
@@ -344,7 +341,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     setStatus(status, Gravity.CENTER)
   }
 
-  fun setStatus(status: CharSequence, @GravityInt gravity: Int) {
+  fun setStatus(
+    status: CharSequence,
+    @GravityInt gravity: Int,
+  ) {
     doSetStatus(status, gravity)
   }
 
@@ -366,36 +366,33 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    * @return 成功显示返回 true；被 guard（无 buildService / 正在初始化 / 正在构建）挡住返回 false。
    */
   private fun notifySyncNeeded(
-      onConfirm: () -> Unit,
-      message: CharSequence? = null,
-      dismissText: CharSequence? = null,
+    onConfirm: () -> Unit,
+    message: CharSequence? = null,
+    dismissText: CharSequence? = null,
   ): Boolean {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
-    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress)
-        return false
+    if (buildService == null || editorViewModel.isInitializing || buildService.isBuildInProgress) {
+      return false
+    }
 
     this.syncNotificationFlashbar?.dismiss()
 
     this.syncNotificationFlashbar =
-        flashbarBuilder(
-                duration = DURATION_INDEFINITE,
-                backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
-                messageColor = resolveAttr(R.attr.colorOnSecondaryContainer),
-            )
-            .withIcon(
-                R.drawable.ic_sync,
-                colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer),
-            )
-            .message((message ?: getString(string.msg_sync_needed)).toString())
-            .positiveActionText(string.btn_sync)
-            .positiveActionTapListener {
-              onConfirm()
-              it.dismiss()
-            }
-            .negativeActionText(
-                (dismissText ?: getString(string.btn_ignore_changes)).toString())
-            .negativeActionTapListener(Flashbar::dismiss)
-            .build()
+      flashbarBuilder(
+        duration = DURATION_INDEFINITE,
+        backgroundColor = resolveAttr(R.attr.colorSecondaryContainer),
+        messageColor = resolveAttr(R.attr.colorOnSecondaryContainer),
+      ).withIcon(
+        R.drawable.ic_sync,
+        colorFilter = resolveAttr(R.attr.colorOnSecondaryContainer),
+      ).message((message ?: getString(string.msg_sync_needed)).toString())
+        .positiveActionText(string.btn_sync)
+        .positiveActionTapListener {
+          onConfirm()
+          it.dismiss()
+        }.negativeActionText((dismissText ?: getString(string.btn_ignore_changes)).toString())
+        .negativeActionTapListener(Flashbar::dismiss)
+        .build()
 
     this.syncNotificationFlashbar?.showOnUiThread()
     return true
@@ -405,10 +402,10 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   private fun currentProjectDirOrNull(): File? {
     val manager = ProjectManagerImpl.getInstance()
     return manager.activeSession()?.projectDir
-        ?: runCatching { manager.projectDirPath }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::File)
+      ?: runCatching { manager.projectDirPath }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::File)
   }
 
   /**
@@ -423,26 +420,31 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
       // 多标签页下不能依赖活跃会话：按项目路径取它的 workspace（未打开时为 null）。
       val workspace =
-          try {
-            ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
-          } catch (e: Exception) {
-            null
-          }
+        try {
+          ProjectManagerImpl.getInstance().getWorkspaceFor(projectDir)
+        } catch (e: Exception) {
+          null
+        }
+      val privateOutput = BuildPreferences.isPrivateBuildOutput
       val modelRelocated =
-          BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace)
+        BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace)
       val pending =
+        if (privateOutput) {
           BuildOutputLocation.syncPending(modelRelocated) &&
-              withContext(Dispatchers.IO) {
-                BuildOutputLocation.syncCanRelocate(
-                    BuildOutputLocation.treeFor(noBackupFilesDir, projectDir), projectDir)
-              }
+            withContext(Dispatchers.IO) {
+              BuildOutputLocation.syncCanRelocate(BuildOutputLocation.treeFor(noBackupFilesDir, projectDir), projectDir)
+            }
+        } else {
+          // 切到工程目录后，已重定向的 model 需要一次同步才能把产物迁回工程目录。
+          modelRelocated == true
+        }
 
       withContext(Dispatchers.Main) {
         if (!pending) {
           if (
-              buildOutputSyncBanner != null &&
-                  buildOutputSyncBanner === syncNotificationFlashbar &&
-                  (afterInit || !editorViewModel.isSyncNeeded)
+            buildOutputSyncBanner != null &&
+            buildOutputSyncBanner === syncNotificationFlashbar &&
+            (afterInit || !editorViewModel.isSyncNeeded)
           ) {
             buildOutputSyncBanner?.dismiss()
           }
@@ -450,11 +452,18 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           buildOutputSyncOffered = false
         } else if (!buildOutputSyncOffered) {
           val shown =
-              notifySyncNeeded(
-                  onConfirm = ::syncForBuildOutput,
-                  message = getString(string.msg_sync_build_output_relocate),
-                  dismissText = getString(string.btn_not_now),
-              )
+            notifySyncNeeded(
+              onConfirm = ::syncForBuildOutput,
+              message =
+                getString(
+                  if (privateOutput) {
+                    string.msg_sync_build_output_relocate
+                  } else {
+                    string.msg_sync_build_output_restore
+                  },
+                ),
+              dismissText = getString(string.btn_not_now),
+            )
           if (shown) {
             buildOutputSyncOffered = true
             buildOutputSyncBanner = syncNotificationFlashbar
@@ -473,32 +482,33 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   /** 构建产物已重定向后，一次性移除工程目录中的旧 build 产物。 */
   private fun removeOldBuildOutput() {
+    if (!BuildPreferences.isPrivateBuildOutput) return
     editorActivityScope.launch {
       val manager = ProjectManagerImpl.getInstance()
       val projectDir = currentProjectDirOrNull() ?: return@launch
       val workspace =
-          try {
-            manager.getWorkspaceFor(projectDir)
-          } catch (e: Exception) {
-            null
-          } ?: return@launch
+        try {
+          manager.getWorkspaceFor(projectDir)
+        } catch (e: Exception) {
+          null
+        } ?: return@launch
 
       if (
-          BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace) != true
+        BuildOutputLocation.modelRelocated(noBackupFilesDir, projectDir, workspace) != true
       ) {
         return@launch
       }
 
       val projects = listOf(workspace.getRootProject()) + workspace.getSubProjects()
       val removed =
-          withContext(Dispatchers.IO) {
-            OldBuildOutput.removeOnce(
-                BuildOutputLocation.treeFor(noBackupFilesDir, projectDir),
-                workspace.getRootProject().projectDir,
-                projects.map { it.projectDir },
-                projects.map { it.buildDir },
-            )
-          }
+        withContext(Dispatchers.IO) {
+          OldBuildOutput.removeOnce(
+            BuildOutputLocation.treeFor(noBackupFilesDir, projectDir),
+            workspace.getRootProject().projectDir,
+            projects.map { it.projectDir },
+            projects.map { it.buildDir },
+          )
+        }
       if (removed > 0) {
         log.info("Removed {} old build output folder(s) from {}", removed, projectDir)
         withContext(Dispatchers.Main) {
@@ -509,7 +519,6 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
   }
 
   fun startServices() {
-
     val service = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) as GradleBuildService?
     if (editorViewModel.isBoundToBuildSerice && service != null) {
       log.info("Reusing already started Gradle build service")
@@ -522,11 +531,11 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     buildServiceConnection.onConnected = this::onGradleBuildServiceConnected
 
     if (
-        bindService(
-            Intent(this, GradleBuildService::class.java),
-            buildServiceConnection,
-            BIND_AUTO_CREATE or BIND_IMPORTANT,
-        )
+      bindService(
+        Intent(this, GradleBuildService::class.java),
+        buildServiceConnection,
+        BIND_AUTO_CREATE or BIND_IMPORTANT,
+      )
     ) {
       log.info("Bind request for Gradle build service was successful...")
     } else {
@@ -556,7 +565,8 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
         return@executeAsyncProvideError
       }
 
-      com.tom.rv2ide.tasks.runOnUiThread { initializeProject(result) }
+      com.tom.rv2ide.tasks
+        .runOnUiThread { initializeProject(result) }
     }
   }
 
@@ -567,7 +577,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
     // use the default variant selections
     if (currentVariants == null) {
       log.debug(
-          "No variant selection information available. Default build variants will be selected."
+        "No variant selection information available. Default build variants will be selected.",
       )
       initializeProject(emptyMap())
       return
@@ -601,7 +611,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
    *
    * @param buildVariants A map of project paths to the selected build variants.
    */
-fun initializeProject(buildVariants: Map<String, String>) {
+  fun initializeProject(buildVariants: Map<String, String>) {
     val manager = ProjectManagerImpl.getInstance()
     val projectDir = manager.projectDir
     if (!projectDir.exists()) {
@@ -614,7 +624,8 @@ fun initializeProject(buildVariants: Map<String, String>) {
     // 01 P1：编辑器开始打开项目时向插件回报。重复同步同一项目由 PluginWorkspaceEvents 去重；
     // 正在销毁的实例不回报，避免迟到的初始化把已关闭的项目重新打开。
     if (!isDestroying && !isFinishing) {
-      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter.projectOpened(projectDir)
+      com.tom.rv2ide.plugins.host.PluginWorkspaceReporter
+        .projectOpened(projectDir)
     }
 
     if (editorViewModel.isInitializing) {
@@ -653,13 +664,16 @@ fun initializeProject(buildVariants: Map<String, String>) {
     // 先用 ACS 镜像把缺失版本装好；同步照常发起不阻塞，装完的 onInstalled 触发
     // 一次重同步兜回（首次同步在 AGP fetch 上卡住/失败的场景由此恢复）。
     com.tom.rv2ide.services.builder.NativeToolchainPreflight.ensureAsync(
-        com.tom.rv2ide.tooling.api.CrossPlatformProject.resolve(projectDir).gradleRoot) {
-          // 主线程回调：仅在本次同步尚未完成时重发（避免成功后的重复同步）。
-          if (editorViewModel.isInitializing) {
-            log.info("[preflight] 镜像装好缺失工具链，重发同步：{}", projectDir.name)
-            initializeProject()
-          }
-        }
+      com.tom.rv2ide.tooling.api.CrossPlatformProject
+        .resolve(projectDir)
+        .gradleRoot,
+    ) {
+      // 主线程回调：仅在本次同步尚未完成时重发（避免成功后的重复同步）。
+      if (editorViewModel.isInitializing) {
+        log.info("[preflight] 镜像装好缺失工具链，重发同步：{}", projectDir.name)
+        initializeProject()
+      }
+    }
 
     // 存量跨平台工程的无感依赖修复（PJA110「跨平台测试」实测 2026-12-14）：无感
     // 安装只覆盖创建时——修复上线前创建的工程每次点运行都被预检拦下「请手动
@@ -696,17 +710,18 @@ fun initializeProject(buildVariants: Map<String, String>) {
     } else {
       gradleService.ensureToolingServerStarted {
         // 启动回调可能来自任意线程；切回主线程再发请求。
-        com.tom.rv2ide.tasks.runOnUiThread { proceed() }
+        com.tom.rv2ide.tasks
+          .runOnUiThread { proceed() }
       }
     }
   }
 
   /** 把初始化请求发给 tooling server；调用前必须确保 server 已启动。 */
   private fun sendProjectInitRequest(
-      manager: ProjectManagerImpl,
-      projectDir: File,
-      buildVariants: Map<String, String>,
-      initialized: Boolean,
+    manager: ProjectManagerImpl,
+    projectDir: File,
+    buildVariants: Map<String, String>,
+    initialized: Boolean,
   ) {
     val buildService = Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE)
     if (buildService == null) {
@@ -720,22 +735,22 @@ fun initializeProject(buildVariants: Map<String, String>) {
     // 不 catch 会直接杀进程。只捕 Exception：OOM 等 Error 交还默认未捕获处理
     // （进程已不可靠，吞掉反而掩盖，审查 R5）。
     this.initializingFuture =
-        try {
-          if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
-            log.debug("Sending init request to tooling server..")
-            buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
-          } else {
-            log.debug("Using cached initialize result as the project is already initialized")
-            CompletableFuture.supplyAsync {
-              log.warn("GradleProject has already been initialized. Skipping initialization process.")
-              manager.cachedInitResult
-            }
+      try {
+        if (shouldInitialize || (!isFromSavedInstance && !initialized)) {
+          log.debug("Sending init request to tooling server..")
+          buildService.initializeProject(createProjectInitParams(projectDir, buildVariants))
+        } else {
+          log.debug("Using cached initialize result as the project is already initialized")
+          CompletableFuture.supplyAsync {
+            log.warn("GradleProject has already been initialized. Skipping initialization process.")
+            manager.cachedInitResult
           }
-        } catch (error: Exception) {
-          log.error("Failed to send project init request to tooling server", error)
-          ThreadUtils.runOnUiThread { postProjectInit(false, null) }
-          return
         }
+      } catch (error: Exception) {
+        log.error("Failed to send project init request to tooling server", error)
+        ThreadUtils.runOnUiThread { postProjectInit(false, null) }
+        return
+      }
 
     this.initializingFuture!!.whenCompleteAsync { result, error ->
       releaseServerListener()
@@ -757,15 +772,14 @@ fun initializeProject(buildVariants: Map<String, String>) {
   }
 
   private fun createProjectInitParams(
-      projectDir: File,
-      buildVariants: Map<String, String>,
-  ): InitializeProjectParams {
-    return InitializeProjectParams(
-        projectDir.absolutePath,
-        gradleDistributionParams,
-        createAndroidParams(buildVariants),
+    projectDir: File,
+    buildVariants: Map<String, String>,
+  ): InitializeProjectParams =
+    InitializeProjectParams(
+      projectDir.absolutePath,
+      gradleDistributionParams,
+      createAndroidParams(buildVariants),
     )
-  }
 
   private fun createAndroidParams(buildVariants: Map<String, String>): AndroidInitializationParams {
     if (buildVariants.isEmpty()) {
@@ -778,7 +792,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
   private fun releaseServerListener() {
     // Release reference to server listener in order to prevent memory leak
     (Lookup.getDefault().lookup(BuildService.KEY_BUILD_SERVICE) as? GradleBuildService?)
-        ?.setServerListener(null)
+      ?.setServerListener(null)
   }
 
   fun stopLanguageServers() {
@@ -826,9 +840,9 @@ fun initializeProject(buildVariants: Map<String, String>) {
 
           if (pid != metadata.pid) {
             log.warn(
-                "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
-                pid,
-                metadata.pid,
+              "Tooling server pid mismatch. Expected: {}, Actual: {}. Replacing memory watcher...",
+              pid,
+              metadata.pid,
             )
             try {
               memoryUsageWatcher.watchProcess(metadata.pid, PROC_GRADLE_TOOLING)
@@ -855,20 +869,24 @@ fun initializeProject(buildVariants: Map<String, String>) {
    * 放弃是安全的——用户切回 A 时 `applyProjectSwitch` 会看到
    * `projectInitialized == false` 并重新发起同步。
    */
-  protected open fun onProjectInitialized(result: InitializeResult, projectPath: String) {
+  protected open fun onProjectInitialized(
+    result: InitializeResult,
+    projectPath: String,
+  ) {
     val manager = ProjectManagerImpl.getInstance()
 
     val activePath =
-        try {
-          manager.activeSession()?.projectDir?.absolutePath
-        } catch (e: Exception) {
-          null
-        }
+      try {
+        manager.activeSession()?.projectDir?.absolutePath
+      } catch (e: Exception) {
+        null
+      }
     if (activePath == null || activePath != projectPath) {
       log.warn(
-          "[ProjectTab] 放弃过期的同步结果：请求={} 当前活跃={}。切回该项目时会重新同步。",
-          projectPath,
-          activePath)
+        "[ProjectTab] 放弃过期的同步结果：请求={} 当前活跃={}。切回该项目时会重新同步。",
+        projectPath,
+        activePath,
+      )
       return
     }
 
@@ -886,18 +904,20 @@ fun initializeProject(buildVariants: Map<String, String>) {
     // 把结果与归属固定到**发起请求的会话**，而不是「当前活跃会话」：
     // 校验通过后用户仍可能在 setup 期间切走，此时 activeSession 会变。
     val targetSession =
-        manager.sessionRegistry.find(java.io.File(projectPath))
-            ?: run {
-              log.warn("[ProjectTab] 项目会话已关闭，放弃同步结果：{}", projectPath)
-              drainPendingFileRequestOnMain()
-              return
-            }
+      manager.sessionRegistry.find(java.io.File(projectPath))
+        ?: run {
+          log.warn("[ProjectTab] 项目会话已关闭，放弃同步结果：{}", projectPath)
+          drainPendingFileRequestOnMain()
+          return
+        }
     val projectProxy =
-        com.tom.rv2ide.lookup.Lookup.getDefault()
-            .lookup(com.tom.rv2ide.projects.builder.BuildService.KEY_PROJECT_PROXY)
+      com.tom.rv2ide.lookup.Lookup
+        .getDefault()
+        .lookup(com.tom.rv2ide.projects.builder.BuildService.KEY_PROJECT_PROXY)
     if (projectProxy == null) {
       log.error("[ProjectTab] 项目代理缺失，无法 setup：{}", projectPath)
-      com.tom.rv2ide.tasks.runOnUiThread { postProjectInit(false, null) }
+      com.tom.rv2ide.tasks
+        .runOnUiThread { postProjectInit(false, null) }
       return
     }
 
@@ -910,8 +930,8 @@ fun initializeProject(buildVariants: Map<String, String>) {
         if (workspace == null) {
           com.tom.rv2ide.tasks.runOnUiThread {
             showProjectSetupFailedDialog(
-                "Workspace initialization failed. The project structure could not be analyzed.",
-                null,
+              "Workspace initialization failed. The project structure could not be analyzed.",
+              null,
             )
             postProjectInit(false, null)
           }
@@ -936,8 +956,13 @@ fun initializeProject(buildVariants: Map<String, String>) {
         targetSession.projectInitialized = true
 
         // 同步成功：记录本次为「重定向同步」，下次构建才允许使用重定向后的 buildDir。
-        BuildOutputLocation.recordRelocatingSync(
-            BuildOutputLocation.treeFor(noBackupFilesDir, File(projectPath)))
+        val tree = BuildOutputLocation.treeFor(noBackupFilesDir, File(projectPath))
+        if (BuildPreferences.isPrivateBuildOutput) {
+          BuildOutputLocation.recordRelocatingSync(tree)
+        } else {
+          // 工程目录模式同步成功：清掉旧的「已重定向同步」标记，切回私有目录时才能再次引导同步。
+          BuildOutputLocation.clearRelocatingSync(tree)
+        }
 
         // setup 期间用户可能又切走了：此时不能再把 UI 状态写给当前活跃项目，
         // 也不能把 LSP 路由到这个已经不在前台的 workspace。
@@ -966,13 +991,19 @@ fun initializeProject(buildVariants: Map<String, String>) {
             return@runOnUiThread
           }
           val errorMessage =
-              when {
-                e.message?.contains("workspace", ignoreCase = true) == true ->
-                    "Failed to configure workspace: ${e.message}"
-                e.message?.contains("build", ignoreCase = true) == true ->
-                    "Failed to build project model: ${e.message}"
-                else -> "Project setup failed: ${e.message ?: "Unknown error occurred"}"
+            when {
+              e.message?.contains("workspace", ignoreCase = true) == true -> {
+                "Failed to configure workspace: ${e.message}"
               }
+
+              e.message?.contains("build", ignoreCase = true) == true -> {
+                "Failed to build project model: ${e.message}"
+              }
+
+              else -> {
+                "Project setup failed: ${e.message ?: "Unknown error occurred"}"
+              }
+            }
           showProjectSetupFailedDialog(errorMessage, e)
           postProjectInit(false, null)
         }
@@ -980,17 +1011,21 @@ fun initializeProject(buildVariants: Map<String, String>) {
     }
   }
 
-  private fun showProjectSetupFailedDialog(errorMessage: String, exception: Exception?) {
-      if (isFinishing || isDestroyed) {
-          log.warn("Activity is finishing/destroyed. Cannot show error dialog.")
-          return
-      }
-  
-      val fullErrorDetails = buildString {
+  private fun showProjectSetupFailedDialog(
+    errorMessage: String,
+    exception: Exception?,
+  ) {
+    if (isFinishing || isDestroyed) {
+      log.warn("Activity is finishing/destroyed. Cannot show error dialog.")
+      return
+    }
+
+    val fullErrorDetails =
+      buildString {
         appendLine("Error Message:")
         appendLine(errorMessage)
         appendLine()
-  
+
         if (exception != null) {
           appendLine("Exception Details:")
           appendLine("Type: ${exception.javaClass.name}")
@@ -998,7 +1033,7 @@ fun initializeProject(buildVariants: Map<String, String>) {
           appendLine()
           appendLine("Stack Trace:")
           appendLine(exception.stackTraceToString())
-  
+
           var cause = exception.cause
           var depth = 1
           while (cause != null && depth < 5) {
@@ -1012,71 +1047,71 @@ fun initializeProject(buildVariants: Map<String, String>) {
           }
         }
       }
-  
-      try {
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        val clip = android.content.ClipData.newPlainText("Project Setup Error", fullErrorDetails)
-        clipboard.setPrimaryClip(clip)
-        log.info("Error details copied to clipboard")
-      } catch (e: Exception) {
-        log.error("Failed to copy error to clipboard", e)
+
+    try {
+      val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+      val clip = android.content.ClipData.newPlainText("Project Setup Error", fullErrorDetails)
+      clipboard.setPrimaryClip(clip)
+      log.info("Error details copied to clipboard")
+    } catch (e: Exception) {
+      log.error("Failed to copy error to clipboard", e)
+    }
+
+    if (isFinishing || isDestroyed) {
+      log.warn("Activity finished before showing dialog.")
+      return
+    }
+
+    val builder = newMaterialDialogBuilder(this)
+    builder.setTitle("Project Setup Failed")
+    builder.setMessage(
+      "The project could not be initialized properly.\n\n$errorMessage\n\nFull error details have been copied to clipboard.\n\nYou can try:\n• Update top level build.gradle\n• Syncing the project again\n• Checking if all required files are present\n• Restarting the IDE",
+    )
+    builder.setIcon(R.drawable.ic_error)
+    builder.setCancelable(false)
+
+    builder.setPositiveButton("Retry") { dialog, _ ->
+      dialog.dismiss()
+      if (!isFinishing && !isDestroyed) {
+        initializeProject()
       }
-  
+    }
+
+    builder.setNegativeButton("Close Project") { dialog, _ ->
+      dialog.dismiss()
+      if (!isFinishing && !isDestroyed) {
+        confirmProjectClose()
+      }
+    }
+
+    builder.setNeutralButton("View Error") { dialog, _ ->
       if (isFinishing || isDestroyed) {
-          log.warn("Activity finished before showing dialog.")
-          return
+        return@setNeutralButton
       }
-  
-      val builder = newMaterialDialogBuilder(this)
-      builder.setTitle("Project Setup Failed")
-      builder.setMessage(
-          "The project could not be initialized properly.\n\n$errorMessage\n\nFull error details have been copied to clipboard.\n\nYou can try:\n• Update top level build.gradle\n• Syncing the project again\n• Checking if all required files are present\n• Restarting the IDE"
-      )
-      builder.setIcon(R.drawable.ic_error)
-      builder.setCancelable(false)
-  
-      builder.setPositiveButton("Retry") { dialog, _ ->
-        dialog.dismiss()
-        if (!isFinishing && !isDestroyed) {
-            initializeProject()
+
+      val errorBuilder = newMaterialDialogBuilder(this)
+      errorBuilder.setTitle("Full Error Details")
+      errorBuilder.setMessage(fullErrorDetails)
+      errorBuilder.setPositiveButton("OK") { d, _ -> d.dismiss() }
+      errorBuilder.setNeutralButton("Copy Again") { d, _ ->
+        try {
+          val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+          val clip = android.content.ClipData.newPlainText("Project Setup Error", fullErrorDetails)
+          clipboard.setPrimaryClip(clip)
+        } catch (e: Exception) {
+          log.error("Failed to copy error to clipboard", e)
         }
       }
-  
-      builder.setNegativeButton("Close Project") { dialog, _ ->
-        dialog.dismiss()
-        if (!isFinishing && !isDestroyed) {
-            confirmProjectClose()
-        }
+      errorBuilder.show()
+    }
+
+    try {
+      if (!isFinishing && !isDestroyed) {
+        builder.show()
       }
-  
-      builder.setNeutralButton("View Error") { dialog, _ ->
-        if (isFinishing || isDestroyed) {
-            return@setNeutralButton
-        }
-        
-        val errorBuilder = newMaterialDialogBuilder(this)
-        errorBuilder.setTitle("Full Error Details")
-        errorBuilder.setMessage(fullErrorDetails)
-        errorBuilder.setPositiveButton("OK") { d, _ -> d.dismiss() }
-        errorBuilder.setNeutralButton("Copy Again") { d, _ ->
-          try {
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val clip = android.content.ClipData.newPlainText("Project Setup Error", fullErrorDetails)
-            clipboard.setPrimaryClip(clip)
-          } catch (e: Exception) {
-            log.error("Failed to copy error to clipboard", e)
-          }
-        }
-        errorBuilder.show()
-      }
-  
-      try {
-          if (!isFinishing && !isDestroyed) {
-              builder.show()
-          }
-      } catch (e: WindowManager.BadTokenException) {
-          log.error("Failed to show dialog - activity token invalid", e)
-      }
+    } catch (e: WindowManager.BadTokenException) {
+      log.error("Failed to show dialog - activity token invalid", e)
+    }
   }
 
   protected open fun preProjectInit() {
@@ -1084,19 +1119,22 @@ fun initializeProject(buildVariants: Map<String, String>) {
     editorViewModel.isInitializing = true
   }
 
-  protected open fun postProjectInit(isSuccessful: Boolean, failure: TaskExecutionResult.Failure?) {
+  protected open fun postProjectInit(
+    isSuccessful: Boolean,
+    failure: TaskExecutionResult.Failure?,
+  ) {
     val manager = ProjectManagerImpl.getInstance()
     if (!isSuccessful) {
       val initFailed = getString(string.msg_project_initialization_failed)
       setStatus(initFailed)
 
       val msg =
-          when (failure) {
-            PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
-            PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
-            PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
-            else -> null
-          }?.let { "$initFailed: ${getString(it)}" }
+        when (failure) {
+          PROJECT_DIRECTORY_INACCESSIBLE -> string.msg_project_dir_inaccessible
+          PROJECT_NOT_DIRECTORY -> string.msg_file_is_not_dir
+          PROJECT_NOT_FOUND -> string.msg_project_dir_doesnt_exist
+          else -> null
+        }?.let { "$initFailed: ${getString(it)}" }
 
       flashError(msg ?: initFailed)
 
@@ -1131,45 +1169,59 @@ fun initializeProject(buildVariants: Map<String, String>) {
     if (!QuickBuildGate.isEnabled()) return
     quickBuildCollectorJob?.cancel()
     quickBuildCollectorJob =
-        editorActivityScope.launch(Dispatchers.Main.immediate) {
-          val manager =
-              withContext(Dispatchers.IO) {
-                QuickBuildGraphWarmUp.INSTANCE.warmUp(this@ProjectHandlerActivity)
-              } ?: return@launch
-          // 02 Quick Build：把 Build Output 面板交给会话级叙述器（见 QuickBuildOutputNarrator），
-          // 用户切到 proxy app 期间产生的行也会保留到回到编辑器时补上。
-          com.tom.rv2ide.quickbuild.QuickBuildGraph.managerOrNull()?.narrator?.let(::bindQuickBuildOutput)
-          launch {
-            manager.status.collect { status ->
-              invalidateOptionsMenu()
-              showQuickBuildStatus(quickBuildStatusTracker.previous, status)
-              quickBuildStatusTracker.record(status)
-            }
+      editorActivityScope.launch(Dispatchers.Main.immediate) {
+        val manager =
+          withContext(Dispatchers.IO) {
+            QuickBuildGraphWarmUp.INSTANCE.warmUp(this@ProjectHandlerActivity)
+          } ?: return@launch
+        // 02 Quick Build：把 Build Output 面板交给会话级叙述器（见 QuickBuildOutputNarrator），
+        // 用户切到 proxy app 期间产生的行也会保留到回到编辑器时补上。
+        com.tom.rv2ide.quickbuild.QuickBuildGraph
+          .managerOrNull()
+          ?.narrator
+          ?.let(::bindQuickBuildOutput)
+        launch {
+          manager.status.collect { status ->
+            invalidateOptionsMenu()
+            showQuickBuildStatus(quickBuildStatusTracker.previous, status)
+            quickBuildStatusTracker.record(status)
           }
-          launch {
-            manager.userMessages.collect { message ->
-              flashError(message.resolve(this@ProjectHandlerActivity))
-            }
+        }
+        launch {
+          manager.userMessages.collect { message ->
+            flashError(message.resolve(this@ProjectHandlerActivity))
           }
-          launch {
-            manager.notices.collect { notice ->
-              when (notice) {
-                QuickBuildNotice.BUILD_CANCELLED ->
-                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_build_cancelled))
-                QuickBuildNotice.RELOAD_CRASHED ->
-                    flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_reload_crashed))
-                QuickBuildNotice.RELINK_STUCK ->
-                    flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_relink_stuck))
-                QuickBuildNotice.TEST_SOURCE_IGNORED ->
-                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_test_source_ignored))
-                QuickBuildNotice.STALE_COMPONENT_HELPERS ->
-                    flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_stale_component_helpers))
-                QuickBuildNotice.PROXY_APP_WONT_STAY_UP ->
-                    showProxyAppWontStayUpDialog()
+        }
+        launch {
+          manager.notices.collect { notice ->
+            when (notice) {
+              QuickBuildNotice.BUILD_CANCELLED -> {
+                flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_build_cancelled))
+              }
+
+              QuickBuildNotice.RELOAD_CRASHED -> {
+                flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_reload_crashed))
+              }
+
+              QuickBuildNotice.RELINK_STUCK -> {
+                flashError(getString(com.tom.rv2ide.resources.R.string.quick_build_relink_stuck))
+              }
+
+              QuickBuildNotice.TEST_SOURCE_IGNORED -> {
+                flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_test_source_ignored))
+              }
+
+              QuickBuildNotice.STALE_COMPONENT_HELPERS -> {
+                flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_stale_component_helpers))
+              }
+
+              QuickBuildNotice.PROXY_APP_WONT_STAY_UP -> {
+                showProxyAppWontStayUpDialog()
               }
             }
           }
         }
+      }
   }
 
   /**
@@ -1181,18 +1233,18 @@ fun initializeProject(buildVariants: Map<String, String>) {
   private fun scheduleQuickBuildPrebuild() {
     if (!QuickBuildGate.isEnabled()) return
     prebuildStagger.onProjectSynced(
-        sessionIsLive = {
-          val state = quickBuildSessionManager()?.state?.value
-          state != null && state !is QuickBuildSessionState.Idle
-        },
-        fire = {
-          // await 而非 sessionManagerOrNull：预热仍在进行时跳过的 fire 会让这次同步的预构建
-          // 静默丢失。stagger 在自己的 scope（编辑器 Activity）上跑，关闭项目会丢弃仍在等
-          // 预热的 fire；抛出的异常在那里被捕获，不会取消 scope。
-          QuickBuildGraphWarmUp.INSTANCE
-              .await()
-              ?.onProjectSynced(GradleQuickBuildProvisioner.selectedVariantName())
-        },
+      sessionIsLive = {
+        val state = quickBuildSessionManager()?.state?.value
+        state != null && state !is QuickBuildSessionState.Idle
+      },
+      fire = {
+        // await 而非 sessionManagerOrNull：预热仍在进行时跳过的 fire 会让这次同步的预构建
+        // 静默丢失。stagger 在自己的 scope（编辑器 Activity）上跑，关闭项目会丢弃仍在等
+        // 预热的 fire；抛出的异常在那里被捕获，不会取消 scope。
+        QuickBuildGraphWarmUp.INSTANCE
+          .await()
+          ?.onProjectSynced(GradleQuickBuildProvisioner.selectedVariantName())
+      },
     )
   }
 
@@ -1209,19 +1261,19 @@ fun initializeProject(buildVariants: Map<String, String>) {
     quickBuildNarratorSink = sink
     narrator.bind(sink)
     lifecycle.addObserver(
-        object : DefaultLifecycleObserver {
-          override fun onDestroy(owner: LifecycleOwner) {
-            narrator.unbind(sink)
-            // 在 unbind 之后而不是和 onPause 里的 restartSession 并列：叙述器在自己的
-            // scope 上按序投递，先 reset 再 unbind 会清空一个空队列而面板还绑着，teardown
-            // 的行随后又排给下一个项目。只有项目真正关闭时才 reset——重建的 Activity
-            // 会重新 bind，并想要中间产生的行。
-            if (isDestroying) {
-              val closing = quickBuildSessionManager()
-              narrator.reset(untilQuiet = { closing?.awaitTeardown() })
-            }
+      object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) {
+          narrator.unbind(sink)
+          // 在 unbind 之后而不是和 onPause 里的 restartSession 并列：叙述器在自己的
+          // scope 上按序投递，先 reset 再 unbind 会清空一个空队列而面板还绑着，teardown
+          // 的行随后又排给下一个项目。只有项目真正关闭时才 reset——重建的 Activity
+          // 会重新 bind，并想要中间产生的行。
+          if (isDestroying) {
+            val closing = quickBuildSessionManager()
+            narrator.reset(untilQuiet = { closing?.awaitTeardown() })
           }
-        },
+        }
+      },
     )
   }
 
@@ -1236,34 +1288,40 @@ fun initializeProject(buildVariants: Map<String, String>) {
       return
     }
     val shown =
-        newMaterialDialogBuilder(this)
-            .setTitle(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_title)
-            .setMessage(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_message)
-            .setPositiveButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_restart, null)
-            .setNegativeButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_dismiss) {
-                dialog,
-                _ ->
-              dialog.dismiss()
-            }
-            .show()
+      newMaterialDialogBuilder(this)
+        .setTitle(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_title)
+        .setMessage(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_message)
+        .setPositiveButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_restart, null)
+        .setNegativeButton(com.tom.rv2ide.resources.R.string.quick_build_wont_stay_up_dismiss) {
+          dialog,
+          _,
+          ->
+          dialog.dismiss()
+        }.show()
     val restart =
-        QuickBuildWontStayUpRestart(
-            // 与工具栏按钮、Restart session 菜单项同一道门：标准 Gradle 构建占着槽位时
-            // 重启会拆掉热会话，随后的重配置又被 SlotBusy 拒绝，用户白白丢会话还被告知等待。
-            // 每次点击时实时读，因为对话框会比任何一次读数活得更久。
-            isBlockedByStandardBuild = { com.tom.rv2ide.actions.build.QuickBuildAction.isBlockedByStandardBuild() },
-            explainBlocked = {
-              flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_standard_build_in_progress))
-            },
-            restartAndReprovision = { quickBuildSessionManager()?.restartSessionAndReprovision() },
-            dismiss = shown::dismiss,
-        )
+      QuickBuildWontStayUpRestart(
+        // 与工具栏按钮、Restart session 菜单项同一道门：标准 Gradle 构建占着槽位时
+        // 重启会拆掉热会话，随后的重配置又被 SlotBusy 拒绝，用户白白丢会话还被告知等待。
+        // 每次点击时实时读，因为对话框会比任何一次读数活得更久。
+        isBlockedByStandardBuild = {
+          com.tom.rv2ide.actions.build.QuickBuildAction
+            .isBlockedByStandardBuild()
+        },
+        explainBlocked = {
+          flashInfo(getString(com.tom.rv2ide.resources.R.string.quick_build_standard_build_in_progress))
+        },
+        restartAndReprovision = { quickBuildSessionManager()?.restartSessionAndReprovision() },
+        dismiss = shown::dismiss,
+      )
     // 监听器设在按钮上而不是通过 setPositiveButton：Material 的监听器在按钮点击后先关闭对话框，
     // 一次不能执行的点击必须让通知留在屏幕上等能执行的那次。
     shown.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { restart.onTapped() }
   }
 
-  private fun showQuickBuildStatus(previous: QuickBuildStatus?, status: QuickBuildStatus) {
+  private fun showQuickBuildStatus(
+    previous: QuickBuildStatus?,
+    status: QuickBuildStatus,
+  ) {
     when (val update = quickBuildStatusBarUpdate(previous, status)) {
       is QuickBuildStatusBarUpdate.Show -> {
         if (!update.onlyIfOwned || ownsQuickBuildStatus) {
@@ -1271,17 +1329,25 @@ fun initializeProject(buildVariants: Map<String, String>) {
           ownsQuickBuildStatus = true
         }
       }
+
       QuickBuildStatusBarUpdate.Clear -> {
         if (ownsQuickBuildStatus) {
           ownsQuickBuildStatus = false
           setStatus("")
         }
       }
+
       null -> {}
     }
     when (val flash = quickBuildFlashes.next(previous, status)) {
-      is QuickBuildFlash.Failure -> flashError(flash.text)
-      is QuickBuildFlash.Recovery -> flashSuccess(flash.text)
+      is QuickBuildFlash.Failure -> {
+        flashError(flash.text)
+      }
+
+      is QuickBuildFlash.Recovery -> {
+        flashSuccess(flash.text)
+      }
+
       null -> {}
     }
   }
@@ -1322,17 +1388,17 @@ fun initializeProject(buildVariants: Map<String, String>) {
     }
 
     val moduleDirs =
-        try {
-          manager
-              .getWorkspace()!!
-              .getSubProjects()
-              .stream()
-              .map(GradleProject::projectDir)
-              .collect(Collectors.toList())
-        } catch (e: Throwable) {
-          flashError(getString(string.msg_no_modules))
-          emptyList()
-        }
+      try {
+        manager
+          .getWorkspace()!!
+          .getSubProjects()
+          .stream()
+          .map(GradleProject::projectDir)
+          .collect(Collectors.toList())
+      } catch (e: Throwable) {
+        flashError(getString(string.msg_no_modules))
+        emptyList()
+      }
 
     return createFindInProjectDialog(moduleDirs)
   }
@@ -1343,16 +1409,18 @@ fun initializeProject(buildVariants: Map<String, String>) {
     ui.style.field(binding.input)
     ui.style.field(binding.filter)
     val srcDirs = moduleDirs.map { File(it, "src") }.filter { it.isDirectory }
-    val chips = srcDirs.map { src ->
-      Chip(this).apply {
-        text = src.parentFile?.name
-        isCheckable = true
-        isChecked = true
-        ui.style.chip(this)
-        isCheckedIconVisible = true
-        binding.modulesContainer.addView(this)
+    val chips =
+      srcDirs.map { src ->
+        Chip(this).apply {
+          text = src.parentFile?.name
+          isCheckable = true
+          isChecked = true
+          ui.style.chip(this)
+          isCheckedIconVisible = true
+          binding.modulesContainer.addView(this)
+        }
       }
-    }
+
     fun updateSelection() {
       val count = chips.count { it.isChecked }
       binding.moduleCount.text = getString(string.ws_modules, count, chips.size)
@@ -1369,8 +1437,13 @@ fun initializeProject(buildVariants: Map<String, String>) {
 
     val dialog = newMaterialDialogBuilder(this).create()
     mFindInProjectDialog = dialog
+
     fun search() {
-      val text = binding.input.editText!!.text.toString().trim()
+      val text =
+        binding.input.editText!!
+          .text
+          .toString()
+          .trim()
       if (text.isEmpty()) {
         flashError(string.msg_empty_search_query)
         return
@@ -1380,26 +1453,47 @@ fun initializeProject(buildVariants: Map<String, String>) {
         flashError(string.msg_select_search_modules)
         return
       }
-      val extensions = binding.filter.editText!!.text.toString().split('|').map { it.trim() }.filter { it.isNotEmpty() }
+      val extensions =
+        binding.filter.editText!!
+          .text
+          .toString()
+          .split('|')
+          .map { it.trim() }
+          .filter { it.isNotEmpty() }
       dialog.dismiss()
       getProgressSheet(string.msg_searching_project)?.show(supportFragmentManager, "search_in_project_progress")
       RecursiveFileSearcher.searchRecursiveAsync(text, extensions, searchDirs) { results -> handleSearchResults(results) }
     }
     with(ui) {
-      val body = column().apply {
-        addView(row(getString(string.menu_find_project), IProjectManager.getInstance().projectDirOrNull?.name.orEmpty(),
-            R.drawable.ic_search, end = icon(R.drawable.ic_close, android.R.string.cancel) { dialog.cancel() }) {}.apply {
-          background = null
-          isClickable = false
-        })
-        addView(binding.root, android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
-        addView(line().apply {
-          setPadding(dp(17), dp(8), dp(17), dp(16))
-          addView(button(android.R.string.cancel, false) { dialog.cancel() })
-          addView(button(string.menu_find, click = ::search).apply { setIconResource(R.drawable.ic_search) },
-              weight().apply { marginStart = dp(10) })
-        })
-      }
+      val body =
+        column().apply {
+          addView(
+            row(
+              getString(string.menu_find_project),
+              IProjectManager
+                .getInstance()
+                .projectDirOrNull
+                ?.name
+                .orEmpty(),
+              R.drawable.ic_search,
+              end = icon(R.drawable.ic_close, android.R.string.cancel) { dialog.cancel() },
+            ) {}.apply {
+              background = null
+              isClickable = false
+            },
+          )
+          addView(binding.root, android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
+          addView(
+            line().apply {
+              setPadding(dp(17), dp(8), dp(17), dp(16))
+              addView(button(android.R.string.cancel, false) { dialog.cancel() })
+              addView(
+                button(string.menu_find, click = ::search).apply { setIconResource(R.drawable.ic_search) },
+                weight().apply { marginStart = dp(10) },
+              )
+            },
+          )
+        }
       dialog.setView(body)
     }
     dialog.setOnShowListener {
@@ -1508,11 +1602,11 @@ fun initializeProject(buildVariants: Map<String, String>) {
     doDismissSearchProgress()
 
     mSearchingProgress =
-        ProgressSheet().also {
-          it.isCancelable = false
-          it.setMessage(getString(msg))
-          it.setSubMessageEnabled(false)
-        }
+      ProgressSheet().also {
+        it.isCancelable = false
+        it.setMessage(getString(msg))
+        it.setSubMessageEnabled(false)
+      }
 
     return mSearchingProgress
   }

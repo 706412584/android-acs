@@ -80,14 +80,15 @@ final class TokenUsageTrackerTest {
   }
 
   @Test
-  void hardCompactTriggersAtExactlyEightyPercent() {
+  void hardCompactTriggersAtCcHahaThreshold() {
+    // 100000 窗口：摘要预留 20000 → effective 80000；缓冲 13000 → 阈值 67000
     TokenUsageTracker tracker = new TokenUsageTracker(CONTEXT);
-    tracker.record(79_999, 0);
+    tracker.record(66_999, 0);
     assertFalse(tracker.shouldHardCompact());
     assertTrue(tracker.shouldSoftCompact());
 
-    tracker.record(80_000, 0);
-    assertTrue(tracker.shouldHardCompact(), "边界值 0.8 应落在触发侧");
+    tracker.record(67_000, 0);
+    assertTrue(tracker.shouldHardCompact(), "cc-haha 阈值 67000 应落在触发侧");
   }
 
   @Test

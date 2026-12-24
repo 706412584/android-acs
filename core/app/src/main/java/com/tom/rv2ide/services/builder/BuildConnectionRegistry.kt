@@ -18,9 +18,9 @@
 package com.tom.rv2ide.services.builder
 
 import com.tom.rv2ide.projects.builder.BuildService
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import org.slf4j.LoggerFactory
 
 /**
  * 按项目路径索引的构建连接表。
@@ -35,9 +35,8 @@ import org.slf4j.LoggerFactory
  * 不创建连接——因此跨项目构建仍会被工具层明确拒绝，行为安全。
  */
 internal class BuildConnectionRegistry(
-    private val clock: () -> Long = System::currentTimeMillis,
+  private val clock: () -> Long = System::currentTimeMillis,
 ) {
-
   companion object {
     private val log = LoggerFactory.getLogger(BuildConnectionRegistry::class.java)
 
@@ -51,14 +50,15 @@ internal class BuildConnectionRegistry(
   internal enum class Owner {
     /** 由编辑器 Service 持有；不参与 TTL 回收。 */
     EDITOR,
+
     /** 后台项目构建；空闲可回收。 */
     BACKGROUND,
   }
 
   internal class Entry(
-      val connection: BuildService,
-      @Volatile var owner: Owner,
-      @Volatile var lastUsedAtMs: Long,
+    val connection: BuildService,
+    @Volatile var owner: Owner,
+    @Volatile var lastUsedAtMs: Long,
   )
 
   private val entries = ConcurrentHashMap<String, Entry>()
@@ -86,6 +86,9 @@ internal class BuildConnectionRegistry(
   /** 当前是否有可用构建许可（诊断用）。 */
   internal fun hasAvailableBuildPermit(): Boolean = buildPermits.availablePermits() > 0
 
+  /** 是否有任一连接正在进行同步或构建（含后台连接与编辑器连接）。 */
+  internal fun anyBuildInProgress(): Boolean = entries.values.any { it.connection.isBuildInProgress }
+
   /** 路径归一化：canonical 去尾分隔符。失败时退回绝对路径。 */
   fun keyOf(projectPath: String): String {
     val raw = projectPath.trim()
@@ -94,17 +97,21 @@ internal class BuildConnectionRegistry(
     }
     val file = File(raw)
     val canonical =
-        try {
-          file.canonicalFile.absolutePath
-        } catch (e: Exception) {
-          log.warn("Unable to canonicalize path {}, using absolute path", raw, e)
-          file.absolutePath
-        }
+      try {
+        file.canonicalFile.absolutePath
+      } catch (e: Exception) {
+        log.warn("Unable to canonicalize path {}, using absolute path", raw, e)
+        file.absolutePath
+      }
     return canonical.trimEnd(File.separatorChar)
   }
 
   /** 登记或替换一个连接。 */
-  fun register(projectPath: String, connection: BuildService, owner: Owner) {
+  fun register(
+    projectPath: String,
+    connection: BuildService,
+    owner: Owner,
+  ) {
     val key = keyOf(projectPath)
     if (key.isEmpty()) {
       return
@@ -124,8 +131,7 @@ internal class BuildConnectionRegistry(
   }
 
   /** 编辑器连接（唯一）。 */
-  fun editor(): BuildService? =
-      entries.values.firstOrNull { it.owner == Owner.EDITOR }?.connection
+  fun editor(): BuildService? = entries.values.firstOrNull { it.owner == Owner.EDITOR }?.connection
 
   /** 把连接的所有权转给编辑器（编辑器 adopt 后台连接时使用）。 */
   fun promoteToEditor(projectPath: String): BuildService? {
@@ -161,21 +167,20 @@ internal class BuildConnectionRegistry(
    * @return 被回收的路径
    */
   internal fun evictIdle(
-      isBusy: (BuildService) -> Boolean,
-      close: (BuildService) -> Unit,
+    isBusy: (BuildService) -> Boolean,
+    close: (BuildService) -> Unit,
   ): List<String> {
     val now = clock()
     val evicted = mutableListOf<String>()
 
     // 1) TTL：只回收后台且空闲的连接。
     val idle =
-        entries.entries
-            .filter { (_, entry) ->
-              entry.owner == Owner.BACKGROUND &&
-                  now - entry.lastUsedAtMs >= IDLE_TTL_MS &&
-                  !isBusy(entry.connection)
-            }
-            .map { it.key }
+      entries.entries
+        .filter { (_, entry) ->
+          entry.owner == Owner.BACKGROUND &&
+            now - entry.lastUsedAtMs >= IDLE_TTL_MS &&
+            !isBusy(entry.connection)
+        }.map { it.key }
     for (key in idle) {
       entries.remove(key)?.let { close(it.connection) }
       evicted += key
@@ -183,9 +188,9 @@ internal class BuildConnectionRegistry(
 
     // 2) 数量上限：仍超限时按 lastUsedAt 最旧的先回收。
     val background =
-        entries.entries
-            .filter { (_, entry) -> entry.owner == Owner.BACKGROUND && !isBusy(entry.connection) }
-            .sortedBy { (_, entry) -> entry.lastUsedAtMs }
+      entries.entries
+        .filter { (_, entry) -> entry.owner == Owner.BACKGROUND && !isBusy(entry.connection) }
+        .sortedBy { (_, entry) -> entry.lastUsedAtMs }
     var overflow = background.size - MAX_BACKGROUND
     for ((key, entry) in background) {
       if (overflow <= 0) {

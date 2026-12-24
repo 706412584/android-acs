@@ -25,14 +25,15 @@ import com.tom.rv2ide.tooling.api.messages.result.BuildCancellationRequestResult
 import com.tom.rv2ide.tooling.api.messages.result.InitializeResult
 import com.tom.rv2ide.tooling.api.messages.result.TaskExecutionResult
 import com.tom.rv2ide.tooling.api.models.ToolingServerMetadata
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CompletableFuture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
 
 /**
  * 注册表的键归一化与生命周期规则。
@@ -42,10 +43,11 @@ import org.junit.Test
  * 这两类问题在真机上表现为「偶发构建失败」，很难归因。
  */
 class BuildConnectionRegistryTest {
-
   /** 最小可用的 BuildService 桩：注册表只关心身份，不调用任何方法。 */
-  private class FakeService(private val name: String) : BuildService {
-    override val isBuildInProgress: Boolean = false
+  private class FakeService(
+    private val name: String,
+    override val isBuildInProgress: Boolean = false,
+  ) : BuildService {
     override val buildOutput = BuildOutputBuffer()
     override val lastBuildOutcome: BuildOutcome? = null
 
@@ -53,18 +55,15 @@ class BuildConnectionRegistryTest {
 
     override fun isToolingServerStarted(): Boolean = false
 
-    override fun metadata(): CompletableFuture<ToolingServerMetadata> =
-        CompletableFuture.completedFuture(null)
+    override fun metadata(): CompletableFuture<ToolingServerMetadata> = CompletableFuture.completedFuture(null)
 
     override fun initializeProject(
-        params: InitializeProjectParams
+      params: InitializeProjectParams,
     ): CompletableFuture<InitializeResult> = CompletableFuture.completedFuture(null)
 
-    override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> =
-        CompletableFuture.completedFuture(null)
+    override fun executeTasks(vararg tasks: String): CompletableFuture<TaskExecutionResult> = CompletableFuture.completedFuture(null)
 
-    override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> =
-        CompletableFuture.completedFuture(null)
+    override fun cancelCurrentBuild(): CompletableFuture<BuildCancellationRequestResult> = CompletableFuture.completedFuture(null)
 
     override fun toString(): String = "FakeService(" + name + ")"
   }
@@ -136,8 +135,7 @@ class BuildConnectionRegistryTest {
     val background = FakeService("background")
 
     registry.register(editorDir.absolutePath, editor, BuildConnectionRegistry.Owner.EDITOR)
-    registry.register(
-        backgroundDir.absolutePath, background, BuildConnectionRegistry.Owner.BACKGROUND)
+    registry.register(backgroundDir.absolutePath, background, BuildConnectionRegistry.Owner.BACKGROUND)
 
     assertTrue(registry.editor() === editor)
   }
@@ -219,9 +217,10 @@ class BuildConnectionRegistryTest {
     registry.evictIdle({ false }, { closed += it })
 
     assertEquals(
-        "应只保留 MAX_BACKGROUND 个后台连接",
-        dirs.size - BuildConnectionRegistry.MAX_BACKGROUND,
-        closed.size)
+      "应只保留 MAX_BACKGROUND 个后台连接",
+      dirs.size - BuildConnectionRegistry.MAX_BACKGROUND,
+      closed.size,
+    )
     // 最旧的先被回收。
     assertTrue(closed.contains(services[0]))
     assertTrue(closed.contains(services[1]))
@@ -240,5 +239,28 @@ class BuildConnectionRegistryTest {
     registry.register(dir.absolutePath, FakeService("s2"), BuildConnectionRegistry.Owner.EDITOR)
     registry.clear()
     assertEquals(0, registry.size())
+  }
+
+  @Test
+  fun `anyBuildInProgress sees editor and background connections`() {
+    val registry = registry()
+    val editorDir = tempDir()
+    val backgroundDir = tempDir()
+    assertFalse(registry.anyBuildInProgress())
+
+    registry.register(
+      editorDir.absolutePath,
+      FakeService("editor", isBuildInProgress = true),
+      BuildConnectionRegistry.Owner.EDITOR,
+    )
+    assertTrue(registry.anyBuildInProgress())
+
+    registry.remove(editorDir.absolutePath)
+    registry.register(
+      backgroundDir.absolutePath,
+      FakeService("background", isBuildInProgress = true),
+      BuildConnectionRegistry.Owner.BACKGROUND,
+    )
+    assertTrue(registry.anyBuildInProgress())
   }
 }

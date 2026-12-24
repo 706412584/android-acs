@@ -17,6 +17,8 @@
 
 package com.tom.rv2ide.ai.agent.context;
 
+import com.tom.rv2ide.ai.agent.conversation.ConversationCompaction;
+
 /**
  * token 用量跟踪：把服务端返回的真实 usage 与本地估算结合，决定何时压缩。
  *
@@ -24,12 +26,11 @@ package com.tom.rv2ide.ai.agent.context;
  * 真实 usage 用于事后校准（估算总有偏差，尤其是不同服务商的分词差异）。
  * 本类记录最近一次真实值，作为下次估算的基准偏移。
  *
- * <p>阈值语义与上游一致：软阈值触发后台压缩，硬阈值强制压缩。
+ * <p>阈值语义与上游一致：软阈值触发后台压缩，硬阈值强制压缩（硬阈值公式对齐
+ * cc-haha {@code getAutoCompactThreshold}，见
+ * {@link ConversationCompaction#autoCompactThreshold(int)}）。
  */
 public final class TokenUsageTracker {
-
-  /** 硬压缩触发比例：达到上下文窗口的此比例必须压缩。 */
-  public static final double COMPACT_TRIGGER_RATIO = 0.8d;
 
   /** 软压缩触发比例：达到此比例可在后台准备压缩。 */
   public static final double SOFT_COMPACT_TRIGGER_RATIO = 0.5d;
@@ -92,7 +93,7 @@ public final class TokenUsageTracker {
     if (contextSize <= 0) {
       return false;
     }
-    return currentTokens() >= contextSize * COMPACT_TRIGGER_RATIO;
+    return currentTokens() >= ConversationCompaction.autoCompactThreshold(contextSize);
   }
 
   public boolean shouldSoftCompact() {
