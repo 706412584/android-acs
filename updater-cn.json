@@ -1,28 +1,28 @@
 {
-  "baseVersionCode": 1061,
-  "baseVersionName": "1.0.0+gh.r11",
+  "baseVersionCode": 1062,
+  "baseVersionName": "1.0.0+gh.r12",
   "baseUrl": "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v{versionName}",
   "variants": {
     "armeabi-v7a": {
-      "versionCode": 1061,
-      "versionName": "1.0.0+gh.r11",
+      "versionCode": 1062,
+      "versionName": "1.0.0+gh.r12",
       "apkUrl": "",
       "parts": [
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r11/android-acs-armeabi-v7a-cn-1.0.0-gh.r11.apk.part.00",
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r11/android-acs-armeabi-v7a-cn-1.0.0-gh.r11.apk.part.01"
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r12/android-acs-armeabi-v7a-cn-1.0.0-gh.r12.apk.part.00",
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r12/android-acs-armeabi-v7a-cn-1.0.0-gh.r12.apk.part.01"
       ],
-      "sha256": "909b55eb49957484c0d6205134bd18ed9cd20c29f129058a06a06371c5b932fe"
+      "sha256": "e0e91eb1bd24975d370b6290d7ecca7e7178412e1ae4cf901d916519111f5cf1"
     },
     "arm64-v8a": {
-      "versionCode": 1061,
-      "versionName": "1.0.0+gh.r11",
+      "versionCode": 1062,
+      "versionName": "1.0.0+gh.r12",
       "apkUrl": "",
       "parts": [
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r11/android-acs-arm64-v8a-cn-1.0.0-gh.r11.apk.part.00",
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r11/android-acs-arm64-v8a-cn-1.0.0-gh.r11.apk.part.01"
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r12/android-acs-arm64-v8a-cn-1.0.0-gh.r12.apk.part.00",
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r12/android-acs-arm64-v8a-cn-1.0.0-gh.r12.apk.part.01"
       ],
-      "sha256": "9b85f7bee155532c5d607f4b1633c6e92bf0b7b555b7066cb1951d30ad346798"
+      "sha256": "0fed0a8f2abdbf9cac8f83cfbe008a3702341da8a4ee4174d8c88f3fbcfcb0c0"
     }
   },
-  "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r11.md"
+  "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r12.md"
 }
