@@ -26,8 +26,10 @@ import com.tom.rv2ide.ai.agent.AgentRunResult;
 import com.tom.rv2ide.ai.agent.AgentSession;
 import com.tom.rv2ide.ai.agent.RefusalDetector;
 import com.tom.rv2ide.ai.agent.RefusalRecovery;
+import com.tom.rv2ide.ai.agent.context.AutoCompactGuard;
 import com.tom.rv2ide.ai.agent.context.CompactionStatus;
 import com.tom.rv2ide.ai.agent.context.ContextCompactor;
+import com.tom.rv2ide.ai.agent.context.ProviderContextLimits;
 import com.tom.rv2ide.ai.agent.context.RunContextManager;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
 import com.tom.rv2ide.ai.agent.context.TokenUsageTracker;
@@ -909,6 +911,19 @@ public final class AgentOrchestrator {
   private final java.util.Map<String, CompactionStatus> completedCompactions =
       new java.util.concurrent.ConcurrentHashMap<>();
 
+  /**
+   * 自动压缩熔断状态：每会话一份，跨用户回合保留（对齐 cc-haha 的连续失败 3 次 /
+   * rapid-refill 3 次熔断）。仅内存态——进程重启后重新学习，与压缩缓存一样属于
+   * 运行期保护而非用户数据。
+   */
+  private final java.util.Map<String, AutoCompactGuard> autoCompactGuards =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private AutoCompactGuard autoCompactGuardFor(String conversationId) {
+    String key = conversationId == null ? "" : conversationId;
+    return autoCompactGuards.computeIfAbsent(key, k -> new AutoCompactGuard());
+  }
+
   private final java.util.Map<String, RunConfiguration> activeConfigurations =
       new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -1454,6 +1469,10 @@ public final class AgentOrchestrator {
 
   public AgentOrchestrator(Context context, DiffStore diffStore, ConversationStore conversationStore) {
     this.appContext = context.getApplicationContext();
+    // 服务商超限错误里声明的真实窗口上限跨会话/跨进程复用（filesDir/ai/ 下，
+    // 与其它 AI 数据同目录；新文件对已安装用户无影响）。
+    ProviderContextLimits.configureStorage(
+        new File(new File(appContext.getFilesDir(), "ai"), "provider-context-limits.json").toPath());
     this.settings = new AgentToolSettings(appContext);
     this.diffStore = diffStore;
     this.conversationStore = conversationStore;
@@ -1841,6 +1860,7 @@ public final class AgentOrchestrator {
     String cwd = cwdOf(conversationId);
     conversationStore.delete(conversationId);
     completedCompactions.remove(conversationId);
+    autoCompactGuards.remove(conversationId);
     // 待办随会话一起删：它的存储是按会话分的（见 todoStoreFor），
     // 留着会在内存 Map 与磁盘上各积一份永远不会被读到的数据。
     discardTodos(conversationId);
@@ -2402,11 +2422,11 @@ public final class AgentOrchestrator {
 
     // 云编译：GitHub Actions 触发（需确认）与状态查询（只读）分成两个工具，
     // 权限分级才能各归其位（同 git / git_write 的拆分理由）。
-    // token 经 TokenProvider 注入而非直接传 CloudBuildTokenStore：store 构造会建
-    // EncryptedSharedPreferences（keystore I/O），而 buildRegistry 在 UI 线程被调用
-    // ——与 gitPrefs() 同样的懒加载顾虑，真正的读取发生在工具执行的 IO 线程上。
+    // 统一 GitHub 登录后，AI 的 GitHub 工具与云编译/插件投稿共享同一份 token
+    // （GitHubTokenStore 内部懒初始化 EncryptedSharedPreferences，真正的读取发生在
+    // 工具执行的 IO 线程上；buildRegistry 在 UI 线程被调用时不会触碰 keystore）。
     com.tom.rv2ide.artificial.agent.tool.GitHubActionsBuildTool.TokenProvider cloudToken =
-        () -> cloudBuildTokenStore().getToken();
+        () -> com.tom.rv2ide.github.GitHubTokenStore.INSTANCE.token(appContext);
     // 失败日志 zip 的临时目录用 app 的 cacheDir（系统可清理、不进用户项目）。
     registry.register(new com.tom.rv2ide.artificial.agent.tool.GitHubActionsBuildTool(
         cloudToken, appContext.getCacheDir()));
@@ -2423,6 +2443,11 @@ public final class AgentOrchestrator {
         new com.tom.rv2ide.artificial.agent.tool.GitHubPrTool(cloudToken));
     registry.register(
         new com.tom.rv2ide.artificial.agent.tool.GitHubPrWriteTool(cloudToken));
+    // GitHub CLI（gh，按需下载）：仅在 proot Ubuntu 内运行；读写拆成两个工具（只读免确认）。
+    registry.register(
+        new com.tom.rv2ide.artificial.agent.tool.GitHubCliTool(appContext, cloudToken));
+    registry.register(
+        new com.tom.rv2ide.artificial.agent.tool.GitHubCliWriteTool(appContext, cloudToken));
     // 同 LogcatReadTool：必须传共享的 shellBackends。只传 context 会让它自建一个
     // registry（见 LaunchAppTool(Context) 构造），而自建的不知道用户选的后端——
     // 用户配好 Shizuku 时，启动应用仍会退化成「需要用户点确认」的 Intent 路径。
@@ -3670,7 +3695,8 @@ public final class AgentOrchestrator {
 
     // 入口处先做一次压缩：把"每次运行都要丢弃同一段早期历史"变成"只摘要一次并落盘"。
     // 这一步在循环之外，因为压缩结果需要持久化，而循环不接触存储。
-    final List<ModelMessage> history = maybeCompact(
+    final AutoCompactGuard autoCompactGuard = autoCompactGuardFor(conversationId);
+    EntryCompaction entryCompaction = maybeCompact(
         conversationId,
         persistingListener,
         entries,
@@ -3678,14 +3704,23 @@ public final class AgentOrchestrator {
         config,
         overhead,
         runToken,
-        attemptConfigSource);
-    // maybeCompact 提交了压缩时返回重新 fold 的新列表；未压缩时原样返回 loadedHistory
-    // （同一引用）。据此让 AgentSession 对入口压缩后的 mid-run 压缩做冷却，避免入口
-    // AUTO 刚压完就立刻再触发一次 MID_RUN 压缩（界面连续两条「上下文已压缩」通知）。
-    final boolean entryCompacted = history != loadedHistory;
+        attemptConfigSource,
+        autoCompactGuard);
+    final List<ModelMessage> history = entryCompaction.history;
+    // maybeCompact 提交了压缩或真的发起过摘要尝试时，让 AgentSession 初始冷却：
+    // 入口压缩刚压完不该立刻再触发 MID_RUN 压缩（界面连续两条「上下文已压缩」通知）；
+    // 入口尝试失败也不该在循环首轮用同一段历史马上再摘要一次。
+    final boolean entryCompacted = entryCompaction.compacted || entryCompaction.attempted;
 
     toolContext.getExecutionScope().startRun();
     try {
+      if (entryCompaction.thrashMessage != null) {
+        // rapid-refill 熔断：本轮不压缩也不再请求模型，给用户可操作的原因（cc-haha
+        // 以 assistant 错误消息结束该轮）。下一轮从新的跟踪链开始。
+        // 放在 try 内走统一 finally 收尾（释放运行内授权/覆盖并 broadcast runFinished）。
+        persistingListener.onEvent(AgentEvent.failed(entryCompaction.thrashMessage));
+        return new AgentRunResult(entryCompaction.thrashMessage, 0, 0, true);
+      }
       // 拒绝恢复:首跑正常完成则直接返回;模型拒绝执行时**原地重发**(同参数再请求
       // 一次,翻盘靠系统提示词与采样随机性,工具层不做策略升级)。每次尝试重建会话
       // (注入槽在上一档收尾后已关闭),activeSessions 登记、开场 mailbox 注入与收尾
@@ -3711,6 +3746,7 @@ public final class AgentOrchestrator {
                 session.setRefusalRetryEnabled(redteamRefusalRetry);
                 session.setAttemptConfigSource(attemptConfigSource);
                 session.setEntryCompacted(entryCompacted);
+                session.setAutoCompactGuard(autoCompactGuard);
                 // 登记运行中的 session,供「立即插入」投递(见 injectIntoRun)。
                 activeSessions.put(conversationId, session);
                 for (String mail : drainInboundMailbox(conversationId)) {
@@ -3873,9 +3909,16 @@ public final class AgentOrchestrator {
       int autoBudget = ConversationCompaction.historyBudget(config, 0);
       int keepBudget = autoBudget == Integer.MAX_VALUE
           ? 8192 : Math.max(1, Math.min(autoBudget / 4, 8192));
-      ConversationCompaction.compact(conversationStore, conversationId, entries, keepBudget,
-          CompactionStatus.Trigger.MANUAL, buildSummarizer(config, cancellation),
-          cancellation, listener, deliveryLock);
+      ConversationCompaction.CompactOutcome outcome =
+          ConversationCompaction.compactWithOutcome(
+              conversationStore, conversationId, entries, keepBudget,
+              CompactionStatus.Trigger.MANUAL, buildSummarizer(config, cancellation),
+              cancellation, listener, deliveryLock);
+      if (outcome.isSucceeded()) {
+        // 用户手动压缩成功：自动压缩的连续失败/rapid-refill 计数一并清零，避免
+        // 已熔断的状态把后续自动压缩永久挡住。
+        autoCompactGuardFor(conversationId).onManualCompactionSucceeded();
+      }
       return true;
     } finally {
       finishRegisteredRun(conversationId, cancellation);
@@ -3929,6 +3972,26 @@ public final class AgentOrchestrator {
     }
   }
 
+  /** 入口自动压缩的结果：新历史 + 是否压缩成功/尝试过 + rapid-refill 中止原因。 */
+  private static final class EntryCompaction {
+    final List<ModelMessage> history;
+    final boolean compacted;
+    /**
+     * 本轮入口是否真的发起过摘要尝试（无论成败）：用于让 AgentSession 初始冷却，
+     * 避免入口刚失败/刚压完就在循环首轮用同一段历史再摘要一次。
+     */
+    final boolean attempted;
+    final String thrashMessage;
+
+    EntryCompaction(
+        List<ModelMessage> history, boolean compacted, boolean attempted, String thrashMessage) {
+      this.history = history;
+      this.compacted = compacted;
+      this.attempted = attempted;
+      this.thrashMessage = thrashMessage;
+    }
+  }
+
   /**
    * 若历史已超硬阈值，摘要最旧的一段并追加压缩条目。
    *
@@ -3937,8 +4000,11 @@ public final class AgentOrchestrator {
    * 每次都要付一次模型调用，且摘要会越来越长。
    *
    * <p>失败时提示并降级为原历史；压缩不能让用户发不出消息。
+   *
+   * <p>对齐 cc-haha 的两道熔断（见 {@link AutoCompactGuard}）：连续失败 3 次后跳过
+   * 自动压缩并提示一次；rapid-refill 连续 3 次则返回 {@code thrashMessage} 中止本轮。
    */
-  private List<ModelMessage> maybeCompact(
+  private EntryCompaction maybeCompact(
       String conversationId,
       ConversationPersistingListener persistingListener,
       List<ConversationLog.EntryLocation> entries,
@@ -3946,19 +4012,66 @@ public final class AgentOrchestrator {
       ModelConfig config,
       int overhead,
       ModelCancellationToken cancellation,
-      com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource) {
-    if (entries == null || entries.isEmpty() || history.isEmpty()) return history;
-    TokenUsageTracker tracker =
-        new TokenUsageTracker(ConversationCompaction.contextSizeOf(config));
-    tracker.record(overhead + TokenEstimator.estimate(history), 0);
-    if (!tracker.shouldHardCompact()) return history;
+      com.tom.rv2ide.ai.protocol.AttemptConfigSource attemptConfigSource,
+      AutoCompactGuard guard) {
+    if (entries == null || entries.isEmpty() || history.isEmpty()) {
+      return new EntryCompaction(history, false, false, null);
+    }
+    int contextSize = ConversationCompaction.contextSizeOf(config);
+    TokenUsageTracker tracker = new TokenUsageTracker(contextSize);
+    int currentTokens = overhead + TokenEstimator.estimate(history);
+    tracker.record(currentTokens, 0);
+    if (!tracker.shouldHardCompact()) {
+      return new EntryCompaction(history, false, false, null);
+    }
+
+    int threshold = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    int rapidRefills = 0;
+    if (guard != null) {
+      AutoCompactGuard.GateDecision decision =
+          guard.decideBeforeCompaction(threshold, currentTokens);
+      if (decision.getAction() == AutoCompactGuard.GateDecision.Action.SKIP_CIRCUIT) {
+        if (decision.shouldNotifyExhausted() && persistingListener != null) {
+          persistingListener.onEvent(AgentEvent.progress(AutoCompactGuard.CONTEXT_EXHAUSTED_NOTE));
+        }
+        return new EntryCompaction(history, false, false, null);
+      }
+      if (decision.getAction() == AutoCompactGuard.GateDecision.Action.THRASH) {
+        guard.resetRapidRefillChain();
+        return new EntryCompaction(
+            history, false, false, AutoCompactGuard.AUTOCOMPACT_THRASHING_MESSAGE);
+      }
+      rapidRefills = decision.getRapidRefills();
+    }
 
     int budget = ConversationCompaction.historyBudget(config, overhead);
-    if (ConversationCompaction.select(entries, budget).isEmpty()) return history;
-    return ConversationCompaction.compact(conversationStore, conversationId,
-        entries, budget, CompactionStatus.Trigger.AUTO,
-        buildSummarizer(config, cancellation, attemptConfigSource),
-        cancellation, persistingListener, deliveryLock);
+    if (ConversationCompaction.select(entries, budget).isEmpty()) {
+      return new EntryCompaction(history, false, false, null);
+    }
+    ConversationCompaction.CompactOutcome outcome =
+        ConversationCompaction.compactWithOutcome(
+            conversationStore,
+            conversationId,
+            entries,
+            budget,
+            CompactionStatus.Trigger.AUTO,
+            buildSummarizer(config, cancellation, attemptConfigSource),
+            cancellation,
+            persistingListener,
+            deliveryLock);
+    if (outcome.isSucceeded()) {
+      // 与 cc-haha truePostCompactTokenCount 同口径：压缩后的消息体量（不含固定开销）
+      // 仍不低于阈值 → ineffective，计入连续失败并由 rapid-refill 熔断兜底"固定开销太大"。
+      boolean effective = TokenEstimator.estimate(outcome.getHistory()) < threshold;
+      if (guard != null) {
+        guard.onCompactionSucceeded(effective, rapidRefills);
+      }
+      return new EntryCompaction(outcome.getHistory(), true, true, null);
+    }
+    if (outcome.getStatus() == ConversationCompaction.CompactOutcomeStatus.FAILED && guard != null) {
+      guard.onCompactionFailed();
+    }
+    return new EntryCompaction(history, false, true, null);
   }
 
   /** web_search 的自定义 RSS 端点；空串 = 内置默认（Bing）。 */
@@ -4241,31 +4354,6 @@ public final class AgentOrchestrator {
 
   /** git 凭据/身份的懒加载缓存。见 {@link #gitPrefs()}。 */
   private volatile com.tom.rv2ide.utils.PreferencesManager gitPrefsCache;
-
-  /** 云编译 token 存储的懒加载缓存。见 {@link #cloudBuildTokenStore()}。 */
-  private volatile com.tom.rv2ide.cloudbuild.CloudBuildTokenStore cloudBuildTokenStoreCache;
-
-  /**
-   * 云编译 token 存储的懒加载持有者（首次访问时构造并缓存）。
-   *
-   * <p><b>为什么懒加载</b>：与 {@link #gitPrefs()} 同一原因——构造时会创建
-   * {@code EncryptedSharedPreferences}（keystore I/O + 主密钥生成），而
-   * {@code buildRegistry} 在 UI 线程被调用，不该在那里做盘上操作；且大多数运行
-   * 不碰云编译。真正的读取发生在工具执行时（IO 线程）。
-   */
-  private com.tom.rv2ide.cloudbuild.CloudBuildTokenStore cloudBuildTokenStore() {
-    com.tom.rv2ide.cloudbuild.CloudBuildTokenStore cached = cloudBuildTokenStoreCache;
-    if (cached == null) {
-      synchronized (this) {
-        cached = cloudBuildTokenStoreCache;
-        if (cached == null) {
-          cached = new com.tom.rv2ide.cloudbuild.CloudBuildTokenStore(appContext);
-          cloudBuildTokenStoreCache = cached;
-        }
-      }
-    }
-    return cached;
-  }
 
   /**
    * git 凭据/身份的懒加载持有者（首次访问时构造并缓存）。

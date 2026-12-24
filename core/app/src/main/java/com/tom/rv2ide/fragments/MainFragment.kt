@@ -49,6 +49,8 @@ import com.tom.rv2ide.app.BaseIDEActivity
 import com.tom.rv2ide.common.databinding.LayoutDialogProgressBinding
 import com.tom.rv2ide.databinding.BottomsheetGitCloneBinding
 import com.tom.rv2ide.databinding.FragmentMainBinding
+import com.tom.rv2ide.idetooltips.TooltipTag
+import com.tom.rv2ide.idetooltips.displayTooltipOnLongPress
 import com.tom.rv2ide.models.MainScreenAction
 import com.tom.rv2ide.resources.R.string
 import com.tom.rv2ide.services.builder.BuildOutputLocation
@@ -61,17 +63,17 @@ import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashSuccess
 import com.tom.rv2ide.utils.isValidProjectDirectory
 import com.tom.rv2ide.viewmodel.MainViewModel
-import java.io.File
-import java.util.Locale
-import java.util.concurrent.CancellationException
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.ProgressMonitor
 import org.slf4j.LoggerFactory
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.CancellationException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /*
  * Based on original work from AndroidIDE
@@ -79,15 +81,17 @@ import org.slf4j.LoggerFactory
  */
 
 class MainFragment : BaseFragment() {
-
   private val viewModel by viewModels<MainViewModel>(ownerProducer = { requireActivity() })
   private var binding: FragmentMainBinding? = null
   private var recentProjectsJob: kotlinx.coroutines.Job? = null
 
-  private fun <T : android.app.Dialog> showWithOverlaySuppression(dialog: T, name: String): T =
-      com.tom.rv2ide.services.AssistantOverlayService
-          .suppressWhileShown(dialog, viewLifecycleOwner, name)
-          .also { it.show() }
+  private fun <T : android.app.Dialog> showWithOverlaySuppression(
+    dialog: T,
+    name: String,
+  ): T =
+    com.tom.rv2ide.services.AssistantOverlayService
+      .suppressWhileShown(dialog, viewLifecycleOwner, name)
+      .also { it.show() }
 
   companion object {
     private val log = LoggerFactory.getLogger(MainFragment::class.java)
@@ -99,68 +103,98 @@ class MainFragment : BaseFragment() {
      * 按用户要求保持英文，且不翻译。
      */
     private val COMMON_GIT_OPTIONS =
-        listOf(
-            GitOption("--depth 1", string.git_opt_depth1),
-            GitOption("--single-branch", string.git_opt_single_branch),
-            GitOption("--recursive", string.git_opt_recursive),
-            GitOption("--no-tags", string.git_opt_no_tags),
-            GitOption("--bare", string.git_opt_bare),
-        )
+      listOf(
+        GitOption("--depth 1", string.git_opt_depth1),
+        GitOption("--single-branch", string.git_opt_single_branch),
+        GitOption("--recursive", string.git_opt_recursive),
+        GitOption("--no-tags", string.git_opt_no_tags),
+        GitOption("--bare", string.git_opt_bare),
+      )
   }
 
   /** @param flag 原样传给 git 的参数（英文，不翻译）；@param description 界面文案的字符串资源 */
-  data class GitOption(val flag: String, @StringRes val description: Int)
+  data class GitOption(
+    val flag: String,
+    @StringRes val description: Int,
+  )
 
   override fun onCreateView(
-      inflater: LayoutInflater,
-      container: ViewGroup?,
-      savedInstanceState: Bundle?,
+    inflater: LayoutInflater,
+    container: ViewGroup?,
+    savedInstanceState: Bundle?,
   ): View {
     binding = FragmentMainBinding.inflate(inflater, container, false)
     return binding!!.root
   }
 
-  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+  override fun onViewCreated(
+    view: View,
+    savedInstanceState: Bundle?,
+  ) {
     super.onViewCreated(view, savedInstanceState)
 
     val actions =
-        MainScreenAction.all().also { actions ->
-          val onClick = { action: MainScreenAction, _: View ->
-            when (action.id) {
-              MainScreenAction.ACTION_CREATE_PROJECT -> showCreateProject()
-              MainScreenAction.ACTION_OPEN_PROJECT -> showProjectsBottomSheet()
-              MainScreenAction.ACTION_CLONE_REPO -> showGitCloneBottomSheet()
-              MainScreenAction.ACTION_OPEN_TERMINAL ->
-                  startActivity(Intent(requireActivity(), TerminalActivity::class.java))
-
-              MainScreenAction.ACTION_PREFERENCES -> gotoPreferences()
-              MainScreenAction.ACTION_DONATE ->
-                  BuildEnvironmentActivity.start(requireContext(), BuildEnvironmentActivity.Page.SDK)
-              MainScreenAction.ACTION_DOCS -> BaseApplication.getBaseInstance().openDocs()
-              MainScreenAction.ACTION_ASSISTANT -> viewModel.setScreen(MainViewModel.SCREEN_AI)
+      MainScreenAction.all().also { actions ->
+        val onClick = { action: MainScreenAction, _: View ->
+          when (action.id) {
+            MainScreenAction.ACTION_CREATE_PROJECT -> {
+              showCreateProject()
             }
-          }
 
-          actions.forEach { action ->
-            action.onClick = onClick
+            MainScreenAction.ACTION_OPEN_PROJECT -> {
+              showProjectsBottomSheet()
+            }
 
-            if (action.id == MainScreenAction.ACTION_OPEN_TERMINAL) {
-              action.onLongClick = { _: MainScreenAction, _: View ->
-                val intent =
-                    Intent(requireActivity(), TerminalActivity::class.java).apply {
-                      putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, true)
-                    }
-                startActivity(intent)
-                true
-              }
+            MainScreenAction.ACTION_CLONE_REPO -> {
+              showGitCloneBottomSheet()
+            }
+
+            MainScreenAction.ACTION_OPEN_TERMINAL -> {
+              startActivity(Intent(requireActivity(), TerminalActivity::class.java))
+            }
+
+            MainScreenAction.ACTION_PREFERENCES -> {
+              gotoPreferences()
+            }
+
+            MainScreenAction.ACTION_DONATE -> {
+              BuildEnvironmentActivity.start(requireContext(), BuildEnvironmentActivity.Page.SDK)
+            }
+
+            MainScreenAction.ACTION_DOCS -> {
+              BaseApplication.getBaseInstance().openDocs()
+            }
+
+            MainScreenAction.ACTION_ASSISTANT -> {
+              viewModel.setScreen(MainViewModel.SCREEN_AI)
             }
           }
         }
 
+        actions.forEach { action ->
+          action.onClick = onClick
+
+          if (action.id == MainScreenAction.ACTION_OPEN_TERMINAL) {
+            action.onLongClick = { _: MainScreenAction, _: View ->
+              val intent =
+                Intent(requireActivity(), TerminalActivity::class.java).apply {
+                  putExtra(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, true)
+                }
+              startActivity(intent)
+              true
+            }
+          }
+        }
+      }
+
     val home = binding!!.homeContent
+
     // 卡片仪表盘主页：每个入口复用 MainScreenAction 的点击/长按逻辑（终端长按 = 安全模式）。
     // 设置与文档入口在 Activity 顶栏。
-    fun bindAction(id: Int, target: View) {
+    fun bindAction(
+      id: Int,
+      target: View,
+    ) {
       val action = actions.first { it.id == id }
       target.setOnClickListener { action.onClick?.invoke(action, it) }
       val onLongClick = action.onLongClick
@@ -171,30 +205,37 @@ class MainFragment : BaseFragment() {
     bindAction(MainScreenAction.ACTION_CLONE_REPO, home.homeCloneProject)
     bindAction(MainScreenAction.ACTION_ASSISTANT, home.homeAi)
     bindAction(MainScreenAction.ACTION_ASSISTANT, home.homeAiLoop)
+    home.homeAi.displayTooltipOnLongPress(requireContext(), TooltipTag.AI_AGENT_INPUT)
+    home.homeAiLoop.displayTooltipOnLongPress(requireContext(), TooltipTag.AI_AGENT_INPUT)
     bindAction(MainScreenAction.ACTION_OPEN_TERMINAL, home.homeTerminal)
     bindAction(MainScreenAction.ACTION_DONATE, home.homeEnvironment)
     home.homeAllProjects.setOnClickListener { showProjectsBottomSheet() }
-    home.homeRecentProjects.adapter = HomeRecentAdapter(
+    home.homeRecentProjects.adapter =
+      HomeRecentAdapter(
         onProjectClick = ::openProject,
-        onProjectOptions = { project -> showProjectOptionsDialog(project, ::refreshRecentProjects) })
+        onProjectOptions = { project -> showProjectOptionsDialog(project, ::refreshRecentProjects) },
+      )
     home.homeRecentProjects.addItemDecoration(
-        com.google.android.material.divider.MaterialDividerItemDecoration(
-                requireContext(), LinearLayoutManager.VERTICAL)
-            .apply {
-              isLastItemDecorated = false
-              dividerColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                  MaterialColors.getColor(
-                      home.root, com.google.android.material.R.attr.colorOutlineVariant),
-                  0x99)
-            })
+      com.google.android.material.divider
+        .MaterialDividerItemDecoration(requireContext(), LinearLayoutManager.VERTICAL)
+        .apply {
+          isLastItemDecorated = false
+          dividerColor =
+            androidx.core.graphics.ColorUtils.setAlphaComponent(
+              MaterialColors.getColor(home.root, com.google.android.material.R.attr.colorOutlineVariant),
+              0x99,
+            )
+        },
+    )
     // 终端卡的块状光标闪烁；系统关闭动画（无障碍「移除动画」）时保持常亮
     if (ValueAnimator.areAnimatorsEnabled()) {
       home.homeTerminalCursor.startAnimation(
-          android.view.animation.AlphaAnimation(1f, 0f).apply {
-            duration = 1100L
-            repeatCount = android.view.animation.Animation.INFINITE
-            interpolator = android.view.animation.Interpolator { t -> if (t < 0.5f) 0f else 1f }
-          })
+        android.view.animation.AlphaAnimation(1f, 0f).apply {
+          duration = 1100L
+          repeatCount = android.view.animation.Animation.INFINITE
+          interpolator = android.view.animation.Interpolator { t -> if (t < 0.5f) 0f else 1f }
+        },
+      )
     }
     bindContinueCard(null)
     viewModel.currentScreen.observe(viewLifecycleOwner) { screen ->
@@ -202,23 +243,26 @@ class MainFragment : BaseFragment() {
     }
 
     val configuration = resources.configuration
-    val contentWidth = minOf((configuration.screenWidthDp - 32).toFloat(),
-        resources.getDimension(R.dimen.acs_ui_content_max_width) / resources.displayMetrics.density)
+    val contentWidth =
+      minOf(
+        (configuration.screenWidthDp - 32).toFloat(),
+        resources.getDimension(R.dimen.acs_ui_content_max_width) / resources.displayMetrics.density,
+      )
     val useColumns = contentWidth / configuration.fontScale >= 280
     if (!useColumns) {
       home.projectActions.orientation = android.widget.LinearLayout.VERTICAL
       val gap = resources.getDimensionPixelSize(R.dimen.acs_ui_space_md)
       listOf(home.homeCreateProject, home.homeOpenProject, home.homeCloneProject)
-          .forEachIndexed { index, button ->
-            button.layoutParams =
-                (button.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
-                  width = ViewGroup.LayoutParams.MATCH_PARENT
-                  weight = 0f
-                  marginStart = 0
-                  marginEnd = 0
-                  topMargin = if (index == 0) 0 else gap
-                }
-          }
+        .forEachIndexed { index, button ->
+          button.layoutParams =
+            (button.layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+              width = ViewGroup.LayoutParams.MATCH_PARENT
+              weight = 0f
+              marginStart = 0
+              marginEnd = 0
+              topMargin = if (index == 0) 0 else gap
+            }
+        }
     }
 
     if (savedInstanceState == null && ValueAnimator.areAnimatorsEnabled()) {
@@ -228,13 +272,14 @@ class MainFragment : BaseFragment() {
       }
       home.root.doOnPreDraw {
         homeSections.forEachIndexed { index, section ->
-          section.animate()
-              .alpha(1f)
-              .translationY(0f)
-              .setStartDelay(index * 60L)
-              .setDuration(420L)
-              .setInterpolator(DecelerateInterpolator())
-              .start()
+          section
+            .animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setStartDelay(index * 60L)
+            .setDuration(420L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
         }
       }
     }
@@ -246,25 +291,31 @@ class MainFragment : BaseFragment() {
   }
 
   private fun recentProjects(paths: List<String>): List<File> =
-      paths.map(::File).filter { isValidAndroidProject(it) }.distinctBy {
-        runCatching { it.canonicalPath }.getOrDefault(it.absolutePath)
-      }
+    paths.map(::File).filter { isValidAndroidProject(it) }.distinctBy {
+      runCatching { it.canonicalPath }.getOrDefault(it.absolutePath)
+    }
 
   private fun refreshRecentProjects() {
     val home = binding?.homeContent ?: return
     val context = requireContext()
     recentProjectsJob?.cancel()
-    recentProjectsJob = viewLifecycleOwner.lifecycleScope.launch {
-      val (projects, statuses) = withContext(Dispatchers.IO) {
-        val list = recentProjects(WizardPreferences.getRecentProjects(context)).take(2)
-        list to list.map { com.tom.rv2ide.utils.ProjectBuildStatusStore.get(it) }
+    recentProjectsJob =
+      viewLifecycleOwner.lifecycleScope.launch {
+        val (projects, statuses) =
+          withContext(Dispatchers.IO) {
+            val list = recentProjects(WizardPreferences.getRecentProjects(context)).take(2)
+            list to
+              list.map {
+                com.tom.rv2ide.utils.ProjectBuildStatusStore
+                  .get(it)
+              }
+          }
+        bindContinueCard(projects.firstOrNull())
+        bindContinueStatus(if (projects.isEmpty()) null else statuses.firstOrNull())
+        (home.homeRecentProjects.adapter as HomeRecentAdapter).submit(projects, statuses)
+        home.homeRecentProjects.visibility = if (projects.isEmpty()) View.GONE else View.VISIBLE
+        home.homeRecentEmpty.visibility = if (projects.isEmpty()) View.VISIBLE else View.GONE
       }
-      bindContinueCard(projects.firstOrNull())
-      bindContinueStatus(if (projects.isEmpty()) null else statuses.firstOrNull())
-      (home.homeRecentProjects.adapter as HomeRecentAdapter).submit(projects, statuses)
-      home.homeRecentProjects.visibility = if (projects.isEmpty()) View.GONE else View.VISIBLE
-      home.homeRecentEmpty.visibility = if (projects.isEmpty()) View.VISIBLE else View.GONE
-    }
     refreshEnvironmentCard()
   }
 
@@ -276,27 +327,31 @@ class MainFragment : BaseFragment() {
       return
     }
     val success = status.result == com.tom.rv2ide.utils.ProjectBuildStatusStore.Result.SUCCESS
-    val color = MaterialColors.getColor(
-        home.root, if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor)
+    val color =
+      MaterialColors.getColor(home.root, if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor)
     // 胶囊底与文字固定为主卡上的半透明白 / colorOnPrimary；圆点往白色提亮，在主色底上才看得清
-    home.homeContinueStatusDot.backgroundTintList = android.content.res.ColorStateList.valueOf(
-        androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.45f))
-    home.homeContinueStatusText.setText(
-        if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
+    home.homeContinueStatusDot.backgroundTintList =
+      android.content.res.ColorStateList
+        .valueOf(
+          androidx.core.graphics.ColorUtils
+            .blendARGB(color, android.graphics.Color.WHITE, 0.45f),
+        )
+    home.homeContinueStatusText.setText(if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
     home.homeContinueStatus.visibility = View.VISIBLE
   }
 
   /** 构建环境卡片的数据：占用大小 + 三个组件是否已安装。 */
   private data class EnvironmentSummary(
-      val sizeBytes: Long,
-      val gradleReady: Boolean,
-      val lspReady: Boolean,
-      val codeGraphReady: Boolean,
+    val sizeBytes: Long,
+    val gradleReady: Boolean,
+    val lspReady: Boolean,
+    val codeGraphReady: Boolean,
   )
 
   /** 目录占用统计较慢（SDK 有数万个文件），结果缓存 60 秒，避免每次回到主页都重扫。 */
   private object EnvironmentCache {
     @Volatile var summary: EnvironmentSummary? = null
+
     @Volatile var timeMillis: Long = 0L
     const val TTL_MS = 60_000L
   }
@@ -307,35 +362,41 @@ class MainFragment : BaseFragment() {
     val home = binding?.homeContent ?: return
     EnvironmentCache.summary?.let(::bindEnvironmentCard)
     environmentJob?.cancel()
-    environmentJob = viewLifecycleOwner.lifecycleScope.launch {
-      val fresh = System.currentTimeMillis() - EnvironmentCache.timeMillis < EnvironmentCache.TTL_MS
-      val summary = EnvironmentCache.summary.takeIf { fresh }
-          ?: withContext(Dispatchers.IO) { loadEnvironmentSummary() }.also {
-            EnvironmentCache.summary = it
-            EnvironmentCache.timeMillis = System.currentTimeMillis()
-          }
-      if (binding?.homeContent === home) bindEnvironmentCard(summary)
-    }
+    environmentJob =
+      viewLifecycleOwner.lifecycleScope.launch {
+        val fresh = System.currentTimeMillis() - EnvironmentCache.timeMillis < EnvironmentCache.TTL_MS
+        val summary =
+          EnvironmentCache.summary.takeIf { fresh }
+            ?: withContext(Dispatchers.IO) { loadEnvironmentSummary() }.also {
+              EnvironmentCache.summary = it
+              EnvironmentCache.timeMillis = System.currentTimeMillis()
+            }
+        if (binding?.homeContent === home) bindEnvironmentCard(summary)
+      }
   }
 
   private fun loadEnvironmentSummary(): EnvironmentSummary {
     val codeGraph = com.tom.rv2ide.artificial.agent.codegraph.CodeGraphInstaller
     // SDK + Termux 前缀（JDK/Gradle 运行时等）+ 语言服务器 + CodeGraph；按规范路径去掉互相包含的目录，避免重复统计
-    val roots = listOfNotNull(
-            Environment.ANDROID_HOME, Environment.PREFIX, Environment.SERVERS_DIR,
-            runCatching { codeGraph.installDir() }.getOrNull())
-        .map { runCatching { it.canonicalFile }.getOrDefault(it) }
+    val roots =
+      listOfNotNull(
+        Environment.ANDROID_HOME,
+        Environment.PREFIX,
+        Environment.SERVERS_DIR,
+        runCatching { codeGraph.installDir() }.getOrNull(),
+      ).map { runCatching { it.canonicalFile }.getOrDefault(it) }
         .distinct()
-    val dirs = roots.filter { dir ->
-      roots.none { other -> other != dir && dir.path.startsWith(other.path + File.separator) }
-    }
+    val dirs =
+      roots.filter { dir ->
+        roots.none { other -> other != dir && dir.path.startsWith(other.path + File.separator) }
+      }
     val gradleDists = File(Environment.GRADLE_USER_HOME, "wrapper/dists")
     val lspLib = File(Environment.SERVERS_KOTLIN_DIR, "lib")
     return EnvironmentSummary(
-        sizeBytes = dirs.sumOf(::directorySize),
-        gradleReady = gradleDists.listFiles()?.any { it.isDirectory } == true,
-        lspReady = lspLib.listFiles()?.any { it.name.endsWith(".jar") } == true,
-        codeGraphReady = runCatching { codeGraph.isInstalled() }.getOrDefault(false),
+      sizeBytes = dirs.sumOf(::directorySize),
+      gradleReady = gradleDists.listFiles()?.any { it.isDirectory } == true,
+      lspReady = lspLib.listFiles()?.any { it.name.endsWith(".jar") } == true,
+      codeGraphReady = runCatching { codeGraph.isInstalled() }.getOrDefault(false),
     )
   }
 
@@ -345,21 +406,22 @@ class MainFragment : BaseFragment() {
     var total = 0L
     runCatching {
       java.nio.file.Files.walkFileTree(
-          dir.toPath(),
-          object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-            override fun visitFile(
-                file: java.nio.file.Path,
-                attrs: java.nio.file.attribute.BasicFileAttributes,
-            ): java.nio.file.FileVisitResult {
-              if (attrs.isRegularFile) total += attrs.size()
-              return java.nio.file.FileVisitResult.CONTINUE
-            }
+        dir.toPath(),
+        object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+          override fun visitFile(
+            file: java.nio.file.Path,
+            attrs: java.nio.file.attribute.BasicFileAttributes,
+          ): java.nio.file.FileVisitResult {
+            if (attrs.isRegularFile) total += attrs.size()
+            return java.nio.file.FileVisitResult.CONTINUE
+          }
 
-            override fun visitFileFailed(
-                file: java.nio.file.Path,
-                exc: java.io.IOException,
-            ): java.nio.file.FileVisitResult = java.nio.file.FileVisitResult.CONTINUE
-          })
+          override fun visitFileFailed(
+            file: java.nio.file.Path,
+            exc: java.io.IOException,
+          ): java.nio.file.FileVisitResult = java.nio.file.FileVisitResult.CONTINUE
+        },
+      )
     }
     return total
   }
@@ -368,26 +430,45 @@ class MainFragment : BaseFragment() {
     val home = binding?.homeContent ?: return
     val gib = summary.sizeBytes / (1024.0 * 1024.0 * 1024.0)
     val (value, unit) =
-        if (gib >= 1.0) String.format(Locale.US, "%.1f", gib) to "GB"
-        else String.format(Locale.US, "%.0f", summary.sizeBytes / (1024.0 * 1024.0)) to "MB"
+      if (gib >= 1.0) {
+        String.format(Locale.US, "%.1f", gib) to "GB"
+      } else {
+        String.format(Locale.US, "%.0f", summary.sizeBytes / (1024.0 * 1024.0)) to "MB"
+      }
     home.homeEnvSize.text = value
     home.homeEnvSizeUnit.text = unit
     home.homeEnvironment.contentDescription = getString(R.string.acs_ui_home_env_desc, "$value $unit")
     val ok = MaterialColors.getColor(home.root, R.attr.acsHomeStatusOkColor)
-    val idle = MaterialColors.getColor(
-        home.root, com.google.android.material.R.attr.colorOnSurfaceVariant)
+    val idle =
+      MaterialColors.getColor(home.root, com.google.android.material.R.attr.colorOnSurfaceVariant)
+
     // 状态胶囊：就绪 = 绿，未安装 = 灰；底色取同色 14%，圆点和文字用实色
-    fun chip(chip: View, dot: View, label: TextView, ready: Boolean) {
+    fun chip(
+      chip: View,
+      dot: View,
+      label: TextView,
+      ready: Boolean,
+    ) {
       val color = if (ready) ok else idle
-      chip.backgroundTintList = android.content.res.ColorStateList.valueOf(
-          androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x24))
-      dot.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+      chip.backgroundTintList =
+        android.content.res.ColorStateList
+          .valueOf(
+            androidx.core.graphics.ColorUtils
+              .setAlphaComponent(color, 0x24),
+          )
+      dot.backgroundTintList =
+        android.content.res.ColorStateList
+          .valueOf(color)
       label.setTextColor(color)
     }
     chip(home.homeEnvGradleChip, home.homeEnvGradleDot, home.homeEnvGradle, summary.gradleReady)
     chip(home.homeEnvLspChip, home.homeEnvLspDot, home.homeEnvLsp, summary.lspReady)
-    chip(home.homeEnvCodegraphChip, home.homeEnvCodegraphDot, home.homeEnvCodegraph,
-        summary.codeGraphReady)
+    chip(
+      home.homeEnvCodegraphChip,
+      home.homeEnvCodegraphDot,
+      home.homeEnvCodegraph,
+      summary.codeGraphReady,
+    )
   }
 
   /**
@@ -414,13 +495,21 @@ class MainFragment : BaseFragment() {
       home.homeContinueName.text = project.name
       // 相对时间 · 所在目录（区分不同目录下的同名项目）
       val parent = project.parentFile?.name
-      home.homeContinueMeta.text = if (parent.isNullOrEmpty()) relativeTime(project.lastModified())
-          else "${relativeTime(project.lastModified())} · $parent"
+      home.homeContinueMeta.text =
+        if (parent.isNullOrEmpty()) {
+          relativeTime(project.lastModified())
+        } else {
+          "${relativeTime(project.lastModified())} · $parent"
+        }
       home.homeContinueAvatar.text =
-          project.name.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+        project.name
+          .firstOrNull()
+          ?.uppercaseChar()
+          ?.toString()
+          .orEmpty()
       home.homeContinueAction.setText(R.string.acs_ui_home_continue_edit)
       home.homeContinueAction.contentDescription =
-          getString(R.string.acs_ui_home_continue_run, project.name)
+        getString(R.string.acs_ui_home_continue_run, project.name)
       home.homeContinueMore.visibility = View.VISIBLE
       val open = View.OnClickListener { openProject(project) }
       home.homeContinue.setOnClickListener(open)
@@ -433,9 +522,12 @@ class MainFragment : BaseFragment() {
   }
 
   private val homeSections: List<View>
-    get() = binding?.homeContent?.run {
-      listOf(homeContinue, projectActions, homeTools, homeEnvironment, homeAiLoop, homeRecent)
-    }.orEmpty()
+    get() =
+      binding
+        ?.homeContent
+        ?.run {
+          listOf(homeContinue, projectActions, homeTools, homeEnvironment, homeAiLoop, homeRecent)
+        }.orEmpty()
 
   override fun onDestroyView() {
     homeSections.forEach { it.animate().cancel() }
@@ -455,26 +547,33 @@ class MainFragment : BaseFragment() {
     val recyclerView = sheetView.findViewById<RecyclerView>(R.id.projectsRecyclerView)
     val emptyText = sheetView.findViewById<TextView>(R.id.emptyText)
     val btnBrowse =
-        sheetView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnBrowse)
+      sheetView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnBrowse)
     val searchEditText = sheetView.findViewById<TextInputEditText>(R.id.searchEditText)
 
     recyclerView.layoutManager = LinearLayoutManager(requireContext())
 
     fun readProjects(recentPaths: List<String>): List<File> {
       val recent = recentProjects(recentPaths)
-      val local = GeneralFileUtils.listDirsInDirectory(Environment.PROJECTS_DIR)
+      val local =
+        GeneralFileUtils
+          .listDirsInDirectory(Environment.PROJECTS_DIR)
           .filter { isValidAndroidProject(it) }
-      return (recent + local).distinctBy {
-        runCatching { it.canonicalPath }.getOrDefault(it.absolutePath)
-      }.sortedWith(
+      return (recent + local)
+        .distinctBy {
+          runCatching { it.canonicalPath }.getOrDefault(it.absolutePath)
+        }.sortedWith(
           compareBy<File> { project ->
             recentPaths.indexOf(project.absolutePath).takeIf { it >= 0 } ?: Int.MAX_VALUE
-          }.thenByDescending { it.lastModified() })
+          }.thenByDescending { it.lastModified() },
+        )
     }
 
     val recentPaths = WizardPreferences.getRecentProjects(requireContext())
     lateinit var adapter: ProjectsListAdapter
-    adapter = ProjectsListAdapter(readProjects(recentPaths), recentPaths.take(3).toSet(),
+    adapter =
+      ProjectsListAdapter(
+        readProjects(recentPaths),
+        recentPaths.take(3).toSet(),
         onProjectClick = { selectedDir ->
           bottomSheet.dismiss()
           openProject(selectedDir)
@@ -482,30 +581,52 @@ class MainFragment : BaseFragment() {
         onProjectOptions = { project ->
           showProjectOptionsDialog(project) {
             val updatedPaths = WizardPreferences.getRecentProjects(requireContext())
-            adapter.updateProjects(
-                readProjects(updatedPaths), updatedPaths.take(3).toSet())
+            adapter.updateProjects(readProjects(updatedPaths), updatedPaths.take(3).toSet())
             refreshRecentProjects()
           }
-        })
+        },
+      )
     recyclerView.adapter = adapter
+
     fun updateEmptyState() {
       val empty = adapter.itemCount == 0
       recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
       emptyText.visibility = if (empty) View.VISIBLE else View.GONE
-      emptyText.setText(if (searchEditText.text.isNullOrBlank()) string.no_projects_found
-          else string.no_projects_match_search)
+      emptyText.setText(
+        if (searchEditText.text.isNullOrBlank()) {
+          string.no_projects_found
+        } else {
+          string.no_projects_match_search
+        },
+      )
     }
-    adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-      override fun onChanged() = updateEmptyState()
-    })
+    adapter.registerAdapterDataObserver(
+      object : RecyclerView.AdapterDataObserver() {
+        override fun onChanged() = updateEmptyState()
+      },
+    )
     updateEmptyState()
-    searchEditText.addTextChangedListener(object : android.text.TextWatcher {
-      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-        adapter.filter(s?.toString().orEmpty())
-      }
-      override fun afterTextChanged(s: android.text.Editable?) {}
-    })
+    searchEditText.addTextChangedListener(
+      object : android.text.TextWatcher {
+        override fun beforeTextChanged(
+          s: CharSequence?,
+          start: Int,
+          count: Int,
+          after: Int,
+        ) {}
+
+        override fun onTextChanged(
+          s: CharSequence?,
+          start: Int,
+          before: Int,
+          count: Int,
+        ) {
+          adapter.filter(s?.toString().orEmpty())
+        }
+
+        override fun afterTextChanged(s: android.text.Editable?) {}
+      },
+    )
 
     btnBrowse.setOnClickListener {
       bottomSheet.dismiss()
@@ -520,16 +641,20 @@ class MainFragment : BaseFragment() {
     bottomSheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
   }
 
-  private fun showProjectOptionsDialog(project: File, onActionComplete: () -> Unit) {
+  private fun showProjectOptionsDialog(
+    project: File,
+    onActionComplete: () -> Unit,
+  ) {
     val options =
-        mutableListOf(
-            getString(string.project_options_backup),
-            getString(string.project_options_delete),
-            getString(string.rename),
-            getString(R.string.acs_ui_project_details),
-        )
+      mutableListOf(
+        getString(string.project_options_backup),
+        getString(string.project_options_delete),
+        getString(string.rename),
+        getString(R.string.acs_ui_project_details),
+      )
     val ubuntuInstalled =
-        com.tom.rv2ide.utils.UbuntuEnvironment.isInstalled(requireContext())
+      com.tom.rv2ide.utils.UbuntuEnvironment
+        .isInstalled(requireContext())
     if (ubuntuInstalled) {
       options.add(getString(string.ubuntu_terminal_open_project))
     }
@@ -541,16 +666,22 @@ class MainFragment : BaseFragment() {
         0 -> {
           backupProject(project, onActionComplete)
         }
+
         1 -> {
           showDeleteProjectConfirmation(project, onActionComplete)
         }
+
         2 -> {
           showRenameDialog(project, onActionComplete)
         }
-        3 -> showProjectDetails(project)
+
+        3 -> {
+          showProjectDetails(project)
+        }
+
         4 -> {
-          com.tom.rv2ide.actions.filetree.UbuntuTerminalLauncher.open(
-              requireContext(), project.absolutePath, project.name)
+          com.tom.rv2ide.actions.filetree.UbuntuTerminalLauncher
+            .open(requireContext(), project.absolutePath, project.name)
         }
       }
       dialog.dismiss()
@@ -559,27 +690,33 @@ class MainFragment : BaseFragment() {
   }
 
   private fun showProjectDetails(project: File) {
-    val dialog = DialogUtils.newMaterialDialogBuilder(requireContext())
+    val dialog =
+      DialogUtils
+        .newMaterialDialogBuilder(requireContext())
         .setTitle(project.name)
         .setMessage(project.absolutePath)
         .setPositiveButton(R.string.file_browser_action_copy_path) { _, _ ->
-          com.termux.shared.interact.ShareUtils.copyTextToClipboard(
-              requireContext(), "project-path", project.absolutePath, null)
-        }
-        .setNegativeButton(android.R.string.cancel, null)
+          com.termux.shared.interact.ShareUtils
+            .copyTextToClipboard(requireContext(), "project-path", project.absolutePath, null)
+        }.setNegativeButton(android.R.string.cancel, null)
         .create()
     showWithOverlaySuppression(dialog, "project-details")
   }
 
-  private fun showRenameDialog(project: File, onComplete: () -> Unit) {
+  private fun showRenameDialog(
+    project: File,
+    onComplete: () -> Unit,
+  ) {
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     builder.setTitle(getString(string.rename_project))
 
     val inputLayout =
-        com.tom.rv2ide.preferences.dialogEditTextField(
-            requireContext(), getString(string.new_project_name), project.name)
+      com.tom.rv2ide.preferences
+        .dialogEditTextField(requireContext(), getString(string.new_project_name), project.name)
     val input = requireNotNull(inputLayout.editText).apply { selectAll() }
-    val fields = com.tom.rv2ide.preferences.dialogFieldColumn(requireContext(), inputLayout)
+    val fields =
+      com.tom.rv2ide.preferences
+        .dialogFieldColumn(requireContext(), inputLayout)
     builder.setView(fields)
 
     builder.setPositiveButton(getString(string.rename)) { dialog, _ ->
@@ -589,28 +726,31 @@ class MainFragment : BaseFragment() {
         newName.isNullOrBlank() -> {
           flashError(string.error)
         }
+
         newName == project.name -> {
           dialog.dismiss()
         }
+
         !newName.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*$")) -> {
           com.google.android.material.dialog
-              .MaterialAlertDialogBuilder(requireContext())
-              .setTitle(getString(string.invalid_name))
-              .setMessage(getString(string.invalid_project_name_message))
-              .setPositiveButton(getString(android.R.string.ok), null)
-              .create()
-              .also { showWithOverlaySuppression(it, "main-project-name-error") }
+            .MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(string.invalid_name))
+            .setMessage(getString(string.invalid_project_name_message))
+            .setPositiveButton(getString(android.R.string.ok), null)
+            .create()
+            .also { showWithOverlaySuppression(it, "main-project-name-error") }
         }
+
         else -> {
           val newProjectDir = File(project.parentFile, newName)
           if (newProjectDir.exists()) {
             com.google.android.material.dialog
-                .MaterialAlertDialogBuilder(requireContext())
-                .setTitle(getString(string.name_already_exists))
-                .setMessage(getString(string.project_name_exists_message, newName))
-                .setPositiveButton(getString(android.R.string.ok), null)
-                .create()
-                .also { showWithOverlaySuppression(it, "main-project-name-exists") }
+              .MaterialAlertDialogBuilder(requireContext())
+              .setTitle(getString(string.name_already_exists))
+              .setMessage(getString(string.project_name_exists_message, newName))
+              .setPositiveButton(getString(android.R.string.ok), null)
+              .create()
+              .also { showWithOverlaySuppression(it, "main-project-name-exists") }
           } else {
             renameProject(project, newProjectDir, onComplete)
             dialog.dismiss()
@@ -622,20 +762,25 @@ class MainFragment : BaseFragment() {
     builder.setNegativeButton(getString(string.cancel)) { dialog, _ -> dialog.dismiss() }
 
     val alertDialog = builder.create()
-    com.tom.rv2ide.preferences.clampDialogScrollHeight(alertDialog, fields, requireContext())
+    com.tom.rv2ide.preferences
+      .clampDialogScrollHeight(alertDialog, fields, requireContext())
     showWithOverlaySuppression(alertDialog, "main-project-rename")
 
     input.requestFocus()
     val imm =
-        requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-            as android.view.inputmethod.InputMethodManager
+      requireContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+        as android.view.inputmethod.InputMethodManager
     input.postDelayed(
-        { imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) },
-        100,
+      { imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) },
+      100,
     )
   }
 
-  private fun renameProject(oldProject: File, newProject: File, onComplete: () -> Unit) {
+  private fun renameProject(
+    oldProject: File,
+    newProject: File,
+    onComplete: () -> Unit,
+  ) {
     val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
 
     coroutineScope.launch(Dispatchers.IO) {
@@ -645,7 +790,7 @@ class MainFragment : BaseFragment() {
         withContext(Dispatchers.Main) {
           if (renamed) {
             val recentProjects =
-                WizardPreferences.getRecentProjects(requireContext()).toMutableList()
+              WizardPreferences.getRecentProjects(requireContext()).toMutableList()
             val oldIndex = recentProjects.indexOf(oldProject.absolutePath)
 
             if (oldIndex >= 0) {
@@ -653,10 +798,10 @@ class MainFragment : BaseFragment() {
               recentProjects.add(oldIndex, newProject.absolutePath)
 
               requireContext()
-                  .getSharedPreferences("atc_wizard_prefs", android.content.Context.MODE_PRIVATE)
-                  .edit()
-                  .putString("recent_projects", recentProjects.joinToString(","))
-                  .apply()
+                .getSharedPreferences("atc_wizard_prefs", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString("recent_projects", recentProjects.joinToString(","))
+                .apply()
             } else {
               WizardPreferences.addRecentProject(requireContext(), newProject.absolutePath)
             }
@@ -674,7 +819,10 @@ class MainFragment : BaseFragment() {
     }
   }
 
-  private fun showDeleteProjectConfirmation(project: File, onDeleted: () -> Unit) {
+  private fun showDeleteProjectConfirmation(
+    project: File,
+    onDeleted: () -> Unit,
+  ) {
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
     builder.setTitle(getString(string.delete_project_title))
     builder.setMessage(getString(string.delete_project_message, project.name))
@@ -686,13 +834,20 @@ class MainFragment : BaseFragment() {
     showWithOverlaySuppression(builder.create(), "main-project-delete-confirm")
   }
 
-  fun backupProject(project: File, onComplete: () -> Unit = {}) {
+  fun backupProject(
+    project: File,
+    onComplete: () -> Unit = {},
+  ) {
     com.tom.rv2ide.ui.WorkspaceViews(requireContext()).confirmBackup(project) { backupFile ->
       writeBackup(project, backupFile, onComplete)
     }
   }
 
-  private fun writeBackup(project: File, backupFile: File, onComplete: () -> Unit) {
+  private fun writeBackup(
+    project: File,
+    backupFile: File,
+    onComplete: () -> Unit,
+  ) {
     val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
     backupFile.parentFile?.mkdirs()
 
@@ -717,15 +872,14 @@ class MainFragment : BaseFragment() {
             if (file.isFile) {
               val relativePath = file.relativeTo(project).path
               if (
-                  !relativePath.startsWith("build/") &&
-                      !relativePath.contains("/build/") &&
-                      !relativePath.startsWith(".androidide/") &&
-                      !relativePath.startsWith(".gradle/") &&
-                      !relativePath.contains("/.gradle/") &&
-                      !relativePath.startsWith(".idea/") &&
-                      !relativePath.contains("/.idea/")
+                !relativePath.startsWith("build/") &&
+                !relativePath.contains("/build/") &&
+                !relativePath.startsWith(".androidide/") &&
+                !relativePath.startsWith(".gradle/") &&
+                !relativePath.contains("/.gradle/") &&
+                !relativePath.startsWith(".idea/") &&
+                !relativePath.contains("/.idea/")
               ) {
-
                 val zipEntry = java.util.zip.ZipEntry(relativePath)
                 zipOut.putNextEntry(zipEntry)
                 file.inputStream().use { input -> input.copyTo(zipOut) }
@@ -741,14 +895,13 @@ class MainFragment : BaseFragment() {
           val successBuilder = DialogUtils.newMaterialDialogBuilder(requireContext())
           successBuilder.setTitle(getString(string.backup_completed_title))
           successBuilder.setMessage(
-              getString(string.backup_completed_message, backupFile.absolutePath)
+            getString(string.backup_completed_message, backupFile.absolutePath),
           )
           successBuilder.setPositiveButton(android.R.string.ok) { d, _ ->
             d.dismiss()
             onComplete()
           }
-          showWithOverlaySuppression(
-              successBuilder.create(), "main-project-backup-result")
+          showWithOverlaySuppression(successBuilder.create(), "main-project-backup-result")
         }
       } catch (e: Exception) {
         log.error("Error backing up project: ${project.absolutePath}", e)
@@ -771,7 +924,10 @@ class MainFragment : BaseFragment() {
     return isValidProjectDirectory(dir)
   }
 
-  private fun deleteProject(project: File, onDeleted: () -> Unit) {
+  private fun deleteProject(
+    project: File,
+    onDeleted: () -> Unit,
+  ) {
     val coroutineScope = (activity as? BaseIDEActivity?)?.activityScope ?: viewLifecycleScope
 
     val builder = DialogUtils.newMaterialDialogBuilder(requireContext())
@@ -796,9 +952,9 @@ class MainFragment : BaseFragment() {
         val deleted = project.deleteRecursively()
         if (deleted) {
           runCatching { BuildOutputLocation.removeTreesOf(noBackupDir, project) }
-              .onFailure {
-                log.warn("Failed to remove build output trees for ${project.absolutePath}", it)
-              }
+            .onFailure {
+              log.warn("Failed to remove build output trees for ${project.absolutePath}", it)
+            }
         }
         withContext(Dispatchers.Main) {
           dialog.dismiss()
@@ -822,37 +978,40 @@ class MainFragment : BaseFragment() {
   private fun showCreateProject() {
     val activityViewModel = viewModel
     com.tom.rv2ide.templates
-        .AtcInterface()
-        .create(
-            requireContext(),
-            object : com.tom.rv2ide.templates.AtcInterface.TemplateCreationListener {
-              override fun onTemplateSelected(templateName: String) {
-                /* no-op */
-              }
+      .AtcInterface()
+      .create(
+        requireContext(),
+        object : com.tom.rv2ide.templates.AtcInterface.TemplateCreationListener {
+          override fun onTemplateSelected(templateName: String) {
+            // no-op
+          }
 
-              override fun onCreationCancelled() {
-                /* stay on main */
-              }
+          override fun onCreationCancelled() {
+            // stay on main
+          }
 
-              override fun onTemplateCreated(success: Boolean, message: String) {
-                // 失败必须显式告知：此前这里是空实现，TemplateListFragment 那份又把
-                // message 丢掉，于是创建失败时用户只看到「点一下、回到首页、什么都没发生」。
-                if (!success && isAdded) showCreateFailure(message)
-              }
+          override fun onTemplateCreated(
+            success: Boolean,
+            message: String,
+          ) {
+            // 失败必须显式告知：此前这里是空实现，TemplateListFragment 那份又把
+            // message 丢掉，于是创建失败时用户只看到「点一下、回到首页、什么都没发生」。
+            if (!success && isAdded) showCreateFailure(message)
+          }
 
-              override fun onTemplateCreated(
-                  success: Boolean,
-                  message: String,
-                  projectDir: java.io.File?,
-              ) {
-                if (success && projectDir != null) {
-                  activityViewModel.requestOpenProject(projectDir)
-                } else if (!success && isAdded) {
-                  showCreateFailure(message)
-                }
-              }
-            },
-        )
+          override fun onTemplateCreated(
+            success: Boolean,
+            message: String,
+            projectDir: java.io.File?,
+          ) {
+            if (success && projectDir != null) {
+              activityViewModel.requestOpenProject(projectDir)
+            } else if (!success && isAdded) {
+              showCreateFailure(message)
+            }
+          }
+        },
+      )
   }
 
   /**
@@ -865,7 +1024,8 @@ class MainFragment : BaseFragment() {
    * 弹窗也比浮条好读。
    */
   private fun showCreateFailure(message: String) {
-    com.tom.rv2ide.templates.TemplateCreateFailure.show(context, message)
+    com.tom.rv2ide.templates.TemplateCreateFailure
+      .show(context, message)
   }
 
   fun openProject(root: File) {
@@ -910,7 +1070,10 @@ class MainFragment : BaseFragment() {
 
     sheetBinding.btnClone.setOnClickListener {
       val url = sheetBinding.etRepoUrl.text?.toString()
-      val branch = sheetBinding.etBranch.text?.toString()?.takeIf { it.isNotBlank() }
+      val branch =
+        sheetBinding.etBranch.text
+          ?.toString()
+          ?.takeIf { it.isNotBlank() }
       val customOptions = sheetBinding.etCustomOptions.text?.toString()
 
       val selectedOptions = mutableListOf<String>()
@@ -935,7 +1098,11 @@ class MainFragment : BaseFragment() {
     showWithOverlaySuppression(bottomSheet, "main-git-clone")
   }
 
-  private fun doClone(repo: String?, branch: String? = null, options: List<String> = emptyList()) {
+  private fun doClone(
+    repo: String?,
+    branch: String? = null,
+    options: List<String> = emptyList(),
+  ) {
     if (repo.isNullOrBlank()) {
       log.warn("Unable to clone repo. Invalid repo URL : {}'", repo)
       flashError(string.git_clone_invalid_url)
@@ -966,51 +1133,52 @@ class MainFragment : BaseFragment() {
     var getDialog: Function0<AlertDialog?>? = null
 
     val cloneJob =
-        coroutineScope.launch(Dispatchers.IO) {
-          val git =
-              try {
-                val cloneCommand =
-                    Git.cloneRepository()
-                        .setURI(url)
-                        .setDirectory(targetDir)
-                        .setProgressMonitor(progress)
-
-                branch?.let { cloneCommand.setBranch(it) }
-
-                options.forEach { option ->
-                  when (option) {
-                    "--depth 1" -> cloneCommand.setDepth(1)
-                    "--single-branch" -> cloneCommand.setCloneAllBranches(false)
-                    "--recursive" -> cloneCommand.setCloneSubmodules(true)
-                    "--no-tags" -> cloneCommand.setNoTags()
-                    "--bare" -> cloneCommand.setBare(true)
-                  }
-                }
-
-                cloneCommand.call()
-              } catch (err: Throwable) {
-                if (!progress.isCancelled) {
-                  err.printStackTrace()
-                  withContext(Dispatchers.Main) {
-                    getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
-                    showCloneError(err)
-                  }
-                }
-                null
-              }
-
+      coroutineScope.launch(Dispatchers.IO) {
+        val git =
           try {
-            git?.close()
-          } finally {
-            val success = git != null
-            withContext(Dispatchers.Main) {
-              getDialog?.invoke()?.also { dialog ->
-                if (dialog.isShowing) dialog.dismiss()
-                if (success) flashSuccess(string.git_clone_success)
+            val cloneCommand =
+              Git
+                .cloneRepository()
+                .setURI(url)
+                .setDirectory(targetDir)
+                .setProgressMonitor(progress)
+
+            branch?.let { cloneCommand.setBranch(it) }
+
+            options.forEach { option ->
+              when (option) {
+                "--depth 1" -> cloneCommand.setDepth(1)
+                "--single-branch" -> cloneCommand.setCloneAllBranches(false)
+                "--recursive" -> cloneCommand.setCloneSubmodules(true)
+                "--no-tags" -> cloneCommand.setNoTags()
+                "--bare" -> cloneCommand.setBare(true)
               }
+            }
+
+            cloneCommand.call()
+          } catch (err: Throwable) {
+            if (!progress.isCancelled) {
+              err.printStackTrace()
+              withContext(Dispatchers.Main) {
+                getDialog?.invoke()?.also { if (it.isShowing) it.dismiss() }
+                showCloneError(err)
+              }
+            }
+            null
+          }
+
+        try {
+          git?.close()
+        } finally {
+          val success = git != null
+          withContext(Dispatchers.Main) {
+            getDialog?.invoke()?.also { dialog ->
+              if (dialog.isShowing) dialog.dismiss()
+              if (success) flashSuccess(string.git_clone_success)
             }
           }
         }
+      }
 
     builder.setPositiveButton(android.R.string.cancel) { iface, _ ->
       iface.dismiss()
@@ -1039,9 +1207,10 @@ class MainFragment : BaseFragment() {
     startActivity(Intent(requireActivity(), PreferencesActivity::class.java))
   }
 
-  class GitCloneProgressMonitor(val progress: LinearProgressIndicator, val message: TextView) :
-      ProgressMonitor {
-
+  class GitCloneProgressMonitor(
+    val progress: LinearProgressIndicator,
+    val message: TextView,
+  ) : ProgressMonitor {
     private var cancelled = false
 
     fun cancel() {
@@ -1052,7 +1221,10 @@ class MainFragment : BaseFragment() {
       runOnUiThread { progress.max = totalTasks }
     }
 
-    override fun beginTask(title: String?, totalWork: Int) {
+    override fun beginTask(
+      title: String?,
+      totalWork: Int,
+    ) {
       runOnUiThread { message.text = title }
     }
 
@@ -1064,18 +1236,17 @@ class MainFragment : BaseFragment() {
 
     override fun endTask() {}
 
-    override fun isCancelled(): Boolean {
-      return cancelled || Thread.currentThread().isInterrupted
-    }
+    override fun isCancelled(): Boolean = cancelled || Thread.currentThread().isInterrupted
   }
 
   /** 相对时间（「10 分钟前」/「10 minutes ago」），跟随系统语言。 */
   private fun relativeTime(millis: Long): CharSequence =
-      android.text.format.DateUtils.getRelativeTimeSpanString(
-          millis,
-          System.currentTimeMillis(),
-          android.text.format.DateUtils.MINUTE_IN_MILLIS,
-          android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE)
+    android.text.format.DateUtils.getRelativeTimeSpanString(
+      millis,
+      System.currentTimeMillis(),
+      android.text.format.DateUtils.MINUTE_IN_MILLIS,
+      android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
+    )
 
   /**
    * 主页「最近项目」精简列表：首字母 + 名称 + 相对时间；点击打开，长按弹出项目选项。
@@ -1083,14 +1254,15 @@ class MainFragment : BaseFragment() {
    * <p>独立于 [ProjectsListAdapter]（底部弹窗的完整列表仍用它，不受主页改版影响）。
    */
   private class HomeRecentAdapter(
-      private val onProjectClick: (File) -> Unit,
-      private val onProjectOptions: (File) -> Unit,
+    private val onProjectClick: (File) -> Unit,
+    private val onProjectOptions: (File) -> Unit,
   ) : RecyclerView.Adapter<HomeRecentAdapter.VH>() {
-
     private var projects: List<File> = emptyList()
     private var statuses: List<com.tom.rv2ide.utils.ProjectBuildStatusStore.Status?> = emptyList()
 
-    class VH(view: View) : RecyclerView.ViewHolder(view) {
+    class VH(
+      view: View,
+    ) : RecyclerView.ViewHolder(view) {
       val initial: TextView = view.findViewById(R.id.home_recent_initial)
       val name: TextView = view.findViewById(R.id.home_recent_name)
       val path: TextView = view.findViewById(R.id.home_recent_path)
@@ -1099,28 +1271,48 @@ class MainFragment : BaseFragment() {
     }
 
     /** 首字母方块的渐变色（取自新图标配色），按项目名固定选一组，同一项目每次颜色一致。 */
-    private val avatarColors = intArrayOf(
-        0xFFE0773A.toInt(), 0xFFF6B347.toInt(),
-        0xFF8E4A62.toInt(), 0xFFEE6A4A.toInt(),
-        0xFF3A9B5C.toInt(), 0xFF9BCB6A.toInt(),
-        0xFF3F7CC9.toInt(), 0xFF6FB7E9.toInt(),
-        0xFF7A5AC8.toInt(), 0xFFB58CF0.toInt(),
-        0xFFC9741F.toInt(), 0xFFE8B04A.toInt())
+    private val avatarColors =
+      intArrayOf(
+        0xFFE0773A.toInt(),
+        0xFFF6B347.toInt(),
+        0xFF8E4A62.toInt(),
+        0xFFEE6A4A.toInt(),
+        0xFF3A9B5C.toInt(),
+        0xFF9BCB6A.toInt(),
+        0xFF3F7CC9.toInt(),
+        0xFF6FB7E9.toInt(),
+        0xFF7A5AC8.toInt(),
+        0xFFB58CF0.toInt(),
+        0xFFC9741F.toInt(),
+        0xFFE8B04A.toInt(),
+      )
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_home_recent, parent, false))
+    override fun onCreateViewHolder(
+      parent: ViewGroup,
+      viewType: Int,
+    ): VH = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_home_recent, parent, false))
 
     override fun getItemCount() = projects.size
 
-    override fun onBindViewHolder(holder: VH, position: Int) {
+    override fun onBindViewHolder(
+      holder: VH,
+      position: Int,
+    ) {
       val project = projects[position]
       val context = holder.itemView.context
-      holder.initial.text = project.name.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+      holder.initial.text =
+        project.name
+          .firstOrNull()
+          ?.uppercaseChar()
+          ?.toString()
+          .orEmpty()
       val pair = (project.name.hashCode() and Int.MAX_VALUE) % (avatarColors.size / 2) * 2
-      holder.initial.background = android.graphics.drawable.GradientDrawable(
-              android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-              intArrayOf(avatarColors[pair], avatarColors[pair + 1]))
-          .apply { cornerRadius = 12f * context.resources.displayMetrics.density }
+      holder.initial.background =
+        android.graphics.drawable
+          .GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(avatarColors[pair], avatarColors[pair + 1]),
+          ).apply { cornerRadius = 12f * context.resources.displayMetrics.density }
       holder.name.text = project.name
       holder.path.text = project.parentFile?.name?.let { "$it/${project.name}" } ?: project.name
       // 最近一次构建结果：成功绿、失败橙（胶囊底取同色 12%）；没有记录时不显示
@@ -1129,23 +1321,30 @@ class MainFragment : BaseFragment() {
         holder.status.visibility = View.GONE
       } else {
         val success = status.result == com.tom.rv2ide.utils.ProjectBuildStatusStore.Result.SUCCESS
-        val color = MaterialColors.getColor(
+        val color =
+          MaterialColors.getColor(
             holder.status,
-            if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor)
-        holder.status.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x1F))
+            if (success) R.attr.acsHomeStatusOkColor else R.attr.acsHomeStatusWarnColor,
+          )
+        holder.status.backgroundTintList =
+          android.content.res.ColorStateList
+            .valueOf(
+              androidx.core.graphics.ColorUtils
+                .setAlphaComponent(color, 0x1F),
+            )
         holder.status.setTextColor(color)
-        holder.status.setText(
-            if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
+        holder.status.setText(if (success) R.string.acs_ui_home_status_success else R.string.acs_ui_home_status_failed)
         holder.status.visibility = View.VISIBLE
       }
-      holder.time.text = android.text.format.DateUtils.getRelativeTimeSpanString(
+      holder.time.text =
+        android.text.format.DateUtils.getRelativeTimeSpanString(
           project.lastModified(),
           System.currentTimeMillis(),
           android.text.format.DateUtils.MINUTE_IN_MILLIS,
-          android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE)
-      holder.itemView.contentDescription = context.getString(
-          R.string.acs_ui_project_description, project.name, project.absolutePath)
+          android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
+        )
+      holder.itemView.contentDescription =
+        context.getString(R.string.acs_ui_project_description, project.name, project.absolutePath)
       holder.itemView.setOnClickListener { onProjectClick(project) }
       holder.itemView.setOnLongClickListener {
         onProjectOptions(project)
@@ -1155,8 +1354,8 @@ class MainFragment : BaseFragment() {
 
     @android.annotation.SuppressLint("NotifyDataSetChanged")
     fun submit(
-        newProjects: List<File>,
-        newStatuses: List<com.tom.rv2ide.utils.ProjectBuildStatusStore.Status?> = emptyList(),
+      newProjects: List<File>,
+      newStatuses: List<com.tom.rv2ide.utils.ProjectBuildStatusStore.Status?> = emptyList(),
     ) {
       projects = newProjects
       statuses = newStatuses
@@ -1165,18 +1364,19 @@ class MainFragment : BaseFragment() {
   }
 
   private class ProjectsListAdapter(
-      private var projects: List<File>,
-      private var recentPaths: Set<String>,
-      private val onProjectClick: (File) -> Unit,
-      private val onProjectOptions: (File) -> Unit,
-      private val showGroups: Boolean = true,
+    private var projects: List<File>,
+    private var recentPaths: Set<String>,
+    private val onProjectClick: (File) -> Unit,
+    private val onProjectOptions: (File) -> Unit,
+    private val showGroups: Boolean = true,
   ) : RecyclerView.Adapter<ProjectsListAdapter.ProjectViewHolder>() {
-
     private var query = ""
     private var filteredProjects: List<File> = projects
     private var recentCount = projects.count { it.absolutePath in recentPaths }
 
-    class ProjectViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+    class ProjectViewHolder(
+      view: View,
+    ) : RecyclerView.ViewHolder(view) {
       val projectName: TextView = view.findViewById(R.id.projectName)
       val projectPath: TextView = view.findViewById(R.id.projectPath)
       val open: View = view.findViewById(R.id.project_open)
@@ -1187,25 +1387,32 @@ class MainFragment : BaseFragment() {
 
       init {
         val icon = view.findViewById<View>(R.id.project_icon)
-        icon.background = android.graphics.drawable.GradientDrawable().apply {
-          setColor(MaterialColors.getColor(icon, R.attr.colorSurfaceContainerLow))
-          cornerRadius = 10f * view.resources.displayMetrics.density
-        }
+        icon.background =
+          android.graphics.drawable.GradientDrawable().apply {
+            setColor(MaterialColors.getColor(icon, R.attr.colorSurfaceContainerLow))
+            cornerRadius = 10f * view.resources.displayMetrics.density
+          }
       }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProjectViewHolder {
+    override fun onCreateViewHolder(
+      parent: ViewGroup,
+      viewType: Int,
+    ): ProjectViewHolder {
       val view = LayoutInflater.from(parent.context).inflate(R.layout.item_project, parent, false)
       return ProjectViewHolder(view)
     }
 
-    override fun onBindViewHolder(holder: ProjectViewHolder, position: Int) {
+    override fun onBindViewHolder(
+      holder: ProjectViewHolder,
+      position: Int,
+    ) {
       val project = filteredProjects[position]
       val context = holder.itemView.context
       holder.projectName.text = project.name
       holder.projectPath.text = project.absolutePath
-      holder.open.contentDescription = context.getString(
-          R.string.acs_ui_project_description, project.name, project.absolutePath)
+      holder.open.contentDescription =
+        context.getString(R.string.acs_ui_project_description, project.name, project.absolutePath)
       holder.more.contentDescription = context.getString(R.string.build_env_more_actions, project.name)
       val recent = project.absolutePath in recentPaths
       val showGroup = showGroups && (position == 0 || position == recentCount)
@@ -1227,15 +1434,23 @@ class MainFragment : BaseFragment() {
 
     fun filter(query: String) {
       this.query = query
-      filteredProjects = if (query.isBlank()) projects else projects.filter { project ->
-        project.name.contains(query, ignoreCase = true) ||
-            project.absolutePath.contains(query, ignoreCase = true)
-      }
+      filteredProjects =
+        if (query.isBlank()) {
+          projects
+        } else {
+          projects.filter { project ->
+            project.name.contains(query, ignoreCase = true) ||
+              project.absolutePath.contains(query, ignoreCase = true)
+          }
+        }
       recentCount = filteredProjects.count { it.absolutePath in recentPaths }
       notifyDataSetChanged()
     }
 
-    fun updateProjects(newProjects: List<File>, recentPaths: Set<String>) {
+    fun updateProjects(
+      newProjects: List<File>,
+      recentPaths: Set<String>,
+    ) {
       projects = newProjects
       this.recentPaths = recentPaths
       filter(query)

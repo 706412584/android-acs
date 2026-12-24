@@ -152,6 +152,22 @@ final class AnthropicMessagesProtocolTest {
     assertEquals("答", callback.text.get(0));
   }
 
+  @Test
+  void streamInputTokensIncludeCacheCreationAndCacheRead() throws Exception {
+    String sse = ProtocolStreamHarness.sseEvent("message_start",
+            "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11,"
+                + "\"cache_creation_input_tokens\":20,\"cache_read_input_tokens\":30}}}")
+        + ProtocolStreamHarness.sseEvent("content_block_delta",
+            "{\"type\":\"content_block_delta\",\"index\":0,"
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"答\"}}")
+        + ProtocolStreamHarness.sseEvent("message_stop", "{\"type\":\"message_stop\"}");
+    ProtocolStreamHarness h = harnessFor(200, sse);
+    ModelCompletionResponse response = new AnthropicMessagesProtocol()
+        .stream(config(h.baseUrl()), List.of(new UserModelMessage("q")), null, null, null);
+    assertEquals(61, response.getInputTokens(),
+        "完整 prompt 规模应包含 cache_creation 与 cache_read（cc-haha 同口径）");
+  }
+
   /**
    * 用 OpenAI 风格 `data: [DONE]` 收尾的 Anthropic 兼容网关（newapi / one-api 类）
    * 也必须被识别为正常结束，否则会读到 EOF 判「未收到结束标记」→ 误报截断 → 重试。

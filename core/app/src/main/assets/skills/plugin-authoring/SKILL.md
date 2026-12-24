@@ -52,11 +52,34 @@ my-plugin/
 - 可选：`max_ide_version`、`dependencies`（插件 id 列表，依赖未启用时阻止激活）、
   `icon_day` / `icon_night`（APK 内路径，如 `assets/icon_day.png`）、
   `name_zh` / `description_zh`（中文环境优先显示，缺省回退英文；市场索引对应 `nameZh`/`descriptionZh`）。
-- `permissions` 只能从这 9 个 key 取：`filesystem.read`、`filesystem.write`、`network.access`、
+- `permissions` 只能从这 10 个 key 取：`filesystem.read`、`filesystem.write`、`network.access`、
   `system.commands`、`ide.settings`、`project.structure`、`native.code`、`ide.environment.write`、
-  `debugger.endpoints`。**未知 key 会让 PluginSecurityManager 拒绝整个插件加载**。
+  `debugger.endpoints`、`ubuntu.services`。**未知 key 会让 PluginSecurityManager 拒绝整个插件加载**。
   常见对应：`system.commands` 控制 shell/带参 Gradle 任务/外部 LSP 进程；
-  `native.code` 是打包 `.so` 的必需项（否则加载时拒绝）；`ide.environment.write` 放开 SDK/NDK/缓存目录写入。
+  `native.code` 是打包 `.so` 的必需项（否则加载时拒绝）；`ide.environment.write` 放开 SDK/NDK/缓存目录写入；
+  `ubuntu.services` 放开 `IdeUbuntuService`（Ubuntu/proot 一次性命令与插件私有常驻服务；旧宿主会以未知 key 拒绝）。
+
+**在 Ubuntu 里跑命令/本地服务（`IdeUbuntuService`）**：需要 `ubuntu.services`（`startService` 另需
+`system.commands`），宿主须已安装 Ubuntu rootfs 且当前有打开的项目：
+
+```kotlin
+val ubuntu = context.services.get(IdeUbuntuService::class.java) ?: return
+val cmd = ubuntu.runCommand("python3 --version")                 // UbuntuCommandResult
+val started = ubuntu.startService(
+    id = "http",
+    command = "python3 -m http.server 18081 --bind 127.0.0.1",
+    port = 18081,                                               // 只探测 127.0.0.1，命令需自行绑定回环
+)
+val status = ubuntu.status("http")
+val logs = ubuntu.logs("http", 50)                              // 轮询；不是流式
+ubuntu.stopService("http")
+```
+
+- 服务 id 仅在插件内有效；不写入全局 `services.json`、不出现在全局服务列表/AI 工具，不持久化、不自动重启。
+- 工作目录默认项目根，相对路径相对项目根且不得越出；未打开项目返回 `Failed(NO_PROJECT)`。
+- 插件禁用/卸载时停止服务并取消进行中的命令；禁用期间除 `isUbuntuReady` 外调用抛 `CancellationException`。
+- 宿主与插件同 UID，权限是声明式访问控制而非沙箱；完整示例见
+  `samples/plugins/ubuntu-python-service-plugin`。
 
 ### 扩展点写法（重要）
 
@@ -231,7 +254,8 @@ pluginBuilder {
 崩溃计数 `files/plugin_crash_counts.properties`（连续 3 次崩溃自动禁用），启用状态 `files/plugin_states.properties`。
 
 示例可参考仓库 `samples/plugins/`：`ai-echo-backend`（LLM 后端）、`ai-echo-tools`（工具来源）、
-`markdown-preview-plugin`（编辑器装饰）、`markdown-render-plugin`（编辑器标签内 Markdown 渲染预览）。
+`markdown-preview-plugin`（编辑器装饰）、`markdown-render-plugin`（编辑器标签内 Markdown 渲染预览）、
+`ubuntu-python-service-plugin`（Ubuntu 命令与本地 Python HTTP 服务）。
 
 ## 发布到插件市场
 

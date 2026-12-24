@@ -60,17 +60,12 @@ import com.tom.rv2ide.ui.themes.IThemeManager
 import com.tom.rv2ide.utils.ChartMemoryCleanupTask
 import com.tom.rv2ide.utils.Environment
 import com.tom.rv2ide.utils.MemoryManager
+import com.tom.rv2ide.utils.MemoryProfiler
 import com.tom.rv2ide.utils.RecyclableObjectPool
 import com.tom.rv2ide.utils.VMUtils
-import com.tom.rv2ide.utils.MemoryProfiler
-import io.github.mohammedbaqernull.seasonal.SeasonalEffects
 import io.github.miyazkaori.silentinstaller.SilentInstaller
+import io.github.mohammedbaqernull.seasonal.SeasonalEffects
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
-import java.io.File
-import java.io.FileOutputStream
-import java.lang.Thread.UncaughtExceptionHandler
-import java.time.Duration
-import kotlin.system.exitProcess
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -79,9 +74,13 @@ import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import org.slf4j.LoggerFactory
+import java.io.File
+import java.io.FileOutputStream
+import java.lang.Thread.UncaughtExceptionHandler
+import java.time.Duration
+import kotlin.system.exitProcess
 
 class IDEApplication : TermuxApplication() {
-
   private var uncaughtExceptionHandler: UncaughtExceptionHandler? = null
   private var ideLogcatReader: IDELogcatReader? = null
   private var memoryManager: MemoryManager? = null
@@ -102,7 +101,8 @@ class IDEApplication : TermuxApplication() {
     // 未应用过补丁时内部会立即返回，不产生任何副作用；异常全部被 SDK 吞进日志，
     // 不会因补丁损坏而拦住应用启动。
     try {
-      com.orange.update.HotUpdateHelper.init(this)
+      com.orange.update.HotUpdateHelper
+        .init(this)
       // 自愈：加载前先踢掉「构建类型与当前安装包不一致」的已应用补丁。
       //
       // 这是本次事故的根因修复。补丁一旦被**应用**（落盘在 files/update/applied/
@@ -115,7 +115,9 @@ class IDEApplication : TermuxApplication() {
       //
       // 必须在 loadPatchIfNeeded 之前做：之后资源补丁已挂上 AssetManager，再清也来不及。
       healIncompatibleAppliedPatch()
-      com.orange.update.HotUpdateHelper.getInstance().loadPatchIfNeeded()
+      com.orange.update.HotUpdateHelper
+        .getInstance()
+        .loadPatchIfNeeded()
     } catch (e: Throwable) {
       log.error("Failed to load hot-update patch", e)
     }
@@ -124,7 +126,8 @@ class IDEApplication : TermuxApplication() {
     // Load native libraries after base context is attached
     TreeSitter.loadLibrary()
     if (!VMUtils.isJvm()) {
-      try {} catch (e: Throwable) {
+      try {
+      } catch (e: Throwable) {
         log.error("Failed to load TreeSitter library", e)
       }
     }
@@ -147,7 +150,9 @@ class IDEApplication : TermuxApplication() {
    */
   private fun healIncompatibleAppliedPatch() {
     try {
-      val helper = com.orange.update.HotUpdateHelper.getInstance(this)
+      val helper =
+        com.orange.update.HotUpdateHelper
+          .getInstance(this)
       if (!helper.hasAppliedPatch()) {
         return
       }
@@ -157,20 +162,23 @@ class IDEApplication : TermuxApplication() {
       }
       val installedApk = applicationInfo.sourceDir?.let { File(it) }?.takeIf { it.isFile }
       if (installedApk == null ||
-          com.tom.rv2ide.hotupdate.PatchPackage.buildsCompatible(applied, installedApk)) {
+        com.tom.rv2ide.hotupdate.PatchPackage
+          .buildsCompatible(applied, installedApk)
+      ) {
         return
       }
       log.error(
-          "已应用的补丁构建类型与当前安装包不一致" +
-              "（补丁=${com.tom.rv2ide.hotupdate.PatchPackage.resourcePathStyle(applied)}，" +
-              "安装包=${com.tom.rv2ide.hotupdate.PatchPackage.resourcePathStyle(installedApk)}），" +
-              "清除该补丁以避免启动崩溃",
+        "已应用的补丁构建类型与当前安装包不一致" +
+          "（补丁=${com.tom.rv2ide.hotupdate.PatchPackage.resourcePathStyle(applied)}，" +
+          "安装包=${com.tom.rv2ide.hotupdate.PatchPackage.resourcePathStyle(installedApk)}），" +
+          "清除该补丁以避免启动崩溃",
       )
       helper.clearPatch()
       // 连带清掉可能与坏补丁一起落盘的中间产物，避免残留影响下次判断。
       File(filesDir, "update/applied").deleteRecursively()
-      cacheDir?.listFiles { f -> f.name.startsWith("patch_") && f.name.endsWith(".zip") }
-          ?.forEach { it.delete() }
+      cacheDir
+        ?.listFiles { f -> f.name.startsWith("patch_") && f.name.endsWith(".zip") }
+        ?.forEach { it.delete() }
     } catch (e: Throwable) {
       log.error("Failed to heal incompatible hot-update patch", e)
     }
@@ -186,56 +194,67 @@ class IDEApplication : TermuxApplication() {
 
     // 命令层注册必须早于任何 keymap 加载（首次加载发生在 Activity.onCreate）。
     com.tom.rv2ide.commands.IdeCommands.registerAll(
-        this,
-        com.tom.rv2ide.actions.commands.CommandRegistry.instance,
+      this,
+      com.tom.rv2ide.actions.commands.CommandRegistry.instance,
     )
 
     // 组件镜像的渠道顺序（常规版 GitHub 优先 / CN 版 Gitee 优先）。MirrorSources 在
     // core/common，读不到本模块的 BuildConfig，必须在这里注入；越早越好——任何组件
     // 下载发生在它之后都能拿到正确顺序。
-    com.tom.rv2ide.utils.MirrorSources.setCnMirror(BuildConfig.CN_MIRROR)
+    com.tom.rv2ide.utils.MirrorSources
+      .setCnMirror(BuildConfig.CN_MIRROR)
+
+    // 04 Phase 3：tooltip 弹窗的文档链接/外链导航由 app 提供实现。
+    com.tom.rv2ide.documentation.TooltipHostBootstrap
+      .install()
 
     // 实验/调试旗标（07b 阶段 2）：读 Download/AndroidIDE-ACS.*；每进程一次，失败不影响启动。
     Thread(
-            {
-              runCatching {
-                    kotlinx.coroutines.runBlocking {
-                      com.tom.rv2ide.utils.FeatureFlags.initialize()
-                    }
-                  }
-                  .onSuccess {
-                    log.info(
-                        "Feature flags: experiments={} reprieve={} pardon={} logd={}",
-                        com.tom.rv2ide.utils.Experiments.enabled,
-                        com.tom.rv2ide.utils.FeatureFlags.isReprieveEnabled,
-                        com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
-                        com.tom.rv2ide.utils.FeatureFlags.isDebugLoggingEnabled,
-                    )
-                  }
-                  .onFailure { log.warn("Feature flags init failed", it) }
-            },
-            "feature-flags-init")
-        .start()
+      {
+        runCatching {
+          kotlinx.coroutines.runBlocking {
+            com.tom.rv2ide.utils.FeatureFlags
+              .initialize()
+          }
+        }.onSuccess {
+          log.info(
+            "Feature flags: experiments={} reprieve={} pardon={} logd={}",
+            com.tom.rv2ide.utils.Experiments.enabled,
+            com.tom.rv2ide.utils.FeatureFlags.isReprieveEnabled,
+            com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
+            com.tom.rv2ide.utils.FeatureFlags.isDebugLoggingEnabled,
+          )
+        }.onFailure { log.warn("Feature flags init failed", it) }
+      },
+      "feature-flags-init",
+    ).start()
 
-    com.tom.rv2ide.utils.UbuntuRuntimeOptions.syncToProot(this)
+    com.tom.rv2ide.utils.UbuntuRuntimeOptions
+      .syncToProot(this)
 
     // 插件宿主（01 P0）：构造 PluginManager、追踪前台 Activity 并后台加载已安装插件。
     Thread(
-            { com.tom.rv2ide.plugins.host.PluginHostRuntime.initialize(this) },
-            "plugin-host-init")
-        .start()
+      {
+        com.tom.rv2ide.plugins.host.PluginHostRuntime
+          .initialize(this)
+      },
+      "plugin-host-init",
+    ).start()
 
     // 离线文档数据库安装（04 Phase 1）：幂等、不阻塞启动。
     Thread(
-            {
-              runCatching { com.tom.rv2ide.documentation.DocumentationDbInstaller.ensureInstalled(this) }
-                  .onFailure { log.warn("Documentation db install failed", it) }
-            },
-            "docdb-install")
-        .start()
+      {
+        runCatching {
+          com.tom.rv2ide.documentation.DocumentationDbInstaller
+            .ensureInstalled(this)
+        }.onFailure { log.warn("Documentation db install failed", it) }
+      },
+      "docdb-install",
+    ).start()
     runCatching {
       com.tom.rv2ide.proot.ProotRuntimeSettings.activeRootfsName =
-          com.tom.rv2ide.utils.UbuntuRootfsRegistry.activeRootfsName(this)
+        com.tom.rv2ide.utils.UbuntuRootfsRegistry
+          .activeRootfsName(this)
     }
 
     // agent 的协议/工具层是纯 Java 模块，错误默认只写 java.util.logging（Android 上不落 logcat）。
@@ -251,45 +270,55 @@ class IDEApplication : TermuxApplication() {
     // 采样线程同时驱动 MemoryPressureGuard：堆 ≥85% 时释放下面注册的纯缓存，
     // ≥92% 时再释放并升级告警。这样「涨到 490MB」不再只能等 OOM。
     registerMemoryReleasers()
-    com.tom.rv2ide.artificial.agent.tool.MemorySampler.start(this)
+    com.tom.rv2ide.artificial.agent.tool.MemorySampler
+      .start(this)
 
     // 旧版（Android Code Studio）用户数据一次性迁移：AI 会话/凭据/偏好。
     // 后台执行——27MB 级拷贝不该卡启动；失败只记日志（下次启动重试）。
-    Thread({ com.tom.rv2ide.app.LegacyMigrator.migrateIfNeeded(this) }, "legacy-migration")
-        .start()
+    Thread({
+      com.tom.rv2ide.app.LegacyMigrator
+        .migrateIfNeeded(this)
+    }, "legacy-migration")
+      .start()
 
     // 构建产物重定向（ADFA-4930）：启动时清理已删除项目的残留产物树。
     Thread(
-            {
-              runCatching { BuildOutputLocation.sweep(noBackupFilesDir) }
-                  .onSuccess { if (it > 0) log.info("Swept {} orphaned build output tree(s)", it) }
-                  .onFailure { log.warn("Build output sweep failed", it) }
-            },
-            "gradle-build-sweep")
-        .start()
+      {
+        runCatching { BuildOutputLocation.sweep(noBackupFilesDir) }
+          .onSuccess { if (it > 0) log.info("Swept {} orphaned build output tree(s)", it) }
+          .onFailure { log.warn("Build output sweep failed", it) }
+      },
+      "gradle-build-sweep",
+    ).start()
 
     // 上次 App 进程被系统/用户杀掉后可能残留的 proot 进程：启动时后台统一回收。
     // 只结束比当前进程更早启动的 proot 进程，当前进程新建的会话不受影响。
     Thread(
-            {
-              runCatching { com.tom.rv2ide.proot.LinuxContainer(this).sweepLeftoverProcesses() }
-                  .onFailure { log.warn("Ubuntu orphan cleanup failed", it) }
-            },
-            "ubuntu-orphan-cleanup")
-        .start()
+      {
+        runCatching {
+          com.tom.rv2ide.proot
+            .LinuxContainer(this)
+            .sweepLeftoverProcesses()
+        }.onFailure { log.warn("Ubuntu orphan cleanup failed", it) }
+      },
+      "ubuntu-orphan-cleanup",
+    ).start()
 
     // 后台先试跑一次随包带的 aapt2 37.0.0，第一次构建时就不必等它自检（能不能用见 Aapt2Selector）。
-    com.tom.rv2ide.services.builder.Aapt2Selector.warmUp()
+    com.tom.rv2ide.services.builder.Aapt2Selector
+      .warmUp()
 
     // Maven 镜像 init script 落到 $GRADLE_USER_HOME/init.d：BuildService 构建走
     // --init-script 注入，而 AI 的 shell_execute / 用户终端跑 gradlew 时没有那条
     // 链路——Flutter 工程会直奔 Google Maven（真机实测卡死 40 分钟）。
-    com.tom.rv2ide.templates.GradleMirror.installGlobalInitScript()
+    com.tom.rv2ide.templates.GradleMirror
+      .installGlobalInitScript()
 
     // SSH 组件装配（会话表、配置、主机指纹、凭据）。延迟到首次真正需要时建连接，
     // 这里只是把单例造好，让编辑器标签页与 AI 工具层拿到**同一个**会话表——
     // 否则同一条连接会被建立两次，用户要的「一次登录」就失效了。
-    com.tom.rv2ide.ssh.SshComponents.init(this)
+    com.tom.rv2ide.ssh.SshComponents
+      .init(this)
 
     if (GeneralPreferences.snowfallOverlay && isSnowfallSeasonActive()) {
       SeasonalEffects.init(this)
@@ -301,33 +330,33 @@ class IDEApplication : TermuxApplication() {
       // 07b 阶段 3：只豁免 vendor/框架违规；阶段 3 先 reprieve=true（只 log），
       // 清理完自家违规后再改读 FeatureFlags.isReprieveEnabled。
       Thread(
-              {
-                runCatching {
-                      runBlocking {
-                        StrictModeManager.install(
-                            StrictModeConfig(
-                                enabled = !com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
-                                isReprieveEnabled = true,
-                            )
-                        )
-                      }
-                    }
-                    .onFailure { log.warn("StrictMode install failed", it) }
-              },
-              "strictmode-install")
-          .start()
+        {
+          runCatching {
+            runBlocking {
+              StrictModeManager.install(
+                StrictModeConfig(
+                  enabled = !com.tom.rv2ide.utils.FeatureFlags.isPardonEnabled,
+                  isReprieveEnabled = true,
+                ),
+              )
+            }
+          }.onFailure { log.warn("StrictMode install failed", it) }
+        },
+        "strictmode-install",
+      ).start()
       if (DevOpsPreferences.dumpLogs) {
         startLogcatReader()
       }
       // initializeMemoryProfiler()
     }
 
-    EventBus.builder()
-        .addIndex(AppEventsIndex())
-        .addIndex(EditorEventsIndex())
-        .addIndex(LspApiEventsIndex())
-        .addIndex(LspJavaEventsIndex())
-        .installDefaultEventBus(true)
+    EventBus
+      .builder()
+      .addIndex(AppEventsIndex())
+      .addIndex(EditorEventsIndex())
+      .addIndex(LspApiEventsIndex())
+      .addIndex(LspJavaEventsIndex())
+      .installDefaultEventBus(true)
 
     EventBus.getDefault().register(this)
 
@@ -353,15 +382,15 @@ class IDEApplication : TermuxApplication() {
     // 对外 MCP 服务：默认关闭；若用户已开启，进程启动时在后台恢复监听。
     // 放后台线程：控制器会拿 orchestrator 并装配工具注册表，不应占主线程。
     Thread(
-            {
-              runCatching {
-                    com.tom.rv2ide.artificial.agent.mcp.McpServerController.getInstance(this)
-                        .applyFromPrefs()
-                  }
-                  .onFailure { log.warn("MCP server restore failed", it) }
-            },
-            "mcp-server-boot")
-        .start()
+      {
+        runCatching {
+          com.tom.rv2ide.artificial.agent.mcp.McpServerController
+            .getInstance(this)
+            .applyFromPrefs()
+        }.onFailure { log.warn("MCP server restore failed", it) }
+      },
+      "mcp-server-boot",
+    ).start()
   }
 
   /**
@@ -378,7 +407,6 @@ class IDEApplication : TermuxApplication() {
   // 常挂代理、一跳就白屏。变更日志改在应用内渲染（TomIDEUpdater.showChangelogDialog）。
 
   fun reportStatsIfNecessary() {
-
     if (!StatPreferences.statOptIn) {
       log.info("Stat collection is disabled.")
       return
@@ -386,29 +414,29 @@ class IDEApplication : TermuxApplication() {
 
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     val request =
-        PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24))
-            .setInputData(AndroidIDEStats.statData.toInputData())
-            .setConstraints(constraints)
-            .addTag(StatUploadWorker.WORKER_WORK_NAME)
-            .build()
+      PeriodicWorkRequestBuilder<StatUploadWorker>(Duration.ofHours(24))
+        .setInputData(AndroidIDEStats.statData.toInputData())
+        .setConstraints(constraints)
+        .addTag(StatUploadWorker.WORKER_WORK_NAME)
+        .build()
 
     val workManager = WorkManager.getInstance(this)
 
     log.info("reportStatsIfNecessary: Enqueuing StatUploadWorker...")
     val operation =
-        workManager.enqueueUniquePeriodicWork(
-            StatUploadWorker.WORKER_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request,
-        )
+      workManager.enqueueUniquePeriodicWork(
+        StatUploadWorker.WORKER_WORK_NAME,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request,
+      )
 
     operation.state.observeForever(
-        object : Observer<Operation.State> {
-          override fun onChanged(value: Operation.State) {
-            operation.state.removeObserver(this)
-            log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
-          }
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.debug("reportStatsIfNecessary: WorkManager enqueue result: {}", value)
         }
+      },
     )
   }
 
@@ -416,17 +444,16 @@ class IDEApplication : TermuxApplication() {
   fun onPrefChanged(event: PreferenceChangeEvent) {
     val enabled = event.value as? Boolean?
     if (
-        event.key == GeneralPreferences.UI_MODE &&
-            GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()
+      event.key == GeneralPreferences.UI_MODE &&
+      GeneralPreferences.uiMode != AppCompatDelegate.getDefaultNightMode()
     ) {
       AppCompatDelegate.setDefaultNightMode(GeneralPreferences.uiMode)
     } else if (event.key == GeneralPreferences.SELECTED_LOCALE) {
-
       // Use empty locale list if the locale has been reset to 'System Default'
       val selectedLocale = GeneralPreferences.selectedLocale
       val localeListCompat =
-          selectedLocale?.let { LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale)) }
-              ?: LocaleListCompat.getEmptyLocaleList()
+        selectedLocale?.let { LocaleListCompat.create(LocaleProvider.getLocale(selectedLocale)) }
+          ?: LocaleListCompat.getEmptyLocaleList()
 
       AppCompatDelegate.setApplicationLocales(localeListCompat)
     }
@@ -448,7 +475,7 @@ class IDEApplication : TermuxApplication() {
       log.error("Failed to extract jetbrains-mono.ttf font", e)
     }
   }
-  
+
   private fun extractLoggerRuntime() {
     try {
       val pluginsDir = File(Environment.HOME, "plugins/logger")
@@ -474,7 +501,10 @@ class IDEApplication : TermuxApplication() {
     }
   }
 
-  private fun handleCrash(thread: Thread, th: Throwable) {
+  private fun handleCrash(
+    thread: Thread,
+    th: Throwable,
+  ) {
     // writeException(th)
 
     // OOM 兜底：先尽量释放可回收缓存，再决定是否真的崩。
@@ -487,31 +517,33 @@ class IDEApplication : TermuxApplication() {
     // 不能保证一定恢复：若释放后仍无法分配，继续走下面的崩溃上报流程。
     if (th is OutOfMemoryError) {
       val released =
-          try {
-            com.tom.rv2ide.artificial.agent.MemoryPressureGuard.releaseNow()
-          } catch (ignored: Throwable) {
-            0
-          }
+        try {
+          com.tom.rv2ide.artificial.agent.MemoryPressureGuard
+            .releaseNow()
+        } catch (ignored: Throwable) {
+          0
+        }
       Log.e("IDEApplication", "OutOfMemoryError: 已释放 $released 个缓存，尝试恢复", th)
 
       // 给 GC 一次机会，然后看是否真的有可分配空间。用一个小数组探测而不是
       // 直接继续——探测失败就老老实实走崩溃上报。
       System.gc()
-      val headroom = Runtime.getRuntime().maxMemory() -
+      val headroom =
+        Runtime.getRuntime().maxMemory() -
           (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory())
       if (headroom > OOM_RECOVERY_MIN_HEADROOM_BYTES) {
         try {
           val intent =
-              Intent().apply {
-                action = CrashHandlerActivity.REPORT_ACTION
-                putExtra(CrashHandlerActivity.TRACE_KEY, getFullStackTrace(th))
-                putExtra(
-                    CrashHandlerActivity.OOM_RECOVERED_KEY,
-                    "内存不足，已释放缓存并恢复。若界面异常，请重启应用；" +
-                        "建议压缩会话上下文或新建会话。",
-                )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-              }
+            Intent().apply {
+              action = CrashHandlerActivity.REPORT_ACTION
+              putExtra(CrashHandlerActivity.TRACE_KEY, getFullStackTrace(th))
+              putExtra(
+                CrashHandlerActivity.OOM_RECOVERED_KEY,
+                "内存不足，已释放缓存并恢复。若界面异常，请重启应用；" +
+                  "建议压缩会话上下文或新建会话。",
+              )
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
           startActivity(intent)
           // **不**调用原 uncaughtExceptionHandler，也不 exitProcess：
           // 让它回到原线程继续（该线程上的当前操作已失败，但进程还在）。
@@ -523,7 +555,6 @@ class IDEApplication : TermuxApplication() {
     }
 
     try {
-
       val intent = Intent()
       intent.action = CrashHandlerActivity.REPORT_ACTION
       intent.putExtra(CrashHandlerActivity.TRACE_KEY, getFullStackTrace(th))
@@ -542,14 +573,14 @@ class IDEApplication : TermuxApplication() {
   private fun cancelStatUploadWorker() {
     log.info("Opted-out of stat collection. Cancelling StatUploadWorker if enqueued...")
     val operation =
-        WorkManager.getInstance(this).cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
+      WorkManager.getInstance(this).cancelUniqueWork(StatUploadWorker.WORKER_WORK_NAME)
     operation.state.observeForever(
-        object : Observer<Operation.State> {
-          override fun onChanged(value: Operation.State) {
-            operation.state.removeObserver(this)
-            log.info("StatUploadWorker: Cancellation result state: {}", value)
-          }
+      object : Observer<Operation.State> {
+        override fun onChanged(value: Operation.State) {
+          operation.state.removeObserver(this)
+          log.info("StatUploadWorker: Cancellation result state: {}", value)
         }
+      },
     )
   }
 
@@ -588,14 +619,10 @@ class IDEApplication : TermuxApplication() {
   }
 
   /** Get the chart cleanup task for registering charts. */
-  fun getChartCleanupTask(): ChartMemoryCleanupTask? {
-    return chartCleanupTask
-  }
+  fun getChartCleanupTask(): ChartMemoryCleanupTask? = chartCleanupTask
 
   /** Get the memory manager instance. */
-  fun getMemoryManager(): MemoryManager? {
-    return memoryManager
-  }
+  fun getMemoryManager(): MemoryManager? = memoryManager
 
   private fun initializeMemoryProfiler() {
     try {
@@ -607,9 +634,7 @@ class IDEApplication : TermuxApplication() {
     }
   }
 
-  fun getMemoryProfiler(): MemoryProfiler? {
-    return memoryProfiler
-  }
+  fun getMemoryProfiler(): MemoryProfiler? = memoryProfiler
 
   /**
    * 注册「可随时丢弃」的缓存释放器。
@@ -621,10 +646,12 @@ class IDEApplication : TermuxApplication() {
    */
   private fun registerMemoryReleasers() {
     com.tom.rv2ide.artificial.agent.MemoryPressureGuard.register("markdown-preprocess") {
-      com.tom.rv2ide.artificial.agent.compose.components.style.MarkdownPreprocessor.clearCache()
+      com.tom.rv2ide.artificial.agent.compose.components.style.MarkdownPreprocessor
+        .clearCache()
     }
     com.tom.rv2ide.artificial.agent.MemoryPressureGuard.register("latex-bitmaps") {
-      com.tom.rv2ide.artificial.agent.compose.components.markdown.clearLatexBitmapCache()
+      com.tom.rv2ide.artificial.agent.compose.components.markdown
+        .clearLatexBitmapCache()
     }
   }
 
@@ -632,12 +659,12 @@ class IDEApplication : TermuxApplication() {
     super.onTrimMemory(level)
     // 系统主动回收压力（切后台、内存紧张）时先丢纯缓存，比等 OOM 好。
     if (level >= TRIM_MEMORY_RUNNING_LOW) {
-      com.tom.rv2ide.artificial.agent.MemoryPressureGuard.releaseNow()
+      com.tom.rv2ide.artificial.agent.MemoryPressureGuard
+        .releaseNow()
     }
   }
 
   companion object {
-
     /**
      * OOM 恢复所需的最小剩余堆（字节）。
      *

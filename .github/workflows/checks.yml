@@ -101,6 +101,7 @@ jobs:
             ":core:common:testDebugUnitTest"
             ":core:app:testDebugUnitTest"
             ":plugin-api:testDebugUnitTest"
+            ":plugin-manager:testDebugUnitTest"
             ":testing:common:test"
             ":build-logic:plugins:test"
             "spotlessCheck"
@@ -130,6 +131,7 @@ jobs:
                   | :core:ai-agent:test | :assistant:engine:testDebugUnitTest \
                   | :tooling:impl:test | :core:common:testDebugUnitTest \
                   | :core:app:testDebugUnitTest | :plugin-api:testDebugUnitTest \
+                  | :plugin-manager:testDebugUnitTest \
                   | :testing:common:test \
                   | :build-logic:plugins:test) ;;
                   *)
@@ -180,6 +182,7 @@ jobs:
           check_dir core/common/build/test-results/testDebugUnitTest "core:common:testDebugUnitTest" || status=1
           check_dir core/app/build/test-results/testDebugUnitTest "core:app:testDebugUnitTest" || status=1
           check_dir plugin-api/build/test-results/testDebugUnitTest "plugin-api:testDebugUnitTest" || status=1
+          check_dir plugin-manager/build/test-results/testDebugUnitTest "plugin-manager:testDebugUnitTest" || status=1
           check_dir testing/common/build/test-results/test "testing:common:test" || status=1
           check_dir plugin-api/plugin-builder/build/test-results/test "plugin-builder:test" || status=1
           exit "$status"

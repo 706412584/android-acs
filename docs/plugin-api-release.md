@@ -40,6 +40,13 @@ GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽
 - [ ] 插件 `.cgt` 模板：保留名 `core` 拒绝、归档校验（条目/大小/路径穿越）、`extensions.jar` 默认禁用。
 - [ ] 插件密钥使用独立 alias（`KeystoreSecretStore("acs_plugin_<id>_v1")`）；日志/异常不含明文密钥。
 - [ ] 插件网络 URL 走 `ServerUrl` 判定；公网明文默认拒绝（`ProviderUrlValidator`/`ProviderUrlPolicy`）。
+- [ ] 插件 Ubuntu 服务（`IdeUbuntuService`）：`ubuntu.services` 为除 `isUbuntuReady` 外全部方法门槛
+      （`startService` 另需 `system.commands`），工作目录限制在项目根内；独立
+      `PluginUbuntuServiceRegistry` 不写全局 `services.json`/不进全局服务列表/AI 工具/keepalive；
+      禁用/卸载停服并取消命令，卸载清理 `ubuntu/plugin-services/<hash>/` 日志；rootfs 卸载先 `stopAll()`，
+      快照/OCI 导入守卫计入插件服务；`IdeUbuntuServiceImplTest` / `PluginManagerUbuntuServiceTest` 覆盖。
+      旧宿主因未知权限 key 拒绝声明 `ubuntu.services` 的插件；宿主版本未提升前 `min_ide_version` 无法
+      区分同 `1.0.0+gh.rNN` 构建（后续发布任务再升 1.1.0）。
 - [ ] 插件崩溃隔离：`PluginCrashTracker` / `recordPluginCrash`；搜索/动作回调异常不拖垮宿主。
 - [ ] 插件运行在宿主进程/UID（非安全沙箱）已在作者指南与设置页说明；仅安装可信 `.cgp`。
 

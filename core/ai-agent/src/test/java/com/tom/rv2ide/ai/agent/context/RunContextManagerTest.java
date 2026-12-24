@@ -427,6 +427,20 @@ final class RunContextManagerTest {
   // ── 系统提示词只计一次（入口压缩后不再立刻触发 mid-run）──
 
   @Test
+  void setContextSizeUpdatesBudgetAndEstimatedRequestTokensIncludesOverhead() {
+    List<ModelMessage> input = messages(List.of(user("aaaa"), user("bbbb")), user("req"));
+    RunContextManager mgr = manager(1_000_000, 1_000);
+    assertEquals(4, mgr.fit(input, 3).size());
+    assertEquals(1_000_000, mgr.contextSize());
+    // estimateAll=4(sys)+5+5+5(req)=19，扣掉系统提示词 4 再加 overhead 1000 = 1015。
+    assertEquals(1_015, mgr.estimatedRequestTokens(input));
+
+    mgr.setContextSize(8_000);
+    assertEquals(8_000, mgr.contextSize());
+    assertEquals(2, mgr.fit(input, 3).size(), "窗口缩小后预算归零，历史应被裁掉");
+  }
+
+  @Test
   void systemPromptIsNotDoubleCountedInUsageOrCompactTrigger() {
     String prompt = "汉".repeat(8_000);
     int overhead = TokenEstimator.estimate(prompt); // 模拟系统提示词计入 overhead（无工具）

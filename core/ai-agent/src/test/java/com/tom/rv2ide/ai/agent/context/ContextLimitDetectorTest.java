@@ -104,6 +104,40 @@ final class ContextLimitDetectorTest {
   }
 
   @Test
+  void providerContextLimitPrefersStatedLimitAndFallsBackToRejectedSize() {
+    assertEquals(
+        200_000,
+        ContextLimitDetector.providerContextLimit(
+            new RuntimeException("HTTP 400: prompt is too long: 210000 tokens > 200000 maximum"),
+            210_000));
+    assertEquals(
+        131_072,
+        ContextLimitDetector.providerContextLimit(
+            new RuntimeException(
+                "HTTP 400: This model's maximum context length is 131072 tokens. "
+                    + "However, you requested 140000 tokens."),
+            50_000));
+    // 错误没报数字：被拒请求规模足够大时，用它作为上限（上限不高于被拒请求）。
+    assertEquals(
+        40_000,
+        ContextLimitDetector.providerContextLimit(
+            new RuntimeException("HTTP 400: context_length_exceeded"), 40_000));
+    // 请求太小说明不是窗口问题：不学习。
+    assertEquals(
+        -1,
+        ContextLimitDetector.providerContextLimit(
+            new RuntimeException("HTTP 400: context_length_exceeded"), 8_000));
+    assertEquals(
+        -1, ContextLimitDetector.providerContextLimit(new RuntimeException("超限无数字"), -1));
+    // 15,999 低于 MODEL_CONTEXT_WINDOW_MIN(16,000)；恰好 16,000 可用。
+    assertEquals(
+        -1, ContextLimitDetector.providerContextLimit(new RuntimeException("prompt is too long"), 15_999));
+    assertEquals(
+        16_000,
+        ContextLimitDetector.providerContextLimit(new RuntimeException("prompt is too long"), 16_000));
+  }
+
+  @Test
   void compactRequestRejectionIncludesCauseChainAnd413() {
     RuntimeException wrapped =
         new RuntimeException("summary failed", new IllegalStateException("prompt is too long"));

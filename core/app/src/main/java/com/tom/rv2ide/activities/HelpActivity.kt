@@ -16,6 +16,7 @@
  */
 package com.tom.rv2ide.activities
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -25,16 +26,17 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.core.view.isVisible
-import com.tom.rv2ide.R
-import com.tom.rv2ide.ui.WorkspacePage
 import androidx.lifecycle.lifecycleScope
+import com.tom.rv2ide.R
 import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
 import com.tom.rv2ide.documentation.DocumentationDbInstaller
 import com.tom.rv2ide.documentation.DocumentationRequestInterceptor
 import com.tom.rv2ide.documentation.OffDeviceRequests
 import com.tom.rv2ide.localWebServer.DocumentationWebServer
+import com.tom.rv2ide.ui.WorkspacePage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,9 +53,27 @@ import org.slf4j.LoggerFactory
  *   确认框；加载前 [OffDeviceRequests.keepOnDevice] 关闭 Safe Browsing 并接管 ServiceWorker。
  */
 class HelpActivity : EdgeToEdgeIDEActivity() {
-
   companion object {
     const val EXTRA_BUILD_GUIDE = "build_guide"
+    const val EXTRA_CONTENT_URL = "content_url"
+    const val EXTRA_CONTENT_TITLE = "content_title"
+
+    /** 从 tooltip 等入口打开指定文档 URL（通常是 `http://localhost:6174/i/...`）。 */
+    @JvmStatic
+    fun launch(
+      context: Context,
+      url: String,
+      title: String,
+    ) {
+      val intent =
+        Intent(context, HelpActivity::class.java)
+          .putExtra(EXTRA_CONTENT_URL, url)
+          .putExtra(EXTRA_CONTENT_TITLE, title)
+      if (context !is android.app.Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(intent)
+    }
   }
 
   private val log = LoggerFactory.getLogger(HelpActivity::class.java)
@@ -62,24 +82,37 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
 
   private lateinit var page: WorkspacePage
   private var installing = false
-  private val documentBack = onBackPressedDispatcher.addCallback(this, enabled = false) {
-    val web = webView ?: return@addCallback
-    if (web.canGoBack()) web.goBack() else {
-      closeDocument()
-      page.panel.isVisible = true
-      isEnabled = false
+  private val documentBack =
+    onBackPressedDispatcher.addCallback(this, enabled = false) {
+      val web = webView ?: return@addCallback
+      if (web.canGoBack()) {
+        web.goBack()
+      } else {
+        closeDocument()
+        page.panel.isVisible = true
+        isEnabled = false
+      }
     }
-  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     DocumentationWebServer.ensureStarted(applicationContext)
     val buildGuide = intent.getBooleanExtra(EXTRA_BUILD_GUIDE, false)
-    if (DocumentationRequestInterceptor.shared() == null) installDocs(buildGuide)
-    else if (buildGuide) openDocument("build-run.html")
+    val contentUrl = intent.getStringExtra(EXTRA_CONTENT_URL)
+    if (DocumentationRequestInterceptor.shared() == null) {
+      installDocs(buildGuide, contentUrl)
+    } else {
+      when {
+        contentUrl != null -> openDocumentUrl(contentUrl)
+        buildGuide -> openDocument("build-run.html")
+      }
+    }
   }
 
-  private fun installDocs(buildGuide: Boolean = false) {
+  private fun installDocs(
+    buildGuide: Boolean = false,
+    contentUrl: String? = null,
+  ) {
     if (installing) return
     installing = true
     renderHelp()
@@ -87,122 +120,178 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
       withContext(Dispatchers.IO) { DocumentationDbInstaller.ensureInstalled(applicationContext) }
       installing = false
       renderHelp()
-      if (buildGuide && DocumentationRequestInterceptor.shared() != null) openDocument("build-run.html")
+      if (DocumentationRequestInterceptor.shared() != null) {
+        when {
+          contentUrl != null -> openDocumentUrl(contentUrl)
+          buildGuide -> openDocument("build-run.html")
+        }
+      }
     }
   }
 
   override fun bindLayout(): View {
     page = WorkspacePage(this, R.string.ws_help, R.string.ws_help_search, ::renderHelp)
+    intent.getStringExtra(EXTRA_CONTENT_TITLE)?.let { title ->
+      (page.header.getChildAt(1) as? TextView)?.text = title
+    }
     page.summary.isVisible = false
     page.header.addView(page.ui.label(getString(R.string.ws_offline), 13, page.ui.style.ok))
     renderHelp()
     return page.root
   }
 
-  private data class Guide(val title: Int, val note: Int, val image: Int, val tint: Int,
-      val surface: Int, val open: () -> Unit)
+  private data class Guide(
+    val title: Int,
+    val note: Int,
+    val image: Int,
+    val tint: Int,
+    val surface: Int,
+    val open: () -> Unit,
+  )
 
-  private fun renderHelp() = with(page.ui) {
-    val offline = DocumentationRequestInterceptor.shared() != null
-    page.header.getChildAt(2).isVisible = offline
-    page.list.removeAllViews()
-    val query = page.query
-    fun group(title: Int, vararg links: Guide) {
-      val matches = links.filter { getString(it.title).contains(query, true) || getString(it.note).contains(query, true) }
-      if (matches.isEmpty()) return
-      page.list.addView(label(getString(title), bold = true).apply { setPadding(dp(2), dp(10), 0, dp(8)) })
-      matches.forEachIndexed { index, link ->
-        page.list.addView(row(getString(link.title), getString(link.note), link.image, link.tint, link.surface,
-            index == 0, index == matches.lastIndex, click = link.open))
+  private fun renderHelp() =
+    with(page.ui) {
+      val offline = DocumentationRequestInterceptor.shared() != null
+      page.header.getChildAt(2).isVisible = offline
+      page.list.removeAllViews()
+      val query = page.query
+
+      fun group(
+        title: Int,
+        vararg links: Guide,
+      ) {
+        val matches = links.filter { getString(it.title).contains(query, true) || getString(it.note).contains(query, true) }
+        if (matches.isEmpty()) return
+        page.list.addView(label(getString(title), bold = true).apply { setPadding(dp(2), dp(10), 0, dp(8)) })
+        matches.forEachIndexed { index, link ->
+          page.list.addView(
+            row(
+              getString(link.title),
+              getString(link.note),
+              link.image,
+              link.tint,
+              link.surface,
+              index == 0,
+              index == matches.lastIndex,
+              click = link.open,
+            ),
+          )
+        }
       }
-    }
-    if (offline) {
-      if (query.isEmpty() || getString(R.string.ws_start).contains(query, true)) {
-        page.item(column().apply {
-          background = style.banner(R.drawable.workspace_guide)
-          minimumHeight = dp(126)
-          gravity = Gravity.CENTER_VERTICAL
-          setPaddingRelative(dp(16), dp(14), dp(126), dp(14))
-          addView(label(getString(R.string.ws_intro), 20, style.ink, true))
-          addView(label(getString(R.string.ws_start), 14, style.hot, true).apply { setPadding(0, dp(14), 0, 0) })
-          setOnClickListener { openDocument() }
-        })
-      }
-      group(R.string.ws_guides,
+      if (offline) {
+        if (query.isEmpty() || getString(R.string.ws_start).contains(query, true)) {
+          page.item(
+            column().apply {
+              background = style.banner(R.drawable.workspace_guide)
+              minimumHeight = dp(126)
+              gravity = Gravity.CENTER_VERTICAL
+              setPaddingRelative(dp(16), dp(14), dp(126), dp(14))
+              addView(label(getString(R.string.ws_intro), 20, style.ink, true))
+              addView(label(getString(R.string.ws_start), 14, style.hot, true).apply { setPadding(0, dp(14), 0, 0) })
+              setOnClickListener { openDocument() }
+            },
+          )
+        }
+        group(
+          R.string.ws_guides,
           Guide(R.string.ws_build, R.string.ws_build_sub, R.drawable.ic_run, style.hot, style.tint) { openDocument("build-run.html") },
           Guide(R.string.ws_terminal, R.string.ws_terminal_sub, R.drawable.ic_terminal, style.ok, style.mint) { openDocument("terminal.html") },
-          Guide(R.string.ws_ai, R.string.ws_ai_sub, R.drawable.ic_ai_agent, style.violet, style.lilac) { openDocument("ai-agent.html") })
-    }
-    group(R.string.ws_docs,
-        Guide(R.string.ws_local_docs, when {
-          offline -> R.string.ws_local_sub
-          installing -> R.string.ws_loading
-          else -> R.string.ws_no_docs
-        }, R.drawable.ic_download, style.ok, style.mint) { if (offline) openDocument() else installDocs() },
+          Guide(R.string.ws_ai, R.string.ws_ai_sub, R.drawable.ic_ai_agent, style.violet, style.lilac) { openDocument("ai-agent.html") },
+        )
+      }
+      group(
+        R.string.ws_docs,
+        Guide(
+          R.string.ws_local_docs,
+          when {
+            offline -> R.string.ws_local_sub
+            installing -> R.string.ws_loading
+            else -> R.string.ws_no_docs
+          },
+          R.drawable.ic_download,
+          style.ok,
+          style.mint,
+        ) { if (offline) openDocument() else installDocs() },
         Guide(R.string.ws_web_docs, R.string.ws_browser, R.drawable.ic_open_external, style.muted, style.low) {
           OffDeviceRequests.openWithConsent(this@HelpActivity, "https://android-acs.dev/docs")
-        })
-    if (page.list.childCount == 0) page.message(getString(R.string.ws_none))
-  }
+        },
+      )
+      if (page.list.childCount == 0) page.message(getString(R.string.ws_none))
+    }
 
   private fun openDocument(path: String = "index.html") {
-    val filename = if (resources.configuration.locales[0].language == "zh") {
-      path.removeSuffix(".html") + ".zh.html"
-    } else path
+    val filename =
+      if (resources.configuration.locales[0].language == "zh") {
+        path.removeSuffix(".html") + ".zh.html"
+      } else {
+        path
+      }
+    openDocumentUrl(DocumentationRequestInterceptor.INDEX_URL.substringBeforeLast('/') + "/" + filename)
+  }
+
+  private fun openDocumentUrl(url: String) {
     val web =
-        WebView(this).apply {
-          settings.javaScriptEnabled = true
-          settings.domStorageEnabled = true
-          webViewClient =
-              object : WebViewClient() {
-                private var loadStartedAt = 0L
+      WebView(this).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        webViewClient =
+          object : WebViewClient() {
+            private var loadStartedAt = 0L
 
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                  super.onPageStarted(view, url, favicon)
-                  loadStartedAt = SystemClock.elapsedRealtime()
-                }
+            override fun onPageStarted(
+              view: WebView?,
+              url: String?,
+              favicon: android.graphics.Bitmap?,
+            ) {
+              super.onPageStarted(view, url, favicon)
+              loadStartedAt = SystemClock.elapsedRealtime()
+            }
 
-                override fun shouldInterceptRequest(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): WebResourceResponse? =
-                    DocumentationRequestInterceptor.shared()?.intercept(request)
-                        ?: OffDeviceRequests.block(request)
+            override fun shouldInterceptRequest(
+              view: WebView?,
+              request: WebResourceRequest?,
+            ): WebResourceResponse? =
+              DocumentationRequestInterceptor.shared()?.intercept(request)
+                ?: OffDeviceRequests.block(request)
 
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): Boolean {
-                  val url = request?.url?.toString() ?: return false
-                  if (url.startsWith("http://localhost:6174/") ||
-                      url.startsWith("http://127.0.0.1:6174/")) {
-                    return false
-                  }
-                  val scheme = request.url?.scheme?.lowercase()
-                  if (scheme == "mailto" || scheme == "tel" || scheme == "sms") {
-                    return runCatching {
-                      startActivity(Intent(Intent.ACTION_VIEW, request.url))
-                      true
-                    }.getOrDefault(true)
-                  }
-                  if (OffDeviceRequests.openWithConsent(this@HelpActivity, url)) {
-                    return true
-                  }
-                  return false
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                  super.onPageFinished(view, url)
-                  val elapsed = SystemClock.elapsedRealtime() - loadStartedAt
-                  log.info(
-                      "Loaded '{}' in {} ms; in-process totals: {}",
-                      url,
-                      elapsed,
-                      DocumentationRequestInterceptor.shared()?.servedSummary() ?: "n/a",
-                  )
-                }
+            override fun shouldOverrideUrlLoading(
+              view: WebView?,
+              request: WebResourceRequest?,
+            ): Boolean {
+              val url = request?.url?.toString() ?: return false
+              if (url.startsWith("http://localhost:6174/") ||
+                url.startsWith("http://127.0.0.1:6174/")
+              ) {
+                return false
               }
-        }
+              val scheme = request.url?.scheme?.lowercase()
+              if (scheme == "mailto" || scheme == "tel" || scheme == "sms") {
+                return runCatching {
+                  startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                  true
+                }.getOrDefault(true)
+              }
+              if (OffDeviceRequests.openWithConsent(this@HelpActivity, url)) {
+                return true
+              }
+              return false
+            }
+
+            override fun onPageFinished(
+              view: WebView?,
+              url: String?,
+            ) {
+              super.onPageFinished(view, url)
+              val elapsed = SystemClock.elapsedRealtime() - loadStartedAt
+              log.info(
+                "Loaded '{}' in {} ms; in-process totals: {}",
+                url,
+                elapsed,
+                DocumentationRequestInterceptor.shared()?.servedSummary() ?: "n/a",
+              )
+            }
+          }
+      }
     webView = web
     page.panel.isVisible = false
     page.root.addView(web)
@@ -210,7 +299,7 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
     // 加载前把 WebView 留在设备内：关 Safe Browsing、接管 ServiceWorker、就位代理拦截。
     OffDeviceRequests.keepOnDevice(web.settings) {
       if (webView !== web) return@keepOnDevice
-      web.loadUrl(DocumentationRequestInterceptor.INDEX_URL.substringBeforeLast('/') + "/" + filename)
+      web.loadUrl(url)
     }
   }
 

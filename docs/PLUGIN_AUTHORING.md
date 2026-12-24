@@ -115,6 +115,17 @@ pluginBuilder {
 ## 4. 常用能力
 
 - **宿主服务**：`context.services.get(IdeFileService::class.java)` 等；按权限校验。
+- **Ubuntu 命令与本地服务**：`context.services.get(IdeUbuntuService::class.java)` 可在宿主现有
+  Ubuntu（proot）环境执行一次性命令（`runCommand`）并管理插件私有常驻服务
+  （`startService`/`stopService`/`status`/`list`/`logs`）。清单声明 `ubuntu.services`（除
+  `isUbuntuReady` 外所有方法的前提），`startService` 另需 `system.commands`；声明该权限的插件在
+  旧宿主会被权限校验以未知 key 拒绝。要求已安装 Ubuntu rootfs 且当前有打开的项目，工作目录必须
+  位于项目根内；服务 id 仅在插件内有效，不写入全局 `services.json`、不出现在全局服务列表/AI 工具，
+  不持久化也不自动重启；插件禁用或卸载时停止服务并取消进行中的命令（禁用期间调用除
+  `isUbuntuReady` 外抛 `CancellationException`），卸载时清理插件日志目录
+  `filesDir/ubuntu/plugin-services/<hash>/`。端口只对 `127.0.0.1` 做占用/就绪探测，命令需自行
+  `--bind 127.0.0.1`；宿主与插件同 UID，权限是声明式访问控制而非沙箱。完整示例见
+  `samples/plugins/ubuntu-python-service-plugin`。
 - **工作区事件**：`IdeProjectService.addProjectLifecycleListener(...)`、
   `IdeEditorService.addFileSaveListener(...)`（单后台线程按序回调，注意不要阻塞）。
 - **AI 后端**：实现 `LlmInferenceService` 并在 `activate()` 里用 `LlmBackendRegistration.start(backend)`
@@ -168,3 +179,17 @@ pluginBuilder {
   `samples/plugins/markdown-preview-plugin`、`samples/plugins/markdown-render-plugin`
   （均可 `./gradlew assemblePlugin` 产出 `.cgp`）。
 - 插件运行在宿主进程/UID，共享宿主 Keystore 与文件系统；请只安装可信来源的 `.cgp`。
+
+## 6. 投稿到插件市场
+
+- 在 App 内「插件管理 → 插件市场 → 插件投稿」登录 GitHub（Device Flow，统一 scope
+  `repo workflow`，与云编译 / AI GitHub 工具共享登录态），
+  选择 `.cgp` 后本地预检（id/version/必填字段/≤20MB/zip 路径安全/版本须大于上游已发布版本），
+  随后 App 会自动 fork `706412584/android-acs-plugins`、在 `submission/<id>-<version>` 分支上提交
+  `plugins/<id>/plugin.json` 与 `plugins/<id>/<name>.cgp`（更新时删除该目录下旧 `.cgp`，保证
+  恰好一个 `.cgp`）并创建 PR。
+- PR 合并前必须由维护者审核：维护者在 App 内同一入口的「审核投稿」中可通过并合并（可选标记
+  「已验证」，即写入 `.github/verified-plugins.txt`）或拒绝（留言说明后关闭）。
+- 合并后仓库 CI（`build-index.yml`）自动重新生成 `index.json`、上传 `plugins-v1` Release 资产并
+  同步 Gitee；插件市场刷新即可看到新版本。
+- 本地预检失败不会提交任何内容；令牌仅保存在独立加密存储（`plugin_submission_auth`），不写入日志。

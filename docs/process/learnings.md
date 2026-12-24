@@ -41,6 +41,9 @@
 
 - **`RunContextManager.overheadTokens` 已包含系统提示词**：对含系统提示词的 messages 再 `+ overheadTokens` 会重复计入——入口压缩刚降到阈值下就被判越阈、立即再触发一次 mid-run 压缩（界面连续两条压缩通知），占用比例也虚高。统一走 `windowTokens()`（扣掉首条 `SystemModelMessage` 再加 overhead）。
 - **压缩请求本身也会超限/撞中转轮数上限**：`ContextCompactor.compact` 对齐 cc-haha `truncateHeadForPTLRetry`，按 API 轮次裁头重试（最多 3 次）；识别在 `ContextLimitDetector`（各家超限措辞、`session_turn_limit_exceeded` / 已回复 N 轮、413）。
+- **Anthropic 的 `input_tokens` 不含缓存命中/写入**：上下文用量必须加 `cache_creation_input_tokens` + `cache_read_input_tokens`（`AnthropicMessagesProtocol` 已按 cc-haha `getTokenUsage` 同口径相加），否则上下文占用与 rapid-refill 基线会严重偏低。
+- **自动压缩熔断在 `AutoCompactGuard`**（编排层按会话持有，跨用户回合共享）：连续失败 3 次（失败或 ineffective——压缩后消息体量仍 ≥ 阈值）后跳过自动压缩并提示一次；rapid-refill 连续 3 次（压缩后首次响应 usage ≥ 触发阈值 75%，且 <3 轮又回阈值）结束本轮并重置链。入口 `maybeCompact` 的「尝试过」（含失败）也要传给 session 做初始冷却，否则同一段历史会在循环首轮立刻再摘要一次。
+- **服务商硬上限记忆在 `ProviderContextLimits`**：只在超限重试被接受后写入 `files/ai/provider-context-limits.json`（key 为 baseUrl+model 的 sha256、7 天 TTL、min 合并、原子替换）；`ConversationCompaction.contextSizeOf` 取 min(配置窗口, 已学上限)，`contextManager.setContextSize` 让当前运行立即跟随。
 
 ## 测试
 

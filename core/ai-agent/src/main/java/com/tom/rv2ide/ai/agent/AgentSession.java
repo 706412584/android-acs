@@ -31,8 +31,10 @@ import com.tom.rv2ide.ai.protocol.ModelMessage;
 import com.tom.rv2ide.ai.protocol.ModelRequestOptions;
 import com.tom.rv2ide.ai.protocol.ModelStreamCallback;
 import com.tom.rv2ide.ai.protocol.SystemModelMessage;
+import com.tom.rv2ide.ai.agent.context.AutoCompactGuard;
 import com.tom.rv2ide.ai.agent.context.CompactionStatus;
 import com.tom.rv2ide.ai.agent.context.ContextLimitDetector;
+import com.tom.rv2ide.ai.agent.context.ProviderContextLimits;
 import com.tom.rv2ide.ai.agent.context.RunContextManager;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
 import com.tom.rv2ide.ai.agent.conversation.ConversationCompaction;
@@ -127,6 +129,19 @@ public final class AgentSession {
   /** 由编排层告知入口是否发生过压缩（须在 run 之前调用）。 */
   public void setEntryCompacted(boolean compacted) {
     this.entryCompacted = compacted;
+  }
+
+  /**
+   * 自动压缩熔断状态（会话级，跨轮/跨运行共享）。
+   *
+   * <p>为 null 时保持旧行为（不做熔断判断）；编排层会注入同一会话共享的实例，
+   * 使入口压缩与 mid-run 压缩共用连续失败 / rapid-refill 计数。
+   */
+  private volatile AutoCompactGuard autoCompactGuard;
+
+  /** 注入自动压缩熔断状态（须在 run 之前调用）。 */
+  public void setAutoCompactGuard(AutoCompactGuard guard) {
+    this.autoCompactGuard = guard;
   }
 
   // ── 运行中消息注入（cc-haha queued_command 同款语义）──
@@ -496,6 +511,8 @@ public final class AgentSession {
     // 反应式压缩重试只允许一次（见下方 catch 块）。放在循环外：整个运行共享，
     // 收缩后仍超限说明问题不在体积，重试更多次只会反复烧请求。
     boolean overflowRetried = false;
+    // 超限重试被服务商接受后要记住的硬上限；-1 表示没有待记住的上限。
+    int pendingProviderLimit = -1;
 
     // 冻结续跑的剩余次数（见 catch 块注释）。每次续跑消耗一整个「协议层 10 次重试
     // + 等待解冻」的窗口，3 次可覆盖约 10 分钟的后台冻结场景；再长就该承认
@@ -600,20 +617,58 @@ public final class AgentSession {
       // mid-run 压缩：用量超触发点且距上次压缩已积累足够新消息时，把最旧一段历史
       // **摘要替换**（tryCompactMidRun），而不是等 fit 把它无声裁掉。
       // 摘要失败/段太短/未超触发都走原路径——下面的 fit 仍是保证请求能发出的硬约束。
+      //
+      // 熔断（对齐 cc-haha）：连续失败 3 次后本次运行不再尝试自动压缩；rapid-refill
+      // 连续 3 次（压缩后不到 3 轮又回阈值且压缩后用量仍占阈值 75%+）则结束本轮并解释。
       if (midRunCompactor != null
           && contextManager != null
           && midRunCompactCount < MAX_MID_RUN_COMPACTS_PER_RUN
           && messages.size() - messageCountAtLastCompact >= MIN_MESSAGES_BETWEEN_MID_RUN_COMPACTS
           && contextManager.exceedsCompactTrigger(messages)) {
-        int compactedHistoryEnd = tryCompactMidRun(
-            messages, historyEnd, listener, midRunCompactor, cancellationToken);
-        if (compactedHistoryEnd > 0) {
-          historyEnd = compactedHistoryEnd;
+        int triggerPoint = compactTriggerPoint(contextManager);
+        AutoCompactGuard.GateDecision decision =
+            autoCompactGuard == null
+                ? null
+                : autoCompactGuard.decideBeforeCompaction(
+                    triggerPoint, contextManager.estimatedRequestTokens(messages));
+        if (decision != null
+            && decision.getAction() == AutoCompactGuard.GateDecision.Action.SKIP_CIRCUIT) {
+          if (decision.shouldNotifyExhausted()) {
+            emit(listener, AgentEvent.progress(AutoCompactGuard.CONTEXT_EXHAUSTED_NOTE));
+          }
+          // 连续失败熔断：本次运行不再自动压缩，交给下面的 fit 做本地裁剪兜底。
+        } else if (decision != null
+            && decision.getAction() == AutoCompactGuard.GateDecision.Action.THRASH) {
+          autoCompactGuard.resetRapidRefillChain();
+          return finish(
+              listener,
+              AgentEvent.failed(AutoCompactGuard.AUTOCOMPACT_THRASHING_MESSAGE),
+              lastOutput,
+              toolCallCount,
+              turnIndex);
+        } else {
+          MidRunResult compacted = tryCompactMidRun(
+              messages, historyEnd, listener, midRunCompactor, cancellationToken);
+          if (compacted.outcome == MidRunOutcome.SUCCEEDED) {
+            historyEnd = compacted.historyEnd;
+            if (autoCompactGuard != null) {
+              // 与 cc-haha truePostCompactTokenCount 同口径：压缩后的消息体量
+              // （不含系统提示词/工具定义）仍不低于阈值 → ineffective，计入连续失败。
+              int postCompactTokens = TokenEstimator.estimate(messages.subList(1, messages.size()));
+              boolean effective = postCompactTokens < triggerPoint;
+              autoCompactGuard.onCompactionSucceeded(
+                  effective, decision == null ? 0 : decision.getRapidRefills());
+            }
+          } else if (compacted.outcome == MidRunOutcome.FAILED && autoCompactGuard != null) {
+            autoCompactGuard.onCompactionFailed();
+          }
+          // 无论成败都计入节奏：尝试过就是一次模型调用成本——失败（网络坏/超时）若不计，
+          // 下一轮会立即重试，形成「每轮一次失败摘要」的失控请求流。
+          if (compacted.outcome != MidRunOutcome.SKIPPED) {
+            midRunCompactCount++;
+          }
+          messageCountAtLastCompact = messages.size();
         }
-        // 无论成败都计入节奏：尝试过就是一次模型调用成本——失败（网络坏/超时）若不计，
-        // 下一轮会立即重试，形成「每轮一次失败摘要」的失控请求流。
-        midRunCompactCount++;
-        messageCountAtLastCompact = messages.size();
       }
 
       if (isCancelled(cancellationToken)) {
@@ -651,25 +706,39 @@ public final class AgentSession {
         // 反复烧请求。裁剪保留系统提示词、本次请求与最近轮次（见 shrinkForOverflow）。
         if (isContextOverflowError(e) && contextManager != null && !overflowRetried) {
           overflowRetried = true;
+          // 被拒请求的规模要在裁剪/收缩之前量（cc-haha estimateRejectedRequestTokens 同口径），
+          // 供错误文本没写上限时推断服务商硬上限。
+          int rejectedTokens = contextManager.estimatedRequestTokens(messages);
+          int learnedLimit = ContextLimitDetector.providerContextLimit(e, rejectedTokens);
           boolean recovered = false;
           // 对齐 cc-haha reactive compact：主请求被拒时先把最旧历史再摘要一次
           // （忽略触发点与节奏限制的紧急压缩；摘要请求自身超限由 ContextCompactor
           // 的裁头重试兜底）。摘要能保住关键信息，比纯丢弃更优。
           if (midRunCompactor != null && !isCancelled(cancellationToken)) {
-            int compactedHistoryEnd = tryCompactMidRun(
+            MidRunResult compacted = tryCompactMidRun(
                 messages, historyEnd, listener, midRunCompactor, cancellationToken);
-            if (compactedHistoryEnd > 0) {
-              historyEnd = compactedHistoryEnd;
+            if (compacted.outcome == MidRunOutcome.SUCCEEDED) {
+              historyEnd = compacted.historyEnd;
+              recovered = true;
+            }
+            if (compacted.outcome != MidRunOutcome.SKIPPED) {
               midRunCompactCount++;
               messageCountAtLastCompact = messages.size();
-              recovered = true;
             }
           }
           // 无摘要器、摘要失败或段太短：退而做激进裁剪（保留系统提示词/本次请求/最近轮次）。
           if (!recovered && contextManager.shrinkForOverflow(messages, historyEnd)) {
+            // shrinkForOverflow 会前移本次请求，必须按引用重算下标（见 fit 后注释）。
+            historyEnd = indexOfIdentity(messages, currentRequest);
             recovered = true;
           }
           if (recovered) {
+            // 反应式恢复成功后重开自动压缩跟踪链（cc-haha 此处把 autoCompactTracking
+            // 置回 undefined）：这场救援不算进 rapid-refill / 连续失败计数。
+            if (autoCompactGuard != null) {
+              autoCompactGuard.reset();
+            }
+            pendingProviderLimit = learnedLimit;
             emit(listener, AgentEvent.progress("上下文超出服务端限制，已压缩历史后重试"));
             continue;
           }
@@ -707,6 +776,24 @@ public final class AgentSession {
         }
         String reason = "模型请求失败: " + e.getMessage();
         return finish(listener, AgentEvent.failed(reason), lastOutput, toolCallCount, turnIndex);
+      }
+
+      // 超限重试被服务商接受了 → 它在错误里声明的上限是真的：记住它（进程内 + 落盘），
+      // 当前运行的窗口估算也立即跟随（cc-haha rememberProviderContextLimit 语义）。
+      if (pendingProviderLimit > 0) {
+        ProviderContextLimits.rememberProviderLimit(
+            ProviderContextLimits.keyFor(config), pendingProviderLimit);
+        int effectiveContextSize = ConversationCompaction.contextSizeOf(config);
+        if (contextManager != null) {
+          contextManager.setContextSize(effectiveContextSize);
+        }
+        pendingProviderLimit = -1;
+      }
+
+      // 压缩后首次可用 usage 作为 rapid-refill 判断的基线（必须在下面把用量记进
+      // contextManager 之前通知 guard，不依赖 tracker 的覆盖顺序）。
+      if (autoCompactGuard != null) {
+        autoCompactGuard.onResponseUsage(response.getInputTokens());
       }
 
       // 服务端 usage 是最可靠的用量来源（含工具定义等本地估算看不到的部分），
@@ -756,6 +843,12 @@ public final class AgentSession {
       }
 
       emit(listener, AgentEvent.turnFinished(output, calls));
+
+      // 轮次计数（cc-haha tracking.turnCounter++）：每完成一次模型响应算一轮；
+      // rapid-refill 的"3 轮内又回阈值"以此为准。
+      if (autoCompactGuard != null) {
+        autoCompactGuard.recordTurn();
+      }
 
       if (!output.trim().isEmpty()) {
         lastOutput = output;
@@ -950,7 +1043,39 @@ public final class AgentSession {
    *
    * @return 替换后「本次用户请求」的新下标；未发生压缩时返回 -1
    */
-  private int tryCompactMidRun(
+  /** mid-run 压缩一次尝试的结局。 */
+  private enum MidRunOutcome {
+    /** 历史段太短，不值得一次摘要调用（不算失败）。 */
+    SKIPPED,
+    SUCCEEDED,
+    FAILED,
+    CANCELLED
+  }
+
+  /** mid-run 压缩结果：成功时携带「本次用户请求」新下标。 */
+  private static final class MidRunResult {
+    final MidRunOutcome outcome;
+    final int historyEnd;
+
+    MidRunResult(MidRunOutcome outcome, int historyEnd) {
+      this.outcome = outcome;
+      this.historyEnd = historyEnd;
+    }
+
+    static MidRunResult of(MidRunOutcome outcome) {
+      return new MidRunResult(outcome, -1);
+    }
+  }
+
+  /** 触发压缩的 token 阈值（上下文窗口 × 触发比例）；窗口未知时返回 0。 */
+  private static int compactTriggerPoint(RunContextManager contextManager) {
+    int contextSize = contextManager.contextSize();
+    return contextSize <= 0
+        ? 0
+        : (int) (contextSize * com.tom.rv2ide.ai.agent.context.TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+  }
+
+  private MidRunResult tryCompactMidRun(
       List<ModelMessage> messages,
       int historyEnd,
       AgentEvent.Listener listener,
@@ -964,7 +1089,7 @@ public final class AgentSession {
       segmentEnd++;
     }
     if (segmentEnd - 1 < MIN_SEGMENT_MESSAGES) {
-      return -1;
+      return MidRunResult.of(MidRunOutcome.SKIPPED);
     }
     List<ModelMessage> segment = new ArrayList<>(messages.subList(1, segmentEnd));
     // 不计系统提示词，与持久化压缩的消息用量保持同一口径。
@@ -982,11 +1107,11 @@ public final class AgentSession {
     synchronized (cancellationToken == null ? messages : cancellationToken) {
       if (isCancelled(cancellationToken)) {
         emit(listener, AgentEvent.compaction(status.cancelled()));
-        return -1;
+        return MidRunResult.of(MidRunOutcome.CANCELLED);
       }
       if (summary == null || summary.trim().isEmpty()) {
         emit(listener, AgentEvent.compaction(status.failed("未能生成摘要，将按原有策略裁剪历史。")));
-        return -1;
+        return MidRunResult.of(MidRunOutcome.FAILED);
       }
       List<ModelMessage> compacted = new ArrayList<>(messages.size() - segment.size() + 1);
       compacted.add(messages.get(0)); // 系统提示词
@@ -997,7 +1122,7 @@ public final class AgentSession {
       emit(listener, AgentEvent.compaction(status.succeeded(
           TokenEstimator.estimate(messages.subList(1, messages.size())))));
     }
-    return 2 + (historyEnd - segmentEnd);
+    return new MidRunResult(MidRunOutcome.SUCCEEDED, 2 + (historyEnd - segmentEnd));
   }
 
   /**

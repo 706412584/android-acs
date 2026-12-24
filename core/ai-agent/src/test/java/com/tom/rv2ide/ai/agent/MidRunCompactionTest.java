@@ -19,8 +19,10 @@ package com.tom.rv2ide.ai.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.tom.rv2ide.ai.agent.context.AutoCompactGuard;
 import com.tom.rv2ide.ai.agent.context.CompactionStatus;
 import com.tom.rv2ide.ai.agent.context.RunContextManager;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
@@ -70,6 +72,11 @@ final class MidRunCompactionTest {
 
     ScriptedProtocol enqueue(String text, List<ToolCall> calls) {
       responses.add(new ModelCompletionResponse(text, "", calls, 0, 0));
+      return this;
+    }
+
+    ScriptedProtocol enqueueWithUsage(String text, List<ToolCall> calls, int inputTokens) {
+      responses.add(new ModelCompletionResponse(text, "", calls, inputTokens, 0));
       return this;
     }
 
@@ -123,7 +130,7 @@ final class MidRunCompactionTest {
     return ModelConfig.builder(
             "test", "test", ModelProtocolType.OPENAI_COMPATIBLE,
             "test-provider", "http://localhost", "k", "test-model")
-        .toolCallLimit(10)
+        .toolCallLimit(100)
         .build();
   }
 
@@ -167,9 +174,22 @@ final class MidRunCompactionTest {
       Path workspace,
       ModelCancellationToken cancellation,
       AgentEvent.Listener listener) {
+    return run(protocol, history, contextSize, compactor, workspace, cancellation, listener, null);
+  }
+
+  private static AgentRunResult run(
+      ScriptedProtocol protocol,
+      List<ModelMessage> history,
+      int contextSize,
+      MidRunCompactor compactor,
+      Path workspace,
+      ModelCancellationToken cancellation,
+      AgentEvent.Listener listener,
+      AutoCompactGuard guard) {
     AgentSession session =
         new AgentSession(
             clientWith(protocol), fileRegistry(), new ToolExecutor(fileRegistry(), null, null));
+    session.setAutoCompactGuard(guard);
     return session.run(
         config(),
         "sys",
@@ -396,6 +416,94 @@ final class MidRunCompactionTest {
         0,
         compactor.calls,
         "入口刚压缩过（持久化摘要）时，首轮不得立刻再次触发 MID_RUN 压缩（连续两条通知）");
+  }
+
+  @Test
+  void rapidRefillBreakerEndsRunWithExplanation(@TempDir Path workspace) {
+    int contextSize = 20_000;
+    int threshold = (int) (contextSize * TokenUsageTracker.COMPACT_TRIGGER_RATIO);
+    List<ModelMessage> history = bigHistory(contextSize);
+    AutoCompactGuard guard = new AutoCompactGuard();
+    // 模拟已连续 2 次回填：压缩后用量恰好达到阈值 75%，且只过了 1 轮。
+    guard.onCompactionSucceeded(true, 2);
+    guard.onResponseUsage((int) (threshold * AutoCompactGuard.RAPID_REFILL_MIN_POST_COMPACT_SHARE));
+    guard.recordTurn();
+    RecordingCompactor compactor = new RecordingCompactor();
+    ScriptedProtocol protocol = new ScriptedProtocol().enqueue("不应被请求", List.of());
+    List<AgentEvent> events = new ArrayList<>();
+
+    AgentRunResult result =
+        run(protocol, history, contextSize, compactor, workspace, null, events::add, guard);
+
+    assertTrue(result.isFailed(), "rapid-refill 熔断应以失败结束本轮");
+    assertEquals(AutoCompactGuard.AUTOCOMPACT_THRASHING_MESSAGE, result.getOutput());
+    assertEquals(0, compactor.calls, "熔断后不得再调摘要器");
+    assertTrue(protocol.receivedMessages.isEmpty(), "熔断后不得再发主模型请求");
+    assertFalse(guard.isCompacted(), "触发后应重置跟踪链，下一轮可重新开始");
+    for (AgentEvent event : events) {
+      assertNotEquals(AgentEvent.Type.CONTEXT_COMPACTION, event.getType());
+    }
+  }
+
+  private static List<ToolCall> fourReads() {
+    return List.of(
+        new ToolCall("c-a", "file_read", "{\"file_path\":\"a.txt\"}"),
+        new ToolCall("c-b", "file_read", "{\"file_path\":\"b.txt\"}"),
+        new ToolCall("c-c", "file_read", "{\"file_path\":\"c.txt\"}"),
+        new ToolCall("c-d", "file_read", "{\"file_path\":\"d.txt\"}"));
+  }
+
+  @Test
+  void successfulMidRunCompactionCapturesPostCompactUsageAndTurn(@TempDir Path workspace) {
+    int contextSize = 100_000;
+    List<ModelMessage> history = bigHistory(contextSize);
+    RecordingCompactor compactor = new RecordingCompactor();
+    ScriptedProtocol protocol = new ScriptedProtocol().enqueueWithUsage("完成", List.of(), 90_000);
+    AutoCompactGuard guard = new AutoCompactGuard();
+
+    AgentRunResult result =
+        run(protocol, history, contextSize, compactor, workspace, null, null, guard);
+
+    assertFalse(result.isFailed(), result.getOutput());
+    assertEquals(1, compactor.calls);
+    assertTrue(guard.isCompacted());
+    assertEquals(90_000, guard.getPostCompactPromptTokens(),
+        "压缩后首次响应的 usage 应作为 rapid-refill 基线");
+    assertEquals(1, guard.getTurnsSinceCompact(), "一次模型响应计一轮");
+  }
+
+  @Test
+  void consecutiveMidRunFailuresTripCircuitAfterThreeAttempts(@TempDir Path workspace)
+      throws Exception {
+    for (String name : List.of("a.txt", "b.txt", "c.txt", "d.txt")) {
+      Files.writeString(workspace.resolve(name), "hello");
+    }
+    int contextSize = 100_000;
+    List<ModelMessage> history = bigHistory(contextSize);
+    RecordingCompactor compactor = new RecordingCompactor();
+    compactor.throwOnCall = true;
+    ScriptedProtocol protocol = new ScriptedProtocol();
+    // 每轮 4 个工具调用（+5 条消息）：失败尝试后需两轮凑够 8 条消息再次尝试。
+    for (int i = 0; i < 6; i++) {
+      protocol.enqueue("继续", fourReads());
+    }
+    protocol.enqueue("完成", List.of());
+    AutoCompactGuard guard = new AutoCompactGuard();
+    List<AgentEvent> events = new ArrayList<>();
+
+    AgentRunResult result =
+        run(protocol, history, contextSize, compactor, workspace, null, events::add, guard);
+
+    assertFalse(result.isFailed(), "熔断只停止自动压缩，不应让运行失败: " + result.getOutput());
+    assertEquals(3, compactor.calls, "连续失败 3 次后熔断，第 4 次不再调用摘要器");
+    assertTrue(guard.isFailureCircuitTripped());
+    assertEquals(3, guard.getConsecutiveFailures());
+    long notes =
+        events.stream()
+            .filter(e -> e.getType() == AgentEvent.Type.PROGRESS)
+            .filter(e -> AutoCompactGuard.CONTEXT_EXHAUSTED_NOTE.equals(e.getMessage()))
+            .count();
+    assertEquals(1, notes, "上下文仍超阈值时只提示一次");
   }
 
   @Test

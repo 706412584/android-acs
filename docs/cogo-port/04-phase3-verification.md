@@ -89,6 +89,42 @@ OK (3 tests)
   `templateId=1` 的 JSON 行经 Pebble 渲染（含 `include "partial.peb"`）；
   `renderNamedTemplate` 直接渲染；缺失模板抛 `TemplateRenderException`。
 
+## 附：Tooltip 弹窗 UI、长按帮助与补全 tooltip（2026-12-20）
+
+- `core/idetooltips/ToolTipManager.kt`：移植 CoGo 弹窗 UI：
+  - Level 0 summary → See more → Level 1 detail + Tier 3 按钮链接；WebView 的
+    `shouldInterceptRequest` 走 `OffDeviceRequests.block`，`loadDataWithBaseURL` 前
+    `keepOnDevice`；站内 `http://localhost:6174/...` 链接经 `TooltipHost.openHelp` 打开
+    `HelpActivity`，站外链接经 `openExternal` 确认后打开；info 按钮显示调试元数据；
+    鼠标悬停离开后延迟 800ms 关闭；无内容时显示回退提示。
+  - 新增 `TooltipHost` 回调接口，由 `core/app` 的 `TooltipHostBootstrap` 在
+    `IDEApplication.onCreate` 注入（模块依赖方向 app → 库）。
+  - 弹窗构建整体包 try/catch（除 `CancellationException`），异常只记日志不崩主线程。
+- `core/idetooltips/ViewUtils.kt`：移植 `showTooltipIfPresent` /
+  `showIdeCategoryTooltipIfPresent` / `longPressHelpTimeoutMillis`（2× 平台长按，下限 800ms）/
+  `displayTooltipOnLongPress` / `performOnHold` / `clearLongPressHelp` / `clearOnHold` /
+  `HoldTouchListener`。
+- 资源：`core/idetooltips/src/main/res/{layout/ide_tooltip_window,drawable/idetooltip_popup_background,
+  drawable/idetooltip_ic_info,values/ids}.xml`；文案与配色加入 `core/resources`
+  `values/tooltip_strings.xml`（含 `values-zh-rCN`）与 `values/tooltip_colors.xml`。
+- 接入点：
+  - 编辑器工具栏 `QuickRunWithCancellationAction` 长按 → `main_build` tooltip（缺库/缺内容时
+    回退到原有运行帮助浮层）；
+  - `ProjectSyncAction` 工具栏项长按 → `main_sync`；
+  - 主页 AI 卡片（`homeAi`/`homeAiLoop`）长按 → `ai_agent_input`；
+  - 主页顶栏文档按钮长按 → `help_home`；
+  - 助手顶栏终端按钮长按 → `editor_terminal`；
+  - 补全列表项长按 → `TooltipCategory`（java/kt/xml/ide）+ `DocumentationReferenceProvider.getTag`
+    → tooltip；无 tag 时保留原 Android 开发者文档 URL 外开兜底；
+  - `plugin-manager` 的 CoGo 包名兼容 shim `TooltipManager` 改为委托真实 UI，`IdeTooltipService`
+    插件 tooltip 可用。
+- `HelpActivity` 支持 `EXTRA_CONTENT_URL` / `EXTRA_CONTENT_TITLE` 及
+  `HelpActivity.launch(context, url, title)`。
+- 验证：`:core:idetooltips:testDebugUnitTest`（`ViewUtilsTest` 1 项）通过；
+  `:core:idetooltips:compileDebugKotlin`、`:plugin-manager:compileDebugKotlin`、
+  `:editor:impl:compileDebugKotlin`、`:core:app:compileDebugKotlin` 通过（2026-12-20，离线）；
+  `spotlessApply` 通过（本次触及的 Kotlin 文件已按 ktlint/2 空格格式化）。
+
 ## 未做（Phase 3 其余部分）
-- Tooltip 弹窗 UI、长按帮助接入、补全 tooltip（`core/idetooltips` 的 UI 部分，交给 UI 会话）。
-- 启动/设置页「检查更新」入口（UI）。
+- 启动/设置页「检查更新」入口（`docdb-v1` 尚未发布，避免接入后必然失败）。
+- 实机验证弹窗/长按/补全 tooltip。

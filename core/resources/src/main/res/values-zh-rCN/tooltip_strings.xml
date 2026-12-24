@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04 Phase 3：Tooltip 弹窗与调试信息（中文）。 -->
+<resources>
+  <string name="tooltip_see_more_text">+ 查看更多</string>
+  <string name="tooltip_missing_fallback_html"><![CDATA[暂时没有这个控件的提示。<a href="%1$s">查看离线文档</a>。]]></string>
+  <string name="tooltip_debug_dialog_title">Tooltip 调试信息</string>
+  <string name="tooltip_debug_metadata_html"><![CDATA[<b>版本</b> <small>%1$s</small><br/>
+<b>行:</b> %2$d<br/>
+<b>ID:</b> %3$d<br/>
+<b>分类:</b> %4$s<br/>
+<b>标签:</b> %5$s<br/>
+<b>原始摘要:</b> %6$s<br/>
+<b>原始详情:</b> %7$s<br/>
+<b>按钮:</b><br/>%8$s]]></string>
+  <string name="tooltip_debug_button_item_template">%1$s: %2$s<br/></string>
+  <string name="info_icon_content_description">提示信息</string>
+  <string name="tooltip_link_cannot_open">无法在此打开该链接</string>
+</resources>

@@ -163,6 +163,12 @@
     <activity
       android:name=".activities.PluginMarketActivity"
       android:exported="false" />
+    <activity
+      android:name=".activities.PluginSubmissionActivity"
+      android:exported="false" />
+    <activity
+      android:name=".activities.PluginReviewActivity"
+      android:exported="false" />
     <!-- 插件全屏页面宿主：IdeUIService.openPluginScreen 发隐式 action（setPackage 限本包）。 -->
     <activity
       android:name=".activities.PluginScreenActivity"
@@ -177,6 +183,51 @@
     <activity
       android:name=".activities.TemplateManagerActivity"
       android:exported="false" />
+    <!--
+      06 阶段 2：外部 .cgt（下载/邮件附件/文件管理器 VIEW Intent）安装确认蹦床。
+      参照 CoGo：content 的 mimeType="*/*" 同时覆盖带类型与无类型 Intent；file 无类型另用
+      单独 filter；pathPattern 没有大小写无关模式，故 .cgt/.CGT 各写一条且必须带 host="*"。
+      SAF/邮件 provider 可能不在 Uri 路径里携带文件名，补一个按 MIME 的 content 兜底，
+      打开后仍按 DISPLAY_NAME 重新校验扩展名。
+    -->
+    <activity
+      android:name=".activities.ExternalFileInstallActivity"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode|locale|fontScale|navigation"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:launchMode="singleTask"
+      android:theme="@style/Theme.AndroidIDE"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.cgt" />
+        <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.CGT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.cgt" />
+        <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.CGT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="file" android:host="*" android:pathPattern=".*\\.cgt" />
+        <data android:scheme="file" android:host="*" android:pathPattern=".*\\.CGT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" />
+        <data android:scheme="content" android:host="*" android:mimeType="application/zip" />
+        <data android:scheme="content" android:host="*" android:mimeType="application/x-zip-compressed" />
+      </intent-filter>
+    </activity>
     <activity
       android:name=".activities.HelpActivity"
       android:exported="false" />

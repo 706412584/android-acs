@@ -29,22 +29,55 @@ import org.slf4j.LoggerFactory
  * @author Akash Yadav
  */
 object DocumentationReferenceProvider {
-
   private val log = LoggerFactory.getLogger(DocumentationReferenceProvider::class.java)
 
   const val DOCS_BASE_URL = "https://developer.android.com/reference/"
+
+  /**
+   * 为给定补全数据生成文档库 tooltip tag（与 CoGo `DocumentationReferenceProvider.getTag` 同构）。
+   *
+   * @return `androidx.appcompat#foo(...)` 形式的 tag，或 `null`（无法归属/不在 Android 文档包内）
+   */
+  @JvmStatic
+  fun getTag(data: ICompletionData): String? {
+    val klass =
+      when (data) {
+        is ClassCompletionData -> data
+        is MemberCompletionData -> data.classInfo
+        else -> return null
+      }
+    val baseName = if (klass.isNested) klass.topLevelClass else klass.className
+    if (availablePackages.find { baseName.startsWith("$it.") } == null) {
+      return null
+    }
+    val name = StringBuilder(baseName)
+    if (klass.isNested) {
+      name.append('.')
+      name.append(klass.nameWithoutTopLevel)
+    }
+    if (data is MemberCompletionData) {
+      name.append('#')
+      name.append(data.memberName)
+    }
+    if (data is MethodCompletionData) {
+      name.append('(')
+      name.append(data.parameterTypes.joinToString(separator = ", "))
+      name.append(')')
+    }
+    return name.toString()
+  }
 
   /**
    * Package names whose documentation is most likely to be available on the Android Developers
    * website.
    */
   private val availablePackages =
-      setOf(
-          "android", // Android APIs
-          "androidx", // AndroidX libraries
-          "com.google.android.material", // Material Components
-          "java", // Java APIs
-      )
+    setOf(
+      "android", // Android APIs
+      "androidx", // AndroidX libraries
+      "com.google.android.material", // Material Components
+      "java", // Java APIs
+    )
 
   /**
    * Get the documentation URL for given completion data.
@@ -54,16 +87,18 @@ object DocumentationReferenceProvider {
   @JvmStatic
   fun getUrl(data: ICompletionData): String? {
     val klass =
-        when (data) {
-          is ClassCompletionData -> data
-          is MemberCompletionData -> data.classInfo
-          else -> return null
-        }
+      when (data) {
+        is ClassCompletionData -> data
+        is MemberCompletionData -> data.classInfo
+        else -> return null
+      }
     val url = StringBuilder(DOCS_BASE_URL)
     val baseName =
-        if (klass.isNested) {
-          klass.topLevelClass
-        } else klass.className
+      if (klass.isNested) {
+        klass.topLevelClass
+      } else {
+        klass.className
+      }
 
     if (availablePackages.find { baseName.startsWith("$it.") } == null) {
       // This package is probably not listed on Android Developers documentation
@@ -89,10 +124,10 @@ object DocumentationReferenceProvider {
     }
 
     log.debug(
-        "Documentation URL for {}#{} is {}",
-        klass.className,
-        ((data as? MemberCompletionData?)?.memberName ?: "<self>"),
-        url,
+      "Documentation URL for {}#{} is {}",
+      klass.className,
+      ((data as? MemberCompletionData?)?.memberName ?: "<self>"),
+      url,
     )
 
     return url.toString()

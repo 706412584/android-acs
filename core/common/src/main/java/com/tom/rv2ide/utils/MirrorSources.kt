@@ -51,14 +51,13 @@ import java.net.URL
  * 「整包」为单位——换源时从头下载全部分卷并覆盖目标文件，不做跨源拼接。
  */
 object MirrorSources {
-
   /** Gitee 镜像仓库的 Release 下载前缀。 */
   const val GITEE_RELEASE_BASE =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download"
+    "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/releases/download"
 
   /** GitHub 镜像仓库的 Release 下载前缀（与 [BuildInfo] 的仓库一致）。 */
   val GITHUB_RELEASE_BASE: String =
-      "https://${BuildInfo.REPO_HOST}/${BuildInfo.REPO_OWNER}/${BuildInfo.REPO_NAME}/releases/download"
+    "https://${BuildInfo.REPO_HOST}/${BuildInfo.REPO_OWNER}/${BuildInfo.REPO_NAME}/releases/download"
 
   /**
    * GitHub 转发站前缀：拼在完整 GitHub URL 前面。与 [com.tom.rv2ide.utils.UpdateSources]
@@ -67,10 +66,13 @@ object MirrorSources {
    * <p>`@JvmField`：Java 侧（[com.tom.rv2ide.utils.ReleaseAssets]）以静态字段直接读。
    */
   @JvmField val GITHUB_PROXY_PREFIXES: List<String> =
-      listOf("https://gh-proxy.com/", "https://ghproxy.net/")
+    listOf("https://gh-proxy.com/", "https://ghproxy.net/")
 
   private const val CONNECT_TIMEOUT_MS = 15_000
   private const val READ_TIMEOUT_MS = 120_000
+
+  /** 下载进度回调的节流步长：每收到这么多字节回调一次 [download] 的 `onProgress`。 */
+  private const val PROGRESS_STEP_BYTES = 64L * 1024
 
   /**
    * 可达性探测用的文件。GitHub 侧用仓库里的更新清单（raw 域名，几 KB，长期存在）；
@@ -78,7 +80,7 @@ object MirrorSources {
    */
   private const val GITHUB_PROBE_PATH = "updater.json"
   private const val GITEE_PROBE_URL =
-      "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/acs-manifest.json"
+    "https://gitee.com/wu-yongchengsvip_admin/android-acs-mirror/raw/master/acs-manifest.json"
 
   /** 探测：单次超时、结果缓存时长。 */
   private const val PROBE_TIMEOUT_MS = 6_000
@@ -132,7 +134,11 @@ object MirrorSources {
    */
   @JvmStatic
   @JvmOverloads
-  fun probe(prefix: String, probeUrl: String, now: Long = System.currentTimeMillis()): Long? {
+  fun probe(
+    prefix: String,
+    probeUrl: String,
+    now: Long = System.currentTimeMillis(),
+  ): Long? {
     val cachedAt = probeAt[prefix]
     if (cachedAt != null && now - cachedAt < PROBE_CACHE_MS) return probeMs[prefix]
     synchronized(probeLocks.getOrPut(prefix) { Any() }) {
@@ -147,20 +153,20 @@ object MirrorSources {
 
   /** 真实探测：GET 小文件并读到首字节，返回耗时；失败返回 null。 */
   private fun realProbe(probeUrl: String): Long? =
+    try {
+      val start = System.currentTimeMillis()
+      val connection = URL(probeUrl).openConnection() as HttpURLConnection
       try {
-        val start = System.currentTimeMillis()
-        val connection = URL(probeUrl).openConnection() as HttpURLConnection
-        try {
-          connection.connectTimeout = PROBE_TIMEOUT_MS
-          connection.readTimeout = PROBE_TIMEOUT_MS
-          val ok = connection.responseCode in 200..299 && connection.inputStream.use { it.read() != -1 }
-          if (ok) System.currentTimeMillis() - start else null
-        } finally {
-          connection.disconnect()
-        }
-      } catch (_: Exception) {
-        null
+        connection.connectTimeout = PROBE_TIMEOUT_MS
+        connection.readTimeout = PROBE_TIMEOUT_MS
+        val ok = connection.responseCode in 200..299 && connection.inputStream.use { it.read() != -1 }
+        if (ok) System.currentTimeMillis() - start else null
+      } finally {
+        connection.disconnect()
       }
+    } catch (_: Exception) {
+      null
+    }
 
   private fun githubProbeUrl(prefix: String): String {
     // 直连用 raw 域名探测（Release 下载会 302 到 objects.githubusercontent.com，
@@ -200,8 +206,11 @@ object MirrorSources {
       if (probe(base, githubProbeUrl(p)) != null) proxies += base
     }
     val giteeLayer = listOf(giteeBase)
-    return if (cnMirror) giteeLayer + githubDirect + proxies
-    else githubDirect + giteeLayer + proxies
+    return if (cnMirror) {
+      giteeLayer + githubDirect + proxies
+    } else {
+      githubDirect + giteeLayer + proxies
+    }
   }
 
   /**
@@ -211,8 +220,10 @@ object MirrorSources {
    * @param fileName 资产名（如 `ripgrep_16.0.0_aarch64.deb`）
    */
   @JvmStatic
-  fun candidates(tag: String, fileName: String): List<String> =
-      candidates(tag, fileName, GITEE_RELEASE_BASE)
+  fun candidates(
+    tag: String,
+    fileName: String,
+  ): List<String> = candidates(tag, fileName, GITEE_RELEASE_BASE)
 
   /**
    * 同 [candidates]，但 Gitee 一侧用指定的仓库。
@@ -224,7 +235,11 @@ object MirrorSources {
    * @param giteeBase Gitee 仓库的 Release 下载前缀，用 [giteeReleaseBase] 生成
    */
   @JvmStatic
-  fun candidates(tag: String, fileName: String, giteeBase: String): List<String> {
+  fun candidates(
+    tag: String,
+    fileName: String,
+    giteeBase: String,
+  ): List<String> {
     val path = "$tag/$fileName"
     return orderedBases(giteeBase).map { "$it/$path" }
   }
@@ -241,17 +256,20 @@ object MirrorSources {
    */
   @JvmStatic
   fun candidatesForRepo(
-      githubBase: String,
-      giteeBase: String,
-      tag: String,
-      fileName: String,
+    githubBase: String,
+    giteeBase: String,
+    tag: String,
+    fileName: String,
   ): List<String> {
     val path = "$tag/$fileName"
     val github = "$githubBase/$path"
     val gitee = "$giteeBase/$path"
     val proxies = GITHUB_PROXY_PREFIXES.map { "$it$github" }
-    return if (prefersGitee()) listOf(gitee, github) + proxies
-    else listOf(github, gitee) + proxies
+    return if (prefersGitee()) {
+      listOf(gitee, github) + proxies
+    } else {
+      listOf(github, gitee) + proxies
+    }
   }
 
   /** Gitee 上 [GITEE_OWNER_URL] 名下某个仓库的 Release 下载前缀。 */
@@ -263,11 +281,11 @@ object MirrorSources {
 
   /** 从候选地址里取出主机名，用于日志（让用户看得出正在试哪个源）。 */
   private fun hostOf(url: String): String =
-      try {
-        URL(url).host
-      } catch (_: Exception) {
-        url.take(40)
-      }
+    try {
+      URL(url).host
+    } catch (_: Exception) {
+      url.take(40)
+    }
 
   /**
    * 多源下载单个文件到 [dest]（覆盖写）。任一候选成功即返回 true。
@@ -282,13 +300,30 @@ object MirrorSources {
    */
   @JvmStatic
   fun download(
-      urls: List<String>,
-      dest: File,
-      label: String,
-      onOutput: (String) -> Unit,
+    urls: List<String>,
+    dest: File,
+    label: String,
+    onOutput: (String) -> Unit,
+  ): Boolean = download(urls, dest, label, onOutput) { _, _ -> }
+
+  /**
+   * 同 [download]，并在读取过程中回调下载进度。
+   *
+   * @param onProgress `(已下载字节, 总字节)`；服务器未给出总大小时第二项为 -1。
+   *   每累积 [PROGRESS_STEP_BYTES] 回调一次，成功结束时会再回调一次最终值。
+   */
+  @JvmStatic
+  fun download(
+    urls: List<String>,
+    dest: File,
+    label: String,
+    onOutput: (String) -> Unit,
+    onProgress: (downloaded: Long, total: Long) -> Unit,
   ): Boolean {
     for (url in urls) {
-      if (downloadOne(url, dest, label, onOutput, append = false)) return true
+      if (downloadOne(url, dest, label, onOutput, append = false, onProgress = onProgress)) {
+        return true
+      }
       dest.delete()
     }
     return false
@@ -302,11 +337,11 @@ object MirrorSources {
    */
   @JvmStatic
   fun downloadParts(
-      tag: String,
-      partNames: List<String>,
-      target: File,
-      label: String,
-      onOutput: (String) -> Unit,
+    tag: String,
+    partNames: List<String>,
+    target: File,
+    label: String,
+    onOutput: (String) -> Unit,
   ): Boolean {
     // 每个源开头清掉上一源的半成品，避免追加写把两个源的内容拼在一起
     for (base in orderedBases()) {
@@ -318,12 +353,12 @@ object MirrorSources {
   }
 
   private fun downloadPartsFrom(
-      base: String,
-      tag: String,
-      partNames: List<String>,
-      target: File,
-      label: String,
-      onOutput: (String) -> Unit,
+    base: String,
+    tag: String,
+    partNames: List<String>,
+    target: File,
+    label: String,
+    onOutput: (String) -> Unit,
   ): Boolean {
     for ((index, name) in partNames.withIndex()) {
       val partLabel = "$label 第 ${index + 1}/${partNames.size} 卷"
@@ -342,11 +377,12 @@ object MirrorSources {
    * 判定只发生在读到数据时，完全静默的连接由 [READ_TIMEOUT_MS] 兜底。
    */
   private fun downloadOne(
-      url: String,
-      dest: File,
-      label: String,
-      onOutput: (String) -> Unit,
-      append: Boolean,
+    url: String,
+    dest: File,
+    label: String,
+    onOutput: (String) -> Unit,
+    append: Boolean,
+    onProgress: ((Long, Long) -> Unit)? = null,
   ): Boolean {
     var connection: HttpURLConnection? = null
     val host = hostOf(url)
@@ -365,10 +401,10 @@ object MirrorSources {
       }
       val total = connection.contentLengthLong // 服务器未给出时为 -1
       val start = System.currentTimeMillis()
-      onOutput(
-          "$label $fileName · ${sizeText(total)} · 源：$host · 响应 ${start - connectStart}ms")
+      onOutput("$label $fileName · ${sizeText(total)} · 源：$host · 响应 ${start - connectStart}ms")
       var readTotal = 0L
       var lastPercent = -1
+      var lastProgressAt = 0L
       val stall = StallWatch()
       stall.start()
       val buffer = ByteArray(8192)
@@ -380,6 +416,10 @@ object MirrorSources {
             output.write(buffer, 0, n)
             readTotal += n
             stall.advance(n)?.let { throw IOException("$it，源：$host") }
+            if (onProgress != null && readTotal - lastProgressAt >= PROGRESS_STEP_BYTES) {
+              lastProgressAt = readTotal
+              onProgress(readTotal, total)
+            }
             if (total > 0) {
               val percent = ((readTotal * 100) / total).toInt()
               if (percent / 10 != lastPercent / 10) {
@@ -387,10 +427,11 @@ object MirrorSources {
                 val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
                 val speed = readTotal / elapsedSec
                 val remainSec =
-                    if (speed > 0) ((total - readTotal) / speed).toLong() else -1L
+                  if (speed > 0) ((total - readTotal) / speed).toLong() else -1L
                 onOutput(
-                    "$label ${sizeText(readTotal)} / ${sizeText(total)} · $percent% · ${sizeText(speed.toLong())}/s" +
-                        if (remainSec >= 0) " · 剩余约 ${durationText(remainSec)}" else "")
+                  "$label ${sizeText(readTotal)} / ${sizeText(total)} · $percent% · ${sizeText(speed.toLong())}/s" +
+                    if (remainSec >= 0) " · 剩余约 ${durationText(remainSec)}" else "",
+                )
               }
             }
           }
@@ -410,8 +451,10 @@ object MirrorSources {
       }
       val elapsedSec = (System.currentTimeMillis() - start).coerceAtLeast(1) / 1000.0
       onOutput(
-          "$label $fileName 下载完成 · ${sizeText(readTotal)} · 用时 ${durationText(elapsedSec.toLong())} · " +
-              "平均 ${sizeText((readTotal / elapsedSec).toLong())}/s · 源：$host")
+        "$label $fileName 下载完成 · ${sizeText(readTotal)} · 用时 ${durationText(elapsedSec.toLong())} · " +
+          "平均 ${sizeText((readTotal / elapsedSec).toLong())}/s · 源：$host",
+      )
+      onProgress?.invoke(readTotal, total)
       true
     } catch (e: Exception) {
       onOutput("$label 下载失败，换下一个源（源：$host）：${e.message}")
@@ -423,15 +466,14 @@ object MirrorSources {
 
   /** 字节数写成用户易读的形式：不足 1MB 用 KB（保留一位小数），否则用 MB/GB。 */
   @JvmStatic fun sizeText(bytes: Long): String =
-      when {
-        bytes < 0 -> "大小未知"
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-        bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024)
-        else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1024.0 / 1024 / 1024)
-      }
+    when {
+      bytes < 0 -> "大小未知"
+      bytes < 1024 -> "$bytes B"
+      bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+      bytes < 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024)
+      else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1024.0 / 1024 / 1024)
+    }
 
   /** 秒数写成「x 分 y 秒」或「y 秒」。 */
-  @JvmStatic fun durationText(seconds: Long): String =
-      if (seconds < 60) "$seconds 秒" else "${seconds / 60} 分 ${seconds % 60} 秒"
+  @JvmStatic fun durationText(seconds: Long): String = if (seconds < 60) "$seconds 秒" else "${seconds / 60} 分 ${seconds % 60} 秒"
 }

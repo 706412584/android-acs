@@ -31,12 +31,12 @@ import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
 import com.tom.rv2ide.plugins.host.PluginHostRuntime
 import com.tom.rv2ide.plugins.repository.PluginRepositoryImpl
 import com.tom.rv2ide.ui.WorkspacePage
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.appdevforall.codeonthego.plugins.PluginInfo
+import java.io.File
 
 class PluginManagerActivity : EdgeToEdgeIDEActivity() {
   private lateinit var repository: PluginRepositoryImpl
@@ -45,20 +45,32 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
   private var plugins = emptyList<PluginInfo>()
   private var filter = 0
   private var loadFailure: String? = null
-  private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) install(uri)
-  }
+  private val picker =
+    registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) install(uri)
+    }
 
   override fun bindLayout(): View {
     page = WorkspacePage(this, R.string.plugin_manager_title, R.string.ws_plugin_search, ::render)
     with(page.ui) {
-      page.header.addView(icon(R.drawable.ic_download, R.string.plugin_market_title) {
-        startActivity(Intent(this@PluginManagerActivity, PluginMarketActivity::class.java))
-      })
+      page.header.addView(
+        icon(R.drawable.ic_download, R.string.plugin_market_title) {
+          startActivity(Intent(this@PluginManagerActivity, PluginMarketActivity::class.java))
+        },
+      )
       page.header.addView(icon(R.drawable.ic_refresh, R.string.plugin_reload) { reloadPlugins() })
-      val names = listOf(getString(R.string.ws_all), getString(R.string.plugin_state_enabled),
-          getString(R.string.plugin_state_disabled), getString(R.string.ws_plugin_errors, 0))
-      val filters = filters(names) { filter = it; render() }
+      val names =
+        listOf(
+          getString(R.string.ws_all),
+          getString(R.string.plugin_state_enabled),
+          getString(R.string.plugin_state_disabled),
+          getString(R.string.ws_plugin_errors, 0),
+        )
+      val filters =
+        filters(names) {
+          filter = it
+          render()
+        }
       filters.setPadding(dp(17), 0, dp(17), 0)
       errors = (filters.getChildAt(0) as android.view.ViewGroup).getChildAt(3) as TextView
       page.panel.addView(filters, 2)
@@ -70,8 +82,13 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     repository = PluginRepositoryImpl({ PluginHostRuntime.getManager() }, File(filesDir, "plugins"))
-    refresh()
     if (savedInstanceState == null) handlePendingInstallExtra(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    // 从插件市场安装/更新后返回时，管理页需要重新读取插件列表。
+    refresh()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -95,56 +112,90 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
     }
   }
 
-  private fun render() = with(page.ui) {
-    page.list.removeAllViews()
-    errors.text = getString(R.string.ws_plugin_errors, plugins.count { it.loadError != null })
-    page.count.text = getString(R.string.ws_plugin_count, plugins.size,
-        plugins.count { it.isEnabled && it.loadError == null })
-    val query = page.query
-    val shown = plugins.filter { info ->
-      val group = when {
-        info.loadError != null -> 3
-        info.isEnabled -> 1
-        else -> 2
-      }
-      (filter == 0 || group == filter) && with(info.metadata) {
-        name.contains(query, true) || author.contains(query, true) || id.contains(query, true)
-      }
-    }
-    if (shown.isEmpty()) page.message(loadFailure ?: getString(
-        if (plugins.isEmpty()) R.string.plugin_no_plugins else R.string.ws_none))
-    shown.forEach { info ->
-      val plugin = info.metadata
-      val toggle = MaterialSwitch(this@PluginManagerActivity).apply {
-        contentDescription = plugin.name
-        isChecked = info.isEnabled
-        setOnClickListener { isEnabled = false; togglePlugin(info) }
-      }
-      val state = when {
-        info.loadError != null -> getString(R.string.plugin_state_load_error, info.loadError)
-        info.isEnabled -> getString(R.string.plugin_state_enabled)
-        else -> getString(R.string.plugin_state_disabled)
-      }
-      val description = listOf(plugin.description, "$state · ${plugin.author}").filter { it.isNotBlank() }
-      page.item(row("${plugin.name}  ${plugin.version}", description.joinToString("\n"),
-          R.drawable.ic_extensions, if (info.isEnabled) style.ok else style.violet,
-          if (info.isEnabled) style.mint else style.lilac, end = toggle) {
-        sheet(plugin.name, plugin.id, R.drawable.ic_extensions) { dialog ->
-          addView(detail(state, info.loadError != null))
-          addView(action(R.string.plugin_uninstall) {
-            dialog.dismiss()
-            sheet(getString(R.string.ws_remove, plugin.name), plugin.id, R.drawable.ic_extensions,
-                R.string.plugin_uninstall, { uninstallPlugin(info) }) {}
-          })
+  private fun render() =
+    with(page.ui) {
+      page.list.removeAllViews()
+      errors.text = getString(R.string.ws_plugin_errors, plugins.count { it.loadError != null })
+      page.count.text =
+        getString(
+          R.string.ws_plugin_count,
+          plugins.size,
+          plugins.count { it.isEnabled && it.loadError == null },
+        )
+      val query = page.query
+      val shown =
+        plugins.filter { info ->
+          val group =
+            when {
+              info.loadError != null -> 3
+              info.isEnabled -> 1
+              else -> 2
+            }
+          (filter == 0 || group == filter) &&
+            with(info.metadata) {
+              name.contains(query, true) || author.contains(query, true) || id.contains(query, true)
+            }
         }
-      })
+      if (shown.isEmpty()) {
+        page.message(
+          loadFailure ?: getString(if (plugins.isEmpty()) R.string.plugin_no_plugins else R.string.ws_none),
+        )
+      }
+      shown.forEach { info ->
+        val plugin = info.metadata
+        val toggle =
+          MaterialSwitch(this@PluginManagerActivity).apply {
+            contentDescription = plugin.name
+            isChecked = info.isEnabled
+            setOnClickListener {
+              isEnabled = false
+              togglePlugin(info)
+            }
+          }
+        val state =
+          when {
+            info.loadError != null -> getString(R.string.plugin_state_load_error, info.loadError)
+            info.isEnabled -> getString(R.string.plugin_state_enabled)
+            else -> getString(R.string.plugin_state_disabled)
+          }
+        val description = listOf(plugin.description, "$state · ${plugin.author}").filter { it.isNotBlank() }
+        page.item(
+          row(
+            "${plugin.name}  ${plugin.version}",
+            description.joinToString("\n"),
+            R.drawable.ic_extensions,
+            if (info.isEnabled) style.ok else style.violet,
+            if (info.isEnabled) style.mint else style.lilac,
+            end = toggle,
+          ) {
+            sheet(plugin.name, plugin.id, R.drawable.ic_extensions) { dialog ->
+              addView(detail(state, info.loadError != null))
+              addView(
+                action(R.string.plugin_uninstall) {
+                  dialog.dismiss()
+                  sheet(
+                    getString(R.string.ws_remove, plugin.name),
+                    plugin.id,
+                    R.drawable.ic_extensions,
+                    R.string.plugin_uninstall,
+                    { uninstallPlugin(info) },
+                  ) {}
+                },
+              )
+            }
+          },
+        )
+      }
     }
-  }
 
   private fun togglePlugin(info: PluginInfo) {
     lifecycleScope.launch {
-      val result = if (info.isEnabled) repository.disablePlugin(info.metadata.id)
-          else repository.enablePlugin(info.metadata.id)
+      val result =
+        if (info.isEnabled) {
+          repository.disablePlugin(info.metadata.id)
+        } else {
+          repository.enablePlugin(info.metadata.id)
+        }
       result.onFailure { toast(getString(R.string.plugin_operation_failed, it.message.orEmpty())) }
       refresh()
     }
@@ -152,9 +203,10 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
 
   private fun uninstallPlugin(info: PluginInfo) {
     lifecycleScope.launch {
-      repository.uninstallPlugin(info.metadata.id)
-          .onSuccess { toast(getString(R.string.plugin_uninstalled)) }
-          .onFailure { toast(getString(R.string.plugin_operation_failed, it.message.orEmpty())) }
+      repository
+        .uninstallPlugin(info.metadata.id)
+        .onSuccess { toast(getString(R.string.plugin_uninstalled)) }
+        .onFailure { toast(getString(R.string.plugin_operation_failed, it.message.orEmpty())) }
       refresh()
     }
   }
@@ -171,34 +223,46 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
       // 仓库安装后会删除输入文件。即使来自内部 Intent，也只传本次生成的副本。
       var temp: File? = null
       try {
-        val name = withContext(Dispatchers.IO) {
-          if (uri.scheme == "file") uri.lastPathSegment.orEmpty()
-          else contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-          } ?: "plugin.cgp"
-        }
-        val file = withContext(Dispatchers.IO) {
-          File.createTempFile("install-", if (name.endsWith(".apk", true)) ".apk" else ".cgp", cacheDir).also {
-            temp = it
-            checkNotNull(contentResolver.openInputStream(uri)).use { input ->
-              it.outputStream().use { output -> input.copyTo(output) }
+        val name =
+          withContext(Dispatchers.IO) {
+            if (uri.scheme == "file") {
+              uri.lastPathSegment.orEmpty()
+            } else {
+              contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+              } ?: "plugin.cgp"
             }
           }
-        }
+        val file =
+          withContext(Dispatchers.IO) {
+            File.createTempFile("install-", if (name.endsWith(".apk", true)) ".apk" else ".cgp", cacheDir).also {
+              temp = it
+              checkNotNull(contentResolver.openInputStream(uri)).use { input ->
+                it.outputStream().use { output -> input.copyTo(output) }
+              }
+            }
+          }
         val meta = repository.getPluginMetadataFromFile(file).getOrThrow()
         val replacing = repository.getAllPlugins().getOrThrow().any { it.metadata.id == meta.id }
-        if (replacing) check(repository.haveMatchingSignatures(file, meta.id).getOrThrow()) {
-          getString(R.string.ws_signature)
-        }
-        val title = if (replacing) getString(R.string.ws_replace, meta.name) else getString(R.string.plugin_install)
-        val confirmed = with(page.ui) {
-          confirm(title, "${meta.name} · ${meta.author} · ${meta.version}", R.drawable.ic_extensions, R.string.ws_install) {
-            addView(detail(getString(R.string.ws_plugin_info, name, uri.authority ?: uri.scheme, meta.id)))
-            addView(detail(getString(R.string.ws_permissions) + "\n" +
-                meta.permissions.joinToString(", ").ifBlank { getString(R.string.ws_no_permissions) }))
-            addView(detail(getString(R.string.ws_plugin_trust), true))
+        if (replacing) {
+          check(repository.haveMatchingSignatures(file, meta.id).getOrThrow()) {
+            getString(R.string.ws_signature)
           }
         }
+        val title = if (replacing) getString(R.string.ws_replace, meta.name) else getString(R.string.plugin_install)
+        val confirmed =
+          with(page.ui) {
+            confirm(title, "${meta.name} · ${meta.author} · ${meta.version}", R.drawable.ic_extensions, R.string.ws_install) {
+              addView(detail(getString(R.string.ws_plugin_info, name, uri.authority ?: uri.scheme, meta.id)))
+              addView(
+                detail(
+                  getString(R.string.ws_permissions) + "\n" +
+                    meta.permissions.joinToString(", ").ifBlank { getString(R.string.ws_no_permissions) },
+                ),
+              )
+              addView(detail(getString(R.string.ws_plugin_trust), true))
+            }
+          }
         if (!confirmed) return@launch
         repository.installPluginFromFile(file).getOrThrow()
         toast(getString(R.string.plugin_installed))

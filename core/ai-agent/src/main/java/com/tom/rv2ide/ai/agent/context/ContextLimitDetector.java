@@ -254,6 +254,29 @@ public final class ContextLimitDetector {
   }
 
   /**
+   * 从一次超限拒绝中推断服务商声明的硬上限（对齐 cc-haha {@code getProviderContextLimit}）：
+   * <ul>
+   *   <li>错误文本明确给出 limit（如 {@code prompt is too long: 210000 tokens > 200000 maximum}）
+   *       就用它；</li>
+   *   <li>否则，若被拒请求本身的估算规模已经达到 {@link ProviderContextLimits#MIN_CONTEXT_WINDOW}，
+   *       说明上限不高于它，用请求规模作为上限；</li>
+   *   <li>请求太小（更像是别的原因被拒）或无从估算时返回 -1（不学习）。</li>
+   * </ul>
+   */
+  public static int providerContextLimit(Throwable error, int rejectedRequestTokens) {
+    String text = describe(error);
+    if (!text.isEmpty()) {
+      int[] counts = parseTokenCounts(text);
+      if (counts[1] > 0) {
+        return counts[1];
+      }
+    }
+    return rejectedRequestTokens >= ProviderContextLimits.MIN_CONTEXT_WINDOW
+        ? rejectedRequestTokens
+        : -1;
+  }
+
+  /**
    * 压缩请求是否被服务端以「太大/超限」拒绝：上下文超限、中转轮数上限、
    * 413/请求过大。这类拒绝可以通过裁掉最旧历史后重试摘要来解决。
    */

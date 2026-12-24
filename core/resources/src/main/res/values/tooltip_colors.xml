@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04 Phase 3：Tooltip 配色（移植自 CodeOnTheGo resources/colors.xml）。 -->
+<resources>
+  <color name="tooltip_text_color_light">#000000</color>
+  <color name="tooltip_link_color_light">#233490</color>
+  <color name="tooltip_text_color_dark">#E4E2E6</color>
+  <color name="tooltip_link_color_dark">#00BE00</color>
+</resources>

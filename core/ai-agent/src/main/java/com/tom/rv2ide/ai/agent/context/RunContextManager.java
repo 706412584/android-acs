@@ -134,6 +134,23 @@ public final class RunContextManager {
   }
 
   /**
+   * 学习到服务商更小的真实上限后更新窗口大小（对齐 cc-haha 记住 provider limit 后
+   * 后续压缩阈值立即跟随）。不在这里调 notifyUsage：调用方紧接着的响应记录会带
+   * 新窗口推送用量。
+   */
+  public void setContextSize(int contextSize) {
+    tracker.setContextSize(contextSize);
+  }
+
+  /**
+   * 整条请求（含固定开销）的估算用量，供超限时推断服务商硬上限用
+   * （cc-haha estimateRejectedRequestTokens 同口径）。
+   */
+  public int estimatedRequestTokens(List<ModelMessage> messages) {
+    return windowTokens(messages);
+  }
+
+  /**
    * 当前用量。
    *
    * <p><b>不要再加 overheadTokens</b>：{@link #fit} 与 {@code maybeCompact} 在

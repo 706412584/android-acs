@@ -21,6 +21,7 @@ import com.tom.rv2ide.ai.agent.AgentEvent;
 import com.tom.rv2ide.ai.agent.context.CompactionStatus;
 import com.tom.rv2ide.ai.agent.context.ContextCompactor;
 import com.tom.rv2ide.ai.agent.context.ContextTrimmer;
+import com.tom.rv2ide.ai.agent.context.ProviderContextLimits;
 import com.tom.rv2ide.ai.agent.context.TokenEstimator;
 import com.tom.rv2ide.ai.agent.context.TokenUsageTracker;
 import com.tom.rv2ide.ai.protocol.ModelCancellationToken;
@@ -95,12 +96,18 @@ public final class ConversationCompaction {
    * <p>走 {@link ModelContextParser#parse(ModelConfig)}，因此未显式配置时回退到
    * 旧 {@code modelId[大小]} 后缀，最终兜底为解析器的默认窗口。只有 {@code config}
    * 为 null 才返回 0（无配置即无从判断）。
+   *
+   * <p>若服务商曾在超限错误里声明过更小的真实上限且已被重试证实（见
+   * {@link ProviderContextLimits}），取二者较小值：自动压缩阈值、历史预算与 UI
+   * 占用比例都跟着真实窗口走，不必每个会话都先撞一次墙。
    */
   public static int contextSizeOf(ModelConfig config) {
     if (config == null) {
       return 0;
     }
-    return ModelContextParser.parse(config).getContextTokens();
+    int configured = ModelContextParser.parse(config).getContextTokens();
+    int reported = ProviderContextLimits.reportedLimit(ProviderContextLimits.keyFor(config));
+    return reported > 0 && reported < configured ? reported : configured;
   }
 
   /**
@@ -166,6 +173,56 @@ public final class ConversationCompaction {
       ConversationStore store, String conversationId, List<ConversationLog.EntryLocation> entries,
       int keepBudget, CompactionStatus.Trigger trigger, ContextCompactor.Summarizer summarizer,
       ModelCancellationToken cancellation, AgentEvent.Listener listener, Object deliveryLock) {
+    return compactWithOutcome(
+            store, conversationId, entries, keepBudget, trigger, summarizer, cancellation, listener,
+            deliveryLock)
+        .getHistory();
+  }
+
+  /** 一次压缩提交的结局。区分失败/取消/无可压缩，供自动压缩熔断状态只记账真实失败。 */
+  public enum CompactOutcomeStatus {
+    SUCCEEDED,
+    FAILED,
+    CANCELLED,
+    /** 选择器没有选出可压缩的段（无需压缩/历史太短）。 */
+    NO_CONTENT
+  }
+
+  /** 压缩提交结果：本轮应使用的历史 + 结局状态 + 压缩后估算用量。 */
+  public static final class CompactOutcome {
+    private final List<ModelMessage> history;
+    private final CompactOutcomeStatus status;
+    private final int afterTokens;
+
+    CompactOutcome(List<ModelMessage> history, CompactOutcomeStatus status, int afterTokens) {
+      this.history = history;
+      this.status = status;
+      this.afterTokens = afterTokens;
+    }
+
+    public List<ModelMessage> getHistory() {
+      return history;
+    }
+
+    public CompactOutcomeStatus getStatus() {
+      return status;
+    }
+
+    public boolean isSucceeded() {
+      return status == CompactOutcomeStatus.SUCCEEDED;
+    }
+
+    /** 压缩后模型可见消息的估算用量；失败/取消为 -1。 */
+    public int getAfterTokens() {
+      return afterTokens;
+    }
+  }
+
+  /** 与 {@link #compact} 相同，但返回结构化结局（供调用方更新自动压缩熔断状态）。 */
+  public static CompactOutcome compactWithOutcome(
+      ConversationStore store, String conversationId, List<ConversationLog.EntryLocation> entries,
+      int keepBudget, CompactionStatus.Trigger trigger, ContextCompactor.Summarizer summarizer,
+      ModelCancellationToken cancellation, AgentEvent.Listener listener, Object deliveryLock) {
     List<ModelMessage> history = ConversationHistory.fold(entries);
     Selection selection = select(entries, keepBudget);
     CompactionStatus status = CompactionStatus.started(trigger, TokenEstimator.estimate(history),
@@ -173,44 +230,46 @@ public final class ConversationCompaction {
     if (listener != null) listener.onEvent(AgentEvent.compaction(status));
     String summary = cancellation.isCancelled() ? null
         : ContextCompactor.compact(selection.getMessages(), summarizer);
-    CompactionStatus terminal;
     synchronized (cancellation) {
       if (cancellation.isCancelled()) {
-        terminal = status.cancelled();
+        if (listener != null) listener.onEvent(AgentEvent.compaction(status.cancelled()));
+        return new CompactOutcome(history, CompactOutcomeStatus.CANCELLED, -1);
       } else if (selection.isEmpty()) {
-        terminal = status.failed("没有可压缩的内容，原上下文保持不变。");
-      } else if (summary == null) {
-        terminal = status.failed("未能生成摘要，原上下文保持不变。");
-      } else {
-        CompactionEntry entry = CompactionEntry.create(
-            null, System.currentTimeMillis(), summary, selection.getUpToOrdinal());
-        synchronized (deliveryLock) {
-          try {
-            store.append(conversationId, entry);
-          } catch (IOException | RuntimeException e) {
-            if (listener != null) listener.onEvent(AgentEvent.compaction(
-                status.failed("摘要保存失败，原上下文保持不变。")));
-            return history;
-          }
-          int afterTokens = -1;
-          try {
-            history = ConversationHistory.fold(store.read(conversationId));
-            afterTokens = TokenEstimator.estimate(history);
-          } catch (IOException | RuntimeException e) {
-            // 写入已成功；读取统计失败不能冒充压缩失败，本轮仍使用已提交的摘要。
-            List<ConversationLog.EntryLocation> projected = new ArrayList<>(entries);
-            int ordinal = entries.isEmpty() ? 0 : entries.get(entries.size() - 1).getOrdinal() + 1;
-            projected.add(new ConversationLog.EntryLocation(entry, ordinal, 0, 0));
-            history = ConversationHistory.fold(projected);
-          }
-          terminal = status.succeeded(afterTokens);
-          if (listener != null) listener.onEvent(AgentEvent.compaction(terminal));
-          return history;
+        if (listener != null) {
+          listener.onEvent(AgentEvent.compaction(status.failed("没有可压缩的内容，原上下文保持不变。")));
         }
+        return new CompactOutcome(history, CompactOutcomeStatus.NO_CONTENT, -1);
+      } else if (summary == null) {
+        if (listener != null) {
+          listener.onEvent(AgentEvent.compaction(status.failed("未能生成摘要，原上下文保持不变。")));
+        }
+        return new CompactOutcome(history, CompactOutcomeStatus.FAILED, -1);
+      }
+      CompactionEntry entry = CompactionEntry.create(
+          null, System.currentTimeMillis(), summary, selection.getUpToOrdinal());
+      synchronized (deliveryLock) {
+        try {
+          store.append(conversationId, entry);
+        } catch (IOException | RuntimeException e) {
+          if (listener != null) listener.onEvent(AgentEvent.compaction(
+              status.failed("摘要保存失败，原上下文保持不变。")));
+          return new CompactOutcome(history, CompactOutcomeStatus.FAILED, -1);
+        }
+        int afterTokens = -1;
+        try {
+          history = ConversationHistory.fold(store.read(conversationId));
+          afterTokens = TokenEstimator.estimate(history);
+        } catch (IOException | RuntimeException e) {
+          // 写入已成功；读取统计失败不能冒充压缩失败，本轮仍使用已提交的摘要。
+          List<ConversationLog.EntryLocation> projected = new ArrayList<>(entries);
+          int ordinal = entries.isEmpty() ? 0 : entries.get(entries.size() - 1).getOrdinal() + 1;
+          projected.add(new ConversationLog.EntryLocation(entry, ordinal, 0, 0));
+          history = ConversationHistory.fold(projected);
+        }
+        if (listener != null) listener.onEvent(AgentEvent.compaction(status.succeeded(afterTokens)));
+        return new CompactOutcome(history, CompactOutcomeStatus.SUCCEEDED, afterTokens);
       }
     }
-    if (listener != null) listener.onEvent(AgentEvent.compaction(terminal));
-    return history;
   }
 
   /** 既有压缩覆盖的最大序号；无压缩条目时返回 -1。 */

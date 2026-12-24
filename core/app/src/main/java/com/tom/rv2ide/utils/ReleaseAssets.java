@@ -220,6 +220,30 @@ public final class ReleaseAssets {
           "5fa3db03be333c76d90ccdba7600ee479740b933e1a295eaf02e56c76440f1ef",
           "android-acs");
 
+  /**
+   * GitHub CLI（gh）官方静态构建：仅解包中的 {@code bin/gh} 与 LICENSE。
+   *
+   * <p>只在 proot Ubuntu（glibc）里可用——官方 Go 静态构建在 Android bionic 沙箱里缺
+   * {@code /etc/resolv.conf} 与 CA 路径，Android 11+ 还会因 {@code faccessat2} 触发
+   * seccomp SIGSYS（详见 {@code docs/gh-cli-integration-study.md}）。按进程位数选包：
+   * 64 位进程用 arm64、32 位进程（v7a 包 / armhf rootfs）用 armv6。
+   *
+   * <p>不随 APK 打包，由 {@code GhCliInstaller} 在 AI 首次调用或工具管理页下载；Gitee 侧放
+   * 主仓库 android-acs（主镜像仓库配额接近用满）。升级时换文件名并更新 sha256，旧附件不动。
+   */
+  public static final Asset GH_CLI_ARM64 =
+      Asset.inGiteeRepo(
+          "gh_2.108.0_linux_arm64.tar.gz",
+          "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
+          "android-acs");
+
+  /** 32 位 ARM（armv6，兼容 armv7/armhf rootfs）的 gh 官方静态构建。 */
+  public static final Asset GH_CLI_ARMV6 =
+      Asset.inGiteeRepo(
+          "gh_2.108.0_linux_armv6.tar.gz",
+          "f29480e946c6db6033b9da3ef9e335a123047db7f8b5093b01a742801d876460",
+          "android-acs");
+
   private static final long CONNECT_TIMEOUT_MS = 15_000L;
   private static final long READ_TIMEOUT_MS = 60_000L;
   private static final long PROGRESS_INTERVAL_MS = 300L;

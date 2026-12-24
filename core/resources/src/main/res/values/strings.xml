@@ -915,6 +915,7 @@
   <string name="ai_assistant_work_testing">Running tests %1$s</string>
   <string name="ai_assistant_work_github_issue">GitHub issue %1$s</string>
   <string name="ai_assistant_work_github_pr">GitHub PR %1$s</string>
+  <string name="ai_assistant_work_github_cli">GitHub CLI %1$s</string>
   <string name="ai_assistant_work_tool">Running %1$s</string>
 
   <!-- Bottom-fixed retry card -->
@@ -2522,6 +2523,10 @@ This AI agent is designed to assist you in developing Android applications direc
   <string name="plugin_market_installed">Installed</string>
   <string name="plugin_market_installed_version">Installed %1$s</string>
   <string name="plugin_market_downloading">Downloading plugin…</string>
+  <string name="plugin_market_download_progress">Downloading… %1$d%% (%2$s / %3$s)</string>
+  <string name="plugin_market_download_progress_unknown">Downloading… %1$s</string>
+  <string name="plugin_market_verifying">Verifying package…</string>
+  <string name="plugin_market_mismatch">Downloaded package does not match this market entry</string>
   <string name="plugin_market_empty">The market has no plugins yet</string>
   <string name="plugin_market_loading">Loading plugin market…</string>
   <string name="plugin_market_count">Market %1$d · Installed %2$d</string>
@@ -2542,6 +2547,63 @@ This AI agent is designed to assist you in developing Android applications direc
   <string name="plugin_no_plugins">No plugins installed</string>
   <string name="plugin_installed">Plugin installed</string>
   <string name="plugin_install_failed">Plugin install failed: %s</string>
+
+  <string name="plugin_submission_title">Plugin submission</string>
+  <string name="plugin_submission_account">GitHub account</string>
+  <string name="plugin_submission_logged_in">Signed in as @%1$s</string>
+  <string name="plugin_submission_logged_in_no_name">Signed in to GitHub</string>
+  <string name="plugin_submission_not_logged_in">Not signed in — tap to sign in with GitHub</string>
+  <string name="plugin_submission_logout">Sign out</string>
+  <string name="plugin_submission_logout_confirm">Sign out</string>
+  <string name="plugin_submission_logout_note">This signs out GitHub everywhere on this device (including cloud builds and the AI\'s GitHub tools). You can sign in again at any time.</string>
+  <string name="plugin_submission_logged_out">Signed out</string>
+  <string name="plugin_submission_pick">Choose .cgp and submit</string>
+  <string name="plugin_submission_save_failed">Signed in, but the token could not be saved (device keystore unavailable)</string>
+  <string name="plugin_submission_need_login">Sign in to GitHub first</string>
+  <string name="plugin_submission_in_progress">A submission is already in progress</string>
+  <string name="plugin_submission_invalid_title">Cannot submit</string>
+  <string name="plugin_submission_invalid">Cannot read package: %1$s</string>
+  <string name="plugin_submission_confirm_title">Submit plugin?</string>
+  <string name="plugin_submission_confirm">Submit</string>
+  <string name="plugin_submission_confirm_detail">Plugin: %1$s %2$s
+ID: %3$s
+Author: %4$s
+File: %5$s (%6$s)</string>
+  <string name="plugin_submission_version_ok">Published version: %1$s — this version will be checked as an update</string>
+  <string name="plugin_submission_first_publish">First publication of this plugin</string>
+  <string name="plugin_submission_confirm_note">The app will fork android-acs-plugins, commit plugins/&lt;id&gt;/plugin.json and the .cgp on a branch, and open a pull request. Review by a maintainer is required before it goes live.</string>
+  <string name="plugin_submission_submitting">Submitting plugin…</string>
+  <string name="plugin_submission_done">Submission PR created</string>
+  <string name="plugin_submission_done_existing">Existing submission PR reused</string>
+  <string name="plugin_submission_open_pr">Open PR in browser</string>
+  <string name="plugin_submission_failed">Submission failed: %1$s</string>
+  <string name="plugin_submission_login_success">Signed in as @%1$s</string>
+  <string name="plugin_submission_login_failed">GitHub sign-in failed: %1$s</string>
+  <string name="plugin_review_entry">Review submissions</string>
+  <string name="plugin_review_entry_sub">Review and merge submission PRs</string>
+  <string name="plugin_review_title">Plugin review</string>
+  <string name="plugin_review_tab_open">Pending</string>
+  <string name="plugin_review_tab_history">History</string>
+  <string name="plugin_review_loading">Loading review queue…</string>
+  <string name="plugin_review_count">%1$d item(s)</string>
+  <string name="plugin_review_empty">No pending submissions</string>
+  <string name="plugin_review_history_empty">No history yet</string>
+  <string name="plugin_review_detail">ID: %1$s
+Version: %2$s
+Author: %3$s
+%4$s</string>
+  <string name="plugin_review_publish_ref">Pull request: %1$s</string>
+  <string name="plugin_review_approve">Approve and merge</string>
+  <string name="plugin_review_approve_verify">Approve and mark verified</string>
+  <string name="plugin_review_reject">Reject</string>
+  <string name="plugin_review_reject_title">Reject submission</string>
+  <string name="plugin_review_reject_reason">Reason (optional)</string>
+  <string name="plugin_review_reject_note">A comment will be posted on the PR and the PR will be closed.</string>
+  <string name="plugin_review_open_github">View on GitHub</string>
+  <string name="plugin_review_restore">Restore listing</string>
+  <string name="plugin_review_approved">Merged</string>
+  <string name="plugin_review_rejected">Rejected</string>
+  <string name="plugin_review_failed">Operation failed: %1$s</string>
   <string name="plugin_uninstalled">Plugin uninstalled</string>
   <string name="plugin_operation_failed">Operation failed: %s</string>
   <string name="plugin_state_enabled">Enabled</string>

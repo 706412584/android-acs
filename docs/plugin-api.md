@@ -46,6 +46,7 @@ interface IPlugin {
 | `native.code` | 执行原生机器码 |
 | `ide.environment.write` | 写 IDE 管理目录（SDK/NDK/缓存） |
 | `debugger.endpoints` | 读调试服务器端口与 token |
+| `ubuntu.services` | 在 Ubuntu（proot）环境执行命令、管理插件私有常驻服务（`IdeUbuntuService`） |
 
 越权调用由各 `Ide*ServiceImpl` 抛 `SecurityException`；路径由 `PluginPathAllowlist` /
 `PluginWorkingDirectory` 约束在项目根/白名单内。
@@ -67,7 +68,14 @@ interface IPlugin {
 `registerTemplate` / `unregisterTemplate`）、`IdeSnippetService`、`IdeLogService`、
 `IdeProjectManipulationService`、`IdeTooltipService`、`IdeUIService`（`openPluginScreen` 全屏插件页、
 `openEditorTab` 编辑器标签页内插件 Fragment）、`IdeEditorTabService`、
-`IdeSidebarService`、`IdeEnvironmentService`、`IdeThemeService`、`IdeFeatureFlagService`。
+`IdeSidebarService`、`IdeEnvironmentService`、`IdeThemeService`、`IdeFeatureFlagService`、
+`IdeUbuntuService`（需 `ubuntu.services`，`startService` 另需 `system.commands`：`runCommand` 在现有
+Ubuntu/proot 环境执行一次性命令，`startService`/`stopService`/`status`/`list`/`logs` 管理插件私有常驻
+服务；要求已安装 Ubuntu rootfs 且有打开的项目，工作目录必须在项目根内；服务 id 只在插件内有效，
+不写入全局 `services.json`/服务列表/AI 工具，不持久化、不自动重启；插件禁用或卸载时停止服务并取消
+进行中的命令（除 `isUbuntuReady` 外调用抛 `CancellationException`），卸载时删除
+`filesDir/ubuntu/plugin-services/<hash>/` 日志；日志为有界轮询读取；端口仅对 `127.0.0.1` 做占用/就绪
+探测，命令需自行 `--bind 127.0.0.1`；宿主同 UID，权限是声明式访问控制，不是沙箱）。
 
 工作区事件：`ProjectLifecycleListener`（`onProjectOpened/Closed`）、`FileSaveListener`
 （`onFileSaved`）——单后台线程按序回调，监听器在插件禁用/卸载时自动移除。
@@ -135,6 +143,7 @@ manifest 占位符 `${pluginVersion}` / `${pluginVcsRevision}` / `${pluginBuildT
   （`javap -public -s`，CI 在构建 `plugin-api` 后执行；变更时用 `--update` 更新
   `plugin-api/api/plugin-api.api` 并在 `PLUGIN_API_CHANGELOG.md` 记录）。
 - 示例插件：`samples/plugins/ai-echo-backend`、`ai-echo-tools`、`markdown-preview-plugin`、
-  `markdown-render-plugin`（后者演示 `FileOpenExtension` + `openEditorTab` 的编辑器标签内
-  Markdown 渲染预览，旧宿主回退 `openPluginScreen`；均只依赖 `plugin-api` 公共面，
+  `markdown-render-plugin`、`ubuntu-python-service-plugin`（后者演示 `IdeUbuntuService` 的
+  `runCommand` + `startService`/`status`/`logs`/`stopService`，在 Ubuntu 里起本地 Python HTTP 服务；
+  旧宿主会因未知权限 key 拒绝声明 `ubuntu.services` 的插件；均只依赖 `plugin-api` 公共面，
   `./gradlew assemblePlugin` 产出 `.cgp`）。

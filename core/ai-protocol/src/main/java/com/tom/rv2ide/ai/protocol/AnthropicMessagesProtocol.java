@@ -255,7 +255,13 @@ public final class AnthropicMessagesProtocol extends AbstractHttpModelProtocol {
             JSONObject message = event.optJSONObject("message");
             JSONObject usage = message == null ? null : message.optJSONObject("usage");
             if (usage != null) {
-                usageInputTokens[0] = Math.max(usageInputTokens[0], usage.optInt("input_tokens", 0));
+                // 与 cc-haha getTokenUsage 同口径：Anthropic 的 input_tokens 不含缓存命中/写入，
+                // 完整 prompt 规模 = input_tokens + cache_creation_input_tokens + cache_read_input_tokens。
+                // 少算缓存会让上下文占用（及压缩后用量基线）显著偏低。
+                int promptTokens = usage.optInt("input_tokens", 0)
+                        + usage.optInt("cache_creation_input_tokens", 0)
+                        + usage.optInt("cache_read_input_tokens", 0);
+                usageInputTokens[0] = Math.max(usageInputTokens[0], promptTokens);
             }
             return;
         }

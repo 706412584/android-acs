@@ -60,9 +60,9 @@ public final class GitHubActionsBuildTool extends BaseTool {
   /**
    * GitHub PAT 的提供者。
    *
-   * <p>用接口注入而非直接依赖 {@code CloudBuildTokenStore}：store 的构造需要
+   * <p>用接口注入而非直接依赖 {@code GitHubTokenStore}：store 需要
    * {@code Context}（且会做 keystore I/O），而工具层保持纯逻辑才可 JVM 单测。
-   * 两个云编译工具共用同一个提供者实例（装配处一次构造）。
+   * 六个 GitHub 工具（云编译 / issue / PR）共用同一个提供者实例（装配处一次构造）。
    */
   public interface TokenProvider {
     /** 当前 token；未配置时返回空串或 null。 */

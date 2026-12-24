@@ -25,6 +25,9 @@ import com.tom.rv2ide.proot.ProotLayout
 import com.tom.rv2ide.proot.RootfsArchive
 import com.tom.rv2ide.proot.RootfsInstaller
 import com.tom.rv2ide.proot.UbuntuBase
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -36,16 +39,13 @@ import java.net.URLEncoder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Locale
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
-import org.json.JSONObject
 
 /** 解析后的镜像引用（默认 Docker Hub 与 `library/` 命名空间）。 */
 data class ImageRef(
-    val registry: String,
-    val repository: String,
-    val tag: String,
-    val digest: String? = null,
+  val registry: String,
+  val repository: String,
+  val tag: String,
+  val digest: String? = null,
 ) {
   /** 用于 /manifests/<reference> 的标签或 digest。 */
   val reference: String
@@ -61,15 +61,19 @@ data class ImageRef(
 
 /** 镜像清单列表（manifest list / OCI index）中的一个描述符。 */
 data class OciManifestDescriptor(
-    val digest: String,
-    val mediaType: String = "",
-    val os: String = "",
-    val architecture: String = "",
-    val variant: String = "",
+  val digest: String,
+  val mediaType: String = "",
+  val os: String = "",
+  val architecture: String = "",
+  val variant: String = "",
 )
 
 /** `WWW-Authenticate: Bearer ...` 的解析结果。 */
-data class BearerChallenge(val realm: String, val service: String?, val scope: String?)
+data class BearerChallenge(
+  val realm: String,
+  val service: String?,
+  val scope: String?,
+)
 
 /**
  * 从 OCI/Docker Registry 拉取镜像并导入为 rootfs。
@@ -80,7 +84,6 @@ data class BearerChallenge(val realm: String, val service: String?, val scope: S
  * gzip 与未压缩 tar、OCI whiteout、权限与符号链接保留。
  */
 object OciImagePuller {
-
   private const val LABEL = "[OCI]"
   private const val CONNECT_TIMEOUT_MS = 20_000
   private const val READ_TIMEOUT_MS = 120_000
@@ -88,14 +91,14 @@ object OciImagePuller {
   private const val MIN_FREE_BYTES = 64L * 1024 * 1024
 
   private const val MANIFEST_ACCEPT =
-      "application/vnd.oci.image.index.v1+json," +
-          "application/vnd.docker.distribution.manifest.list.v2+json," +
-          "application/vnd.oci.image.manifest.v1+json," +
-          "application/vnd.docker.distribution.manifest.v2+json"
+    "application/vnd.oci.image.index.v1+json," +
+      "application/vnd.docker.distribution.manifest.list.v2+json," +
+      "application/vnd.oci.image.manifest.v1+json," +
+      "application/vnd.docker.distribution.manifest.v2+json"
 
   private const val SINGLE_MANIFEST_ACCEPT =
-      "application/vnd.oci.image.manifest.v1+json," +
-          "application/vnd.docker.distribution.manifest.v2+json"
+    "application/vnd.oci.image.manifest.v1+json," +
+      "application/vnd.docker.distribution.manifest.v2+json"
 
   private val DIGEST_SHA256 = Regex("^sha256:[0-9a-fA-F]{64}$")
   private val TAG_PATTERN = Regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
@@ -134,8 +137,8 @@ object OciImagePuller {
     if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
     val first = segments.first()
     val hasRegistry =
-        segments.size > 1 &&
-            (first.contains('.') || first.contains(':') || first.equals("localhost", true))
+      segments.size > 1 &&
+        (first.contains('.') || first.contains(':') || first.equals("localhost", true))
     val registryRaw: String
     var repository: String
     if (hasRegistry) {
@@ -149,10 +152,10 @@ object OciImagePuller {
     if (repository.split('/').any { it.isEmpty() || it == "." || it == ".." }) return null
     val lowerRegistry = registryRaw.lowercase(Locale.US)
     val registry =
-        when (lowerRegistry) {
-          "docker.io", "index.docker.io", "registry-1.docker.io" -> "docker.io"
-          else -> registryRaw
-        }
+      when (lowerRegistry) {
+        "docker.io", "index.docker.io", "registry-1.docker.io" -> "docker.io"
+        else -> registryRaw
+      }
     if (registry == "docker.io" && !repository.contains('/')) {
       repository = "library/$repository"
     }
@@ -213,13 +216,13 @@ object OciImagePuller {
         if (digest.isEmpty()) continue
         val platform = o.optJSONObject("platform")
         list +=
-            OciManifestDescriptor(
-                digest = digest,
-                mediaType = o.optString("mediaType", ""),
-                os = platform?.optString("os", "").orEmpty(),
-                architecture = platform?.optString("architecture", "").orEmpty(),
-                variant = platform?.optString("variant", "").orEmpty(),
-            )
+          OciManifestDescriptor(
+            digest = digest,
+            mediaType = o.optString("mediaType", ""),
+            os = platform?.optString("os", "").orEmpty(),
+            architecture = platform?.optString("architecture", "").orEmpty(),
+            variant = platform?.optString("variant", "").orEmpty(),
+          )
       }
       list
     } catch (_: Exception) {
@@ -229,16 +232,19 @@ object OciImagePuller {
 
   @JvmStatic
   fun ociArchitectureForAbi(abi: String): String =
-      when (abi.lowercase(Locale.US)) {
-        "arm64", "arm64-v8a", "aarch64" -> "arm64"
-        "armhf", "arm", "armeabi-v7a", "armv7" -> "arm"
-        "amd64", "x86_64" -> "amd64"
-        "386", "x86" -> "386"
-        else -> abi.lowercase(Locale.US)
-      }
+    when (abi.lowercase(Locale.US)) {
+      "arm64", "arm64-v8a", "aarch64" -> "arm64"
+      "armhf", "arm", "armeabi-v7a", "armv7" -> "arm"
+      "amd64", "x86_64" -> "amd64"
+      "386", "x86" -> "386"
+      else -> abi.lowercase(Locale.US)
+    }
 
   @JvmStatic
-  fun selectManifestPlatform(manifestListJson: String, abi: String): OciManifestDescriptor? {
+  fun selectManifestPlatform(
+    manifestListJson: String,
+    abi: String,
+  ): OciManifestDescriptor? {
     val manifests = parseManifestList(manifestListJson) ?: return null
     return selectManifestPlatform(manifests, abi)
   }
@@ -249,22 +255,22 @@ object OciImagePuller {
    */
   @JvmStatic
   fun selectManifestPlatform(
-      manifests: List<OciManifestDescriptor>,
-      abi: String,
+    manifests: List<OciManifestDescriptor>,
+    abi: String,
   ): OciManifestDescriptor? {
     val arch = ociArchitectureForAbi(abi)
     val matches =
-        manifests.filter {
-          (it.os.isBlank() || it.os.equals("linux", ignoreCase = true)) &&
-              it.architecture.equals(arch, ignoreCase = true)
-        }
+      manifests.filter {
+        (it.os.isBlank() || it.os.equals("linux", ignoreCase = true)) &&
+          it.architecture.equals(arch, ignoreCase = true)
+      }
     if (matches.isEmpty()) return null
     val preferredVariant =
-        when (arch) {
-          "arm64" -> "v8"
-          "arm" -> "v7"
-          else -> ""
-        }
+      when (arch) {
+        "arm64" -> "v8"
+        "arm" -> "v7"
+        else -> ""
+      }
     if (preferredVariant.isNotEmpty()) {
       matches.firstOrNull { it.variant.equals(preferredVariant, ignoreCase = true) }?.let {
         return it
@@ -282,7 +288,7 @@ object OciImagePuller {
     if (raw.isEmpty() || raw.indexOf('\u0000') >= 0) return null
     val normalized = raw.replace('\\', '/')
     val parts =
-        normalized.trimStart('/').split('/').filter { it.isNotEmpty() && it != "." }
+      normalized.trimStart('/').split('/').filter { it.isNotEmpty() && it != "." }
     if (parts.isEmpty()) return null
     if (parts.any { it == ".." }) return null
     return parts.joinToString("/")
@@ -295,17 +301,20 @@ object OciImagePuller {
    * @return 该条目是否被识别为 whiteout 并处理
    */
   @JvmStatic
-  fun applyWhiteout(stagingDir: File, entryName: String): Boolean {
+  fun applyWhiteout(
+    stagingDir: File,
+    entryName: String,
+  ): Boolean {
     val path = normalizeEntryPath(entryName) ?: return false
     val slash = path.lastIndexOf('/')
     val parentRel = if (slash >= 0) path.substring(0, slash) else ""
     val base = if (slash >= 0) path.substring(slash + 1) else path
     if (base != ".wh..wh..opq" && !base.startsWith(".wh.")) return false
     val baseCanon =
-        runCatching { stagingDir.canonicalFile.toPath() }.getOrNull() ?: return false
+      runCatching { stagingDir.canonicalFile.toPath() }.getOrNull() ?: return false
     val parentDir = if (parentRel.isEmpty()) stagingDir else File(stagingDir, parentRel)
     val parentCanon =
-        runCatching { parentDir.canonicalFile.toPath() }.getOrNull() ?: return false
+      runCatching { parentDir.canonicalFile.toPath() }.getOrNull() ?: return false
     if (!parentCanon.startsWith(baseCanon)) return false
     if (base == ".wh..wh..opq") {
       if (!parentDir.exists() && !Files.isSymbolicLink(parentDir.toPath())) return true
@@ -321,19 +330,20 @@ object OciImagePuller {
     }
     val target = File(parentDir, targetName)
     val targetParentCanon =
-        runCatching { target.parentFile?.canonicalFile?.toPath() }.getOrNull() ?: return false
+      runCatching { target.parentFile?.canonicalFile?.toPath() }.getOrNull() ?: return false
     if (!targetParentCanon.startsWith(baseCanon)) return false
     UbuntuFs.deleteTreeNoFollow(target)
     return true
   }
 
   @JvmStatic
-  fun applyWhiteouts(stagingDir: File, entryNames: List<String>): Int =
-      entryNames.count { applyWhiteout(stagingDir, it) }
+  fun applyWhiteouts(
+    stagingDir: File,
+    entryNames: List<String>,
+  ): Int = entryNames.count { applyWhiteout(stagingDir, it) }
 
   @JvmStatic
-  fun sha256Hex(bytes: ByteArray): String =
-      MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+  fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
   @JvmStatic
   fun sha256OfFile(file: File): String {
@@ -350,7 +360,10 @@ object OciImagePuller {
   }
 
   @JvmStatic
-  fun verifyDigest(bytes: ByteArray, digest: String): Boolean {
+  fun verifyDigest(
+    bytes: ByteArray,
+    digest: String,
+  ): Boolean {
     if (!digest.startsWith("sha256:")) return false
     val expected = digest.substringAfter("sha256:").lowercase(Locale.US)
     return expected.length == 64 && expected == sha256Hex(bytes)
@@ -366,10 +379,10 @@ object OciImagePuller {
   @JvmStatic
   @JvmOverloads
   fun pull(
-      context: Context,
-      imageRef: String,
-      targetRootfsName: String,
-      onOutput: (String) -> Unit = {},
+    context: Context,
+    imageRef: String,
+    targetRootfsName: String,
+    onOutput: (String) -> Unit = {},
   ): String? {
     val ref = parseImageRef(imageRef) ?: return "镜像引用格式无效：$imageRef"
     if (!UbuntuRootfsRegistry.isValidRootfsName(targetRootfsName)) {
@@ -386,19 +399,28 @@ object OciImagePuller {
       val entries = UbuntuRootfsRegistry.listIn(linuxDir)
       val targetDir = File(linuxDir, targetRootfsName)
       if (targetDir.exists() ||
-          entries.any {
-            it.id == targetRootfsName ||
-                File(it.path.ifBlank { File(linuxDir, it.id).absolutePath }).name == targetRootfsName
-          }) {
+        entries.any {
+          it.id == targetRootfsName ||
+            File(it.path.ifBlank { File(linuxDir, it.id).absolutePath }).name == targetRootfsName
+        }
+      ) {
         return "目标 rootfs 已存在：$targetRootfsName"
       }
       val running = LinuxContainer.activeRunCount
       if (running > 0) {
         return "有 $running 条命令正在 Ubuntu 环境里执行，请等它们结束后再导入。"
       }
-      val services = com.tom.rv2ide.ubuntu.UbuntuServiceManager.runningCount()
+      val services =
+        com.tom.rv2ide.ubuntu.UbuntuServiceManager
+          .runningCount()
       if (services > 0) {
         return "有 $services 个 Ubuntu 服务正在运行，请先停止服务后再导入。"
+      }
+      val pluginServices =
+        com.tom.rv2ide.ubuntu.PluginUbuntuServiceRegistry
+          .runningCount()
+      if (pluginServices > 0) {
+        return "有 $pluginServices 个 Ubuntu 插件服务正在运行，请先在插件中停止服务或禁用相关插件后再导入。"
       }
       linuxDir.mkdirs()
       val free = UbuntuFs.freeSpace(linuxDir)
@@ -409,8 +431,8 @@ object OciImagePuller {
         return "存储空间超过配额，请先清理或调整配额后再导入镜像。"
       }
       val abi =
-          LinuxContainer(appContext, null, targetRootfsName, UbuntuRuntimeOptions.noSeccomp(appContext))
-              .ubuntuAbi
+        LinuxContainer(appContext, null, targetRootfsName, UbuntuRuntimeOptions.noSeccomp(appContext))
+          .ubuntuAbi
       val nano = System.nanoTime()
       val staging = File(linuxDir, ".oci-staging-$targetRootfsName-$nano")
       val tmpDir = File(linuxDir, ".oci-tmp-$targetRootfsName-$nano")
@@ -425,12 +447,13 @@ object OciImagePuller {
         if (manifestJson.has("manifests")) {
           onOutput("$LABEL 解析多架构清单…")
           val descriptor =
-              selectManifestPlatform(String(manifestBytes, Charsets.UTF_8), abi)
-                  ?: return "镜像 $imageRef 不支持当前架构：$abi"
+            selectManifestPlatform(String(manifestBytes, Charsets.UTF_8), abi)
+              ?: return "镜像 $imageRef 不支持当前架构：$abi"
           onOutput(
-              "$LABEL 选中平台 ${descriptor.os}/${descriptor.architecture}" +
-                  (if (descriptor.variant.isNotBlank()) "/${descriptor.variant}" else "") +
-                  "：${descriptor.digest.take(19)}…")
+            "$LABEL 选中平台 ${descriptor.os}/${descriptor.architecture}" +
+              (if (descriptor.variant.isNotBlank()) "/${descriptor.variant}" else "") +
+              "：${descriptor.digest.take(19)}…",
+          )
           manifestBytes = client.getManifestBytes(descriptor.digest, SINGLE_MANIFEST_ACCEPT)
           if (!descriptor.digest.startsWith("sha256:")) {
             return "不支持的镜像清单摘要算法：${descriptor.digest}"
@@ -481,32 +504,32 @@ object OciImagePuller {
         }
         val detected = UbuntuRootfsRegistry.detectDistroVersion(staging)
         val markerContent =
-            detected.second.takeIf { it.isNotBlank() && it != "unknown" } ?: UbuntuBase.VERSION
+          detected.second.takeIf { it.isNotBlank() && it != "unknown" } ?: UbuntuBase.VERSION
         runCatching { File(staging, ProotLayout.MARKER).writeText(markerContent) }
         onOutput("$LABEL 打包并安装到 $targetRootfsName…")
         RootfsArchive.pack(staging, archive, null)
         if (!archive.isFile || archive.length() <= 0L) return "打包 rootfs 失败。"
         val targetContainer =
-            LinuxContainer(appContext, null, targetRootfsName, UbuntuRuntimeOptions.noSeccomp(appContext))
+          LinuxContainer(appContext, null, targetRootfsName, UbuntuRuntimeOptions.noSeccomp(appContext))
         val error =
-            RootfsInstaller(targetContainer).installFromArchive(archive, null, { status ->
-              onOutput("$LABEL $status")
-            }, false)
+          RootfsInstaller(targetContainer).installFromArchive(archive, null, { status ->
+            onOutput("$LABEL $status")
+          }, false)
         if (error != null) return "安装失败：$error"
         if (!File(targetDir, ProotLayout.MARKER).isFile) {
           runCatching { File(targetDir, ProotLayout.MARKER).writeText(markerContent) }
         }
         val entry =
-            RootfsEntry(
-                id = targetRootfsName,
-                name = targetRootfsName,
-                distro = detected.first,
-                version = detected.second,
-                path = targetDir.absolutePath,
-                source = "oci:$imageRef",
-                createdAt = System.currentTimeMillis(),
-                marker = ProotLayout.MARKER,
-            )
+          RootfsEntry(
+            id = targetRootfsName,
+            name = targetRootfsName,
+            distro = detected.first,
+            version = detected.second,
+            path = targetDir.absolutePath,
+            source = "oci:$imageRef",
+            createdAt = System.currentTimeMillis(),
+            marker = ProotLayout.MARKER,
+          )
         if (!UbuntuRootfsRegistry.upsertIn(linuxDir, entry)) {
           return "注册 rootfs 失败。"
         }
@@ -526,12 +549,15 @@ object OciImagePuller {
     }
   }
 
-  private fun parseJsonObject(bytes: ByteArray): JSONObject? =
-      runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
+  private fun parseJsonObject(bytes: ByteArray): JSONObject? = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
 
   // ---------- 层解压 ----------
 
-  private fun extractLayer(layerFile: File, dest: File, ops: FileOps) {
+  private fun extractLayer(
+    layerFile: File,
+    dest: File,
+    ops: FileOps,
+  ) {
     val raw = BufferedInputStream(layerFile.inputStream(), BUFFER_SIZE)
     raw.mark(4)
     val b1 = raw.read()
@@ -569,6 +595,7 @@ object OciImagePuller {
             target.mkdirs()
             pendingDirModes += target to (entry.mode or 0b111_000_000)
           }
+
           entry.isSymbolicLink -> {
             ensureParent(target)
             UbuntuFs.deleteTreeNoFollow(target)
@@ -578,6 +605,7 @@ object OciImagePuller {
               pendingLinks += target to entry.linkName
             }
           }
+
           entry.isLink -> {
             ensureParent(target)
             UbuntuFs.deleteTreeNoFollow(target)
@@ -594,6 +622,7 @@ object OciImagePuller {
               pendingHardlinks += target to entry.linkName
             }
           }
+
           else -> {
             ensureParent(target)
             UbuntuFs.deleteTreeNoFollow(target)
@@ -632,13 +661,16 @@ object OciImagePuller {
     // 符号链接创建失败时的降级：复制目标文件内容
     for ((link, linkName) in pendingLinks) {
       val targetRel =
-          if (linkName.startsWith("/")) {
-            normalizeEntryPath(linkName)
-          } else {
-            val parentRel =
-                link.parentFile?.toRelativeString(dest)?.replace('\\', '/')?.takeIf { it != "." }
-            normalizeEntryPath((if (parentRel != null) "$parentRel/" else "") + linkName)
-          }
+        if (linkName.startsWith("/")) {
+          normalizeEntryPath(linkName)
+        } else {
+          val parentRel =
+            link.parentFile
+              ?.toRelativeString(dest)
+              ?.replace('\\', '/')
+              ?.takeIf { it != "." }
+          normalizeEntryPath((if (parentRel != null) "$parentRel/" else "") + linkName)
+        }
       val src = targetRel?.let { resolveSafe(dest, it) }
       if (src != null && src.isFile && src.length() > 0L) {
         UbuntuFs.deleteTreeNoFollow(link)
@@ -656,7 +688,10 @@ object OciImagePuller {
    * 把已归一化的相对路径解析到 [base] 内；解析过程中已存在的符号链接父目录会先解析，
    * 若逃出 [base] 则返回 null。目标本身是符号链接时不做解析（以便替换链接本身）。
    */
-  private fun resolveSafe(base: File, relative: String): File? {
+  private fun resolveSafe(
+    base: File,
+    relative: String,
+  ): File? {
     val parts = relative.split('/').filter { it.isNotEmpty() }
     if (parts.isEmpty()) return null
     return try {
@@ -680,7 +715,11 @@ object OciImagePuller {
     }
   }
 
-  private fun applyMode(file: File, mode: Int, ops: FileOps) {
+  private fun applyMode(
+    file: File,
+    mode: Int,
+    ops: FileOps,
+  ) {
     try {
       ops.chmod(file, mode and 0b111_111_111)
     } catch (_: IOException) {
@@ -693,34 +732,37 @@ object OciImagePuller {
   // ---------- HTTP Registry 客户端 ----------
 
   private class RegistryClient(
-      private val registry: String,
-      private val repository: String,
+    private val registry: String,
+    private val repository: String,
   ) {
     private val host: String =
-        if (registry == "docker.io") "registry-1.docker.io" else registry
+      if (registry == "docker.io") "registry-1.docker.io" else registry
     private val scheme: String =
-        run {
-          val hostOnly = host.substringBefore(':')
-          if (hostOnly == "localhost" ||
-              hostOnly == "127.0.0.1" ||
-              hostOnly == "10.0.2.2") {
-            "http"
-          } else {
-            "https"
-          }
+      run {
+        val hostOnly = host.substringBefore(':')
+        if (hostOnly == "localhost" ||
+          hostOnly == "127.0.0.1" ||
+          hostOnly == "10.0.2.2"
+        ) {
+          "http"
+        } else {
+          "https"
         }
+      }
     private val baseUrl: String = "$scheme://$host"
     private var token: String? = null
 
-    fun getManifestBytes(reference: String, accept: String): ByteArray {
+    fun getManifestBytes(
+      reference: String,
+      accept: String,
+    ): ByteArray {
       val url = "$baseUrl/v2/$repository/manifests/$reference"
       val conn = getWithAuth(url, accept)
       try {
         val code = conn.responseCode
         if (code !in 200..299) {
           val err = errorBody(conn)
-          throw IOException(
-              "获取镜像清单失败：HTTP $code（$reference）" + if (err.isNotBlank()) "：${err.take(200)}" else "")
+          throw IOException("获取镜像清单失败：HTTP $code（$reference）" + if (err.isNotBlank()) "：${err.take(200)}" else "")
         }
         return conn.inputStream.use { it.readBytes() }
       } finally {
@@ -728,7 +770,11 @@ object OciImagePuller {
       }
     }
 
-    fun downloadBlob(digest: String, dest: File, onProgress: (Long, Long) -> Unit) {
+    fun downloadBlob(
+      digest: String,
+      dest: File,
+      onProgress: (Long, Long) -> Unit,
+    ) {
       val url = "$baseUrl/v2/$repository/blobs/$digest"
       val conn = getWithAuth(url, null)
       try {
@@ -767,10 +813,10 @@ object OciImagePuller {
         val code = conn.responseCode
         if (code == 401) {
           val challenge =
-              OciImagePuller.parseBearerChallenge(conn.getHeaderField("WWW-Authenticate"))
+            OciImagePuller.parseBearerChallenge(conn.getHeaderField("WWW-Authenticate"))
           if (challenge != null) {
             val scope =
-                challenge.scope?.takeIf { it.isNotBlank() } ?: "repository:$repository:pull"
+              challenge.scope?.takeIf { it.isNotBlank() } ?: "repository:$repository:pull"
             token = fetchToken(challenge.realm, challenge.service, scope)
           }
         }
@@ -779,7 +825,10 @@ object OciImagePuller {
       }
     }
 
-    private fun getWithAuth(url: String, accept: String?): HttpURLConnection {
+    private fun getWithAuth(
+      url: String,
+      accept: String?,
+    ): HttpURLConnection {
       ensureAuth()
       var conn = open(url, token, accept)
       if (conn.responseCode == 401) {
@@ -800,24 +849,29 @@ object OciImagePuller {
       return conn
     }
 
-    private fun fetchToken(realm: String, service: String?, scope: String): String {
+    private fun fetchToken(
+      realm: String,
+      service: String?,
+      scope: String,
+    ): String {
       val glue = if (realm.contains('?')) "&" else "?"
-      val query = buildString {
-        if (!service.isNullOrBlank()) {
-          append("service=").append(URLEncoder.encode(service, "UTF-8")).append("&")
+      val query =
+        buildString {
+          if (!service.isNullOrBlank()) {
+            append("service=").append(URLEncoder.encode(service, "UTF-8")).append("&")
+          }
+          append("scope=").append(URLEncoder.encode(scope, "UTF-8"))
         }
-        append("scope=").append(URLEncoder.encode(scope, "UTF-8"))
-      }
       val conn = open(realm + glue + query, null, "application/json")
       try {
         val code = conn.responseCode
         if (code !in 200..299) throw IOException("获取仓库令牌失败：HTTP $code")
         val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         val json =
-            runCatching { JSONObject(body) }.getOrNull()
-                ?: throw IOException("仓库令牌响应不是有效的 JSON")
+          runCatching { JSONObject(body) }.getOrNull()
+            ?: throw IOException("仓库令牌响应不是有效的 JSON")
         val value =
-            json.optString("token", "").ifEmpty { json.optString("access_token", "") }
+          json.optString("token", "").ifEmpty { json.optString("access_token", "") }
         if (value.isEmpty()) throw IOException("仓库令牌响应缺少 token")
         return value
       } finally {
@@ -825,7 +879,11 @@ object OciImagePuller {
       }
     }
 
-    private fun open(url: String, bearer: String?, accept: String?): HttpURLConnection {
+    private fun open(
+      url: String,
+      bearer: String?,
+      accept: String?,
+    ): HttpURLConnection {
       var current = URL(url)
       var redirects = 0
       while (true) {
@@ -835,8 +893,9 @@ object OciImagePuller {
         conn.instanceFollowRedirects = false
         conn.setRequestProperty("User-Agent", UbuntuBase.USER_AGENT)
         if (bearer != null &&
-            !bearer.isBlank() &&
-            current.host.equals(host, ignoreCase = true)) {
+          !bearer.isBlank() &&
+          current.host.equals(host, ignoreCase = true)
+        ) {
           conn.setRequestProperty("Authorization", "Bearer $bearer")
         }
         if (!accept.isNullOrBlank()) conn.setRequestProperty("Accept", accept)
@@ -856,9 +915,9 @@ object OciImagePuller {
     }
 
     private fun errorBody(conn: HttpURLConnection): String =
-        runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }
-            .getOrNull()
-            ?.trim()
-            .orEmpty()
+      runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }
+        .getOrNull()
+        ?.trim()
+        .orEmpty()
   }
 }

@@ -29,6 +29,8 @@ android {
 dependencies {
   implementation(projects.core.documentation)
   implementation(projects.core.common)
+  implementation(projects.core.resources)
+  implementation(libs.common.kotlin.coroutines.android)
   implementation(projects.logging.logger)
   testImplementation(libs.tests.junit)
   testImplementation(libs.org.json)

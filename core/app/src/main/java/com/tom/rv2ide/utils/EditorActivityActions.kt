@@ -25,8 +25,8 @@ import com.tom.rv2ide.actions.build.CloudBuildAction
 import com.tom.rv2ide.actions.build.PluginBuildActionItem
 import com.tom.rv2ide.actions.build.ProjectSyncAction
 import com.tom.rv2ide.actions.build.QuickRunWithCancellationAction
-import com.tom.rv2ide.actions.build.SlimBuildAction
 import com.tom.rv2ide.actions.build.RunTasksAction
+import com.tom.rv2ide.actions.build.SlimBuildAction
 import com.tom.rv2ide.actions.editor.CopyAction
 import com.tom.rv2ide.actions.editor.CutAction
 import com.tom.rv2ide.actions.editor.ExpandSelectionAction
@@ -34,14 +34,14 @@ import com.tom.rv2ide.actions.editor.ExtractAction
 import com.tom.rv2ide.actions.editor.LongSelectAction
 import com.tom.rv2ide.actions.editor.PasteAction
 import com.tom.rv2ide.actions.editor.SelectAllAction
+import com.tom.rv2ide.actions.etc.ColorSchemeMenu
 import com.tom.rv2ide.actions.etc.DisconnectLogSendersAction
 import com.tom.rv2ide.actions.etc.FindActionMenu
-import com.tom.rv2ide.actions.etc.ColorSchemeMenu
 import com.tom.rv2ide.actions.etc.IdeConfigurationsAction
-import com.tom.rv2ide.actions.etc.TextActionMenuAction
 import com.tom.rv2ide.actions.etc.LaunchAppAction
 import com.tom.rv2ide.actions.etc.PreviewLayoutAction
 import com.tom.rv2ide.actions.etc.ReloadColorSchemesAction
+import com.tom.rv2ide.actions.etc.TextActionMenuAction
 import com.tom.rv2ide.actions.file.CloseAllFilesAction
 import com.tom.rv2ide.actions.file.CloseFileAction
 import com.tom.rv2ide.actions.file.CloseOtherFilesAction
@@ -51,10 +51,11 @@ import com.tom.rv2ide.actions.file.SaveFileAction
 import com.tom.rv2ide.actions.filetree.CopyPathAction
 import com.tom.rv2ide.actions.filetree.CreateFileLinkAction
 import com.tom.rv2ide.actions.filetree.DeleteAction
+import com.tom.rv2ide.actions.filetree.InstallFileAction
 import com.tom.rv2ide.actions.filetree.NewFileAction
 import com.tom.rv2ide.actions.filetree.NewFolderAction
-import com.tom.rv2ide.actions.filetree.OpenWithAction
 import com.tom.rv2ide.actions.filetree.OpenUbuntuTerminalAction
+import com.tom.rv2ide.actions.filetree.OpenWithAction
 import com.tom.rv2ide.actions.filetree.RenameAction
 import com.tom.rv2ide.actions.filetree.ViewNativeAssemblyAction
 import com.tom.rv2ide.actions.text.RedoAction
@@ -66,9 +67,7 @@ import com.tom.rv2ide.actions.text.UndoAction
  * @author Akash Yadav
  */
 class EditorActivityActions {
-
   companion object {
-
     @JvmStatic
     fun register(context: Context) {
       clear()
@@ -80,12 +79,16 @@ class EditorActivityActions {
       registry.registerAction(RedoAction(context, order++))
       registry.registerAction(QuickRunWithCancellationAction(context, order++))
       // 02 Quick Build：闪电按钮（实验门控，默认关闭；关闭时不注册，工具栏不出现）。
-      if (com.tom.rv2ide.quickbuild.QuickBuildGate.isEnabled()) {
+      if (com.tom.rv2ide.quickbuild.QuickBuildGate
+          .isEnabled()
+      ) {
         registry.registerAction(
-            com.tom.rv2ide.actions.build.QuickBuildAction(context, order++))
+          com.tom.rv2ide.actions.build
+            .QuickBuildAction(context, order++),
+        )
       }
       registry.registerAction(ColorSchemeMenu(context, order++))
-      
+
       registry.registerAction(RunTasksAction(context, order++))
       registry.registerAction(TextActionMenuAction(context, order++))
       registry.registerAction(SaveFileAction(context, order++))
@@ -96,7 +99,7 @@ class EditorActivityActions {
       registry.registerAction(CloudBuildAction(context, order++))
       // 精简打包紧跟云编译：同属「打包」动作，区别是它在本地按次启用 R8。
       registry.registerAction(SlimBuildAction(context, order++))
-      
+
       // registry.registerAction(ReloadColorSchemesAction(context, order++))
       registry.registerAction(DisconnectLogSendersAction(context, order++))
       registry.registerAction(LaunchAppAction(context, order++))
@@ -126,6 +129,7 @@ class EditorActivityActions {
       registry.registerAction(CopyPathAction(context, order++))
       registry.registerAction(CreateFileLinkAction(context, order++))
       registry.registerAction(DeleteAction(context, order++))
+      registry.registerAction(InstallFileAction(context, order++))
       registry.registerAction(NewFileAction(context, order++))
       registry.registerAction(NewFolderAction(context, order++))
       registry.registerAction(OpenWithAction(context, order++))
@@ -150,11 +154,17 @@ class EditorActivityActions {
     @JvmStatic
     fun refreshPluginBuildActions(context: Context) {
       val registry = ActionsRegistry.getInstance()
-      registry.getActions(EDITOR_TOOLBAR).keys
-          .filter { it.startsWith(PLUGIN_BUILD_ACTION_PREFIX) }
-          .forEach { id -> registry.unregisterAction(id) }
+      registry
+        .getActions(EDITOR_TOOLBAR)
+        .keys
+        .filter { it.startsWith(PLUGIN_BUILD_ACTION_PREFIX) }
+        .forEach { id -> registry.unregisterAction(id) }
       val nextOrder =
-          registry.getActions(EDITOR_TOOLBAR).values.maxOfOrNull { it.order }?.plus(1) ?: 0
+        registry
+          .getActions(EDITOR_TOOLBAR)
+          .values
+          .maxOfOrNull { it.order }
+          ?.plus(1) ?: 0
       registerPluginBuildActions(context, registry, nextOrder)
     }
 
@@ -166,24 +176,24 @@ class EditorActivityActions {
      */
     @JvmStatic
     private fun registerPluginBuildActions(
-        context: Context,
-        registry: ActionsRegistry,
-        startOrder: Int,
+      context: Context,
+      registry: ActionsRegistry,
+      startOrder: Int,
     ): Int {
       var order = startOrder
       org.appdevforall.codeonthego.plugins.manager.build.PluginBuildActionManager
-          .getInstance()
-          .getAllBuildActions()
-          .forEach { registered ->
-            runCatching { registry.registerAction(PluginBuildActionItem(context, registered, order++)) }
-                .onFailure { e ->
-                  android.util.Log.w(
-                      "plugin_debug",
-                      "Failed to register build action: ${registered.action.id}",
-                      e,
-                  )
-                }
-          }
+        .getInstance()
+        .getAllBuildActions()
+        .forEach { registered ->
+          runCatching { registry.registerAction(PluginBuildActionItem(context, registered, order++)) }
+            .onFailure { e ->
+              android.util.Log.w(
+                "plugin_debug",
+                "Failed to register build action: ${registered.action.id}",
+                e,
+              )
+            }
+        }
       return order
     }
   }

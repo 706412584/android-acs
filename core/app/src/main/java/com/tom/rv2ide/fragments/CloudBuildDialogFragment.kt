@@ -26,18 +26,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
+import android.widget.LinearLayout
 import androidx.core.view.WindowInsetsCompat.Type.navigationBars
 import androidx.core.view.WindowInsetsCompat.Type.statusBars
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
-import android.view.Gravity
-import android.widget.LinearLayout
 import androidx.transition.TransitionManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -49,7 +49,6 @@ import com.google.android.material.textview.MaterialTextView
 import com.google.android.material.transition.MaterialSharedAxis
 import com.tom.rv2ide.R
 import com.tom.rv2ide.cloudbuild.CloudBuildService
-import com.tom.rv2ide.cloudbuild.CloudBuildTokenStore
 import com.tom.rv2ide.cloudbuild.CloudBuildUiLogic
 import com.tom.rv2ide.cloudbuild.GitHubActionsClient
 import com.tom.rv2ide.cloudbuild.GitHubApiException
@@ -57,11 +56,11 @@ import com.tom.rv2ide.cloudbuild.WorkflowArtifact
 import com.tom.rv2ide.cloudbuild.WorkflowRun
 import com.tom.rv2ide.cloudbuild.WorkflowRunPoller
 import com.tom.rv2ide.databinding.LayoutCloudBuildDialogBinding
+import com.tom.rv2ide.github.GitHubTokenStore
 import com.tom.rv2ide.projects.IProjectManager
 import com.tom.rv2ide.utils.doOnApplyWindowInsets
 import com.tom.rv2ide.utils.flashError
 import com.tom.rv2ide.utils.flashSuccess
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +70,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 云编译底部表单：识别仓库 → 选择 workflow / 分支 → 一键触发 → 看 job 进度 → 看失败原因 / 产物。
@@ -94,9 +94,7 @@ import kotlinx.coroutines.withContext
  * 避免用户把「停止跟踪」当成「取消构建」。
  */
 class CloudBuildDialogFragment : BottomSheetDialogFragment() {
-
   private lateinit var binding: LayoutCloudBuildDialogBinding
-  private lateinit var tokenStore: CloudBuildTokenStore
 
   /** 轮询任务；关闭表单 / 点「停止跟踪」时取消，确保不留后台轮询。 */
   private var trackingJob: Job? = null
@@ -152,7 +150,6 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   private var cancelRequested = false
 
   companion object {
-
     const val TAG = "cloud_build_dialog"
 
     /**
@@ -173,40 +170,42 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
   override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
     val dialog =
-        object : BottomSheetDialog(requireContext(), theme) {
-          override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            findViewById<View>(com.google.android.material.R.id.container)?.apply {
-              doOnApplyWindowInsets { view, insets, _, margins ->
-                insets.getInsets(statusBars() or navigationBars()).apply {
-                  view.updateLayoutParams<MarginLayoutParams> {
-                    updateMargins(top = margins.top + top)
-                  }
-                  binding.scroll.updatePadding(bottom = bottom)
+      object : BottomSheetDialog(requireContext(), theme) {
+        override fun onAttachedToWindow() {
+          super.onAttachedToWindow()
+          findViewById<View>(com.google.android.material.R.id.container)?.apply {
+            doOnApplyWindowInsets { view, insets, _, margins ->
+              insets.getInsets(statusBars() or navigationBars()).apply {
+                view.updateLayoutParams<MarginLayoutParams> {
+                  updateMargins(top = margins.top + top)
                 }
+                binding.scroll.updatePadding(bottom = bottom)
               }
             }
           }
         }
-    com.tom.rv2ide.services.AssistantOverlayService.suppressWhileShown(
-        dialog, this, "cloud-build")
+      }
+    com.tom.rv2ide.services.AssistantOverlayService
+      .suppressWhileShown(dialog, this, "cloud-build")
     // 与 RunTasksDialogFragment 一致：占据 70% 屏高，进度列表才有足够空间。
     dialog.behavior.peekHeight = (getWindowHeight() * 0.7).toInt()
     return dialog
   }
 
   override fun onCreateView(
-      inflater: LayoutInflater,
-      container: ViewGroup?,
-      savedInstanceState: Bundle?,
+    inflater: LayoutInflater,
+    container: ViewGroup?,
+    savedInstanceState: Bundle?,
   ): View {
     binding = LayoutCloudBuildDialogBinding.inflate(inflater, container, false)
     return binding.root
   }
 
-  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+  override fun onViewCreated(
+    view: View,
+    savedInstanceState: Bundle?,
+  ) {
     super.onViewCreated(view, savedInstanceState)
-    tokenStore = CloudBuildTokenStore(requireContext())
 
     binding.close.setOnClickListener { dismiss() }
     binding.errorRetry.setOnClickListener { startDetection() }
@@ -266,9 +265,9 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         // 建仓需要 token（创建仓库是写操作）。没 token 时只提示配置 token——
         // 露出一个点下去必然失败的按钮比不露更糟。
         showError(
-            buildNoRepoMessage(projectDir),
-            showTokenEntry = !tokenStore.hasToken(),
-            showCreateRepo = tokenStore.hasToken(),
+          buildNoRepoMessage(projectDir),
+          showTokenEntry = !GitHubTokenStore.hasToken(requireContext()),
+          showCreateRepo = GitHubTokenStore.hasToken(requireContext()),
         )
         return@launch
       }
@@ -277,7 +276,7 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
       detectedRepo = slug.repo
       binding.branchInput.setText(branch.orEmpty())
 
-      val token = tokenStore.getToken()
+      val token = GitHubTokenStore.token(requireContext()).orEmpty()
       val svc = CloudBuildService(token, slug.owner, slug.repo)
       service = svc
 
@@ -315,7 +314,7 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     }
     // 无 token 访问私有仓库时 GitHub 返回 404（不泄露仓库存在性），
     // 这种 404 同样是「配 token 才能解决」。
-    return t.isAuthProblem || (t.isNotFound && !tokenStore.hasToken())
+    return t.isAuthProblem || (t.isNotFound && !GitHubTokenStore.hasToken(requireContext()))
   }
 
   /**
@@ -354,18 +353,26 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
   private fun startBuild() {
     val svc = service ?: return
-    if (!tokenStore.hasToken()) {
+    if (!GitHubTokenStore.hasToken(requireContext())) {
       // 触发 workflow 必须要 token（dispatch 是写操作），这里不放行。
       showTokenDialog()
       return
     }
 
-    val workflow = binding.workflowInput.text?.toString()?.trim().orEmpty()
+    val workflow =
+      binding.workflowInput.text
+        ?.toString()
+        ?.trim()
+        .orEmpty()
     if (workflow.isEmpty()) {
       flashError(getString(R.string.cloud_build_select_workflow))
       return
     }
-    val branch = binding.branchInput.text?.toString()?.trim().orEmpty()
+    val branch =
+      binding.branchInput.text
+        ?.toString()
+        ?.trim()
+        .orEmpty()
     if (branch.isEmpty()) {
       flashError(getString(R.string.cloud_build_input_branch))
       return
@@ -382,9 +389,9 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         // 会在取消时中断线程，Thread.sleep 立即抛出，真正停掉等待。
         val inputs = buildDispatchInputs()
         val handle =
-            runInterruptible(Dispatchers.IO) {
-              svc.triggerAndAwaitRun(workflow, branch, inputs)
-            }
+          runInterruptible(Dispatchers.IO) {
+            svc.triggerAndAwaitRun(workflow, branch, inputs)
+          }
         // 挂起点之后先查活跃性：用户可能在等待期间关掉了表单。
         if (!isActive) {
           return@launch
@@ -410,44 +417,48 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   // 流程：轮询进度
   // ---------------------------------------------------------------------------
 
-  private fun startTracking(runId: Long, workflow: String, branch: String) {
+  private fun startTracking(
+    runId: Long,
+    workflow: String,
+    branch: String,
+  ) {
     trackingJob?.cancel()
     val svc = service ?: return
 
     trackingJob =
-        viewLifecycleOwner.lifecycleScope.launch {
-          while (isActive) {
-            try {
-              // runInterruptible：取消时中断进行中的网络读，不留悬挂连接。
-              val snapshot =
-                  runInterruptible(Dispatchers.IO) { svc.poll(runId, workflow, branch) }
-              if (snapshot != null) {
-                renderSnapshot(snapshot)
-                if (snapshot.isFinished) {
-                  // 终态：拉失败日志或产物，然后退出轮询循环。
-                  onRunFinished(snapshot)
-                  return@launch
-                }
-              }
-            } catch (t: Throwable) {
-              if (t is CancellationException) {
-                throw t
-              }
-              // runInterruptible 中断网络读时抛的是 InterruptedIOException（不是
-              // CancellationException），协程被取消时它会走到这里——此时 fragment
-              // 已 detach，触碰 UI 会抛「not attached to a context」崩溃（实测）。
-              // 因此先查协程是否仍活跃，被取消即静默退出，不做任何 UI 操作。
-              if (!isActive) {
+      viewLifecycleOwner.lifecycleScope.launch {
+        while (isActive) {
+          try {
+            // runInterruptible：取消时中断进行中的网络读，不留悬挂连接。
+            val snapshot =
+              runInterruptible(Dispatchers.IO) { svc.poll(runId, workflow, branch) }
+            if (snapshot != null) {
+              renderSnapshot(snapshot)
+              if (snapshot.isFinished) {
+                // 终态：拉失败日志或产物，然后退出轮询循环。
+                onRunFinished(snapshot)
                 return@launch
               }
-              // 轮询失败不终止跟踪：网络抖动一次就放弃会让用户以为构建丢了。
-              // 但要在界面上如实显示，而不是静默重试。
-              binding.runStatus.text =
-                  getString(R.string.cloud_build_poll_failed, CloudBuildUiLogic.errorMessage(t))
             }
-            delay(POLL_INTERVAL_MS)
+          } catch (t: Throwable) {
+            if (t is CancellationException) {
+              throw t
+            }
+            // runInterruptible 中断网络读时抛的是 InterruptedIOException（不是
+            // CancellationException），协程被取消时它会走到这里——此时 fragment
+            // 已 detach，触碰 UI 会抛「not attached to a context」崩溃（实测）。
+            // 因此先查协程是否仍活跃，被取消即静默退出，不做任何 UI 操作。
+            if (!isActive) {
+              return@launch
+            }
+            // 轮询失败不终止跟踪：网络抖动一次就放弃会让用户以为构建丢了。
+            // 但要在界面上如实显示，而不是静默重试。
+            binding.runStatus.text =
+              getString(R.string.cloud_build_poll_failed, CloudBuildUiLogic.errorMessage(t))
           }
+          delay(POLL_INTERVAL_MS)
         }
+      }
   }
 
   /** 用户主动停止跟踪：停止轮询但展示当前已知状态（构建仍在 GitHub 上继续跑）。 */
@@ -484,11 +495,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
       return
     }
     MaterialAlertDialogBuilder(requireContext())
-        .setTitle(R.string.cloud_build_cancel_confirm_title)
-        .setMessage(R.string.cloud_build_cancel_confirm_message)
-        .setPositiveButton(R.string.cloud_build_cancel_confirm_yes) { _, _ -> cancelBuild(run.id) }
-        .setNegativeButton(R.string.cloud_build_cancel_confirm_no, null)
-        .show()
+      .setTitle(R.string.cloud_build_cancel_confirm_title)
+      .setMessage(R.string.cloud_build_cancel_confirm_message)
+      .setPositiveButton(R.string.cloud_build_cancel_confirm_yes) { _, _ -> cancelBuild(run.id) }
+      .setNegativeButton(R.string.cloud_build_cancel_confirm_no, null)
+      .show()
   }
 
   private fun cancelBuild(runId: Long) {
@@ -509,8 +520,16 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         // 若此前已「停止跟踪」，轮询已停——重启它来观察取消结果，否则状态会
         // 永远停在「已请求取消」（取消是异步的，只能靠轮询等到终态）。
         if (trackingJob?.isActive != true) {
-          val workflow = binding.workflowInput.text?.toString()?.trim().orEmpty()
-          val branch = binding.branchInput.text?.toString()?.trim().orEmpty()
+          val workflow =
+            binding.workflowInput.text
+              ?.toString()
+              ?.trim()
+              .orEmpty()
+          val branch =
+            binding.branchInput.text
+              ?.toString()
+              ?.trim()
+              .orEmpty()
           startTracking(runId, workflow, branch)
         }
         // 不在这里停轮询：状态变化（completed / cancelled）由既有轮询观察，
@@ -570,7 +589,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
    */
   private fun loadHistory() {
     val svc = service ?: return
-    val workflow = binding.workflowInput.text?.toString()?.trim().orEmpty()
+    val workflow =
+      binding.workflowInput.text
+        ?.toString()
+        ?.trim()
+        .orEmpty()
 
     binding.historyLoading.visibility = View.VISIBLE
     binding.historyError.visibility = View.GONE
@@ -578,27 +601,27 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
     viewLifecycleOwner.lifecycleScope.launch {
       val runs =
-          try {
-            runInterruptible(Dispatchers.IO) {
-              svc.listRuns(workflow.ifEmpty { null }, null, HISTORY_LIMIT)
-            }
-          } catch (t: Throwable) {
-            if (t is CancellationException) {
-              throw t
-            }
-            // 同 startTracking：取消中断抛的 InterruptedIOException 绕过取消重抛。
-            if (!isActive) {
-              return@launch
-            }
-            binding.historyLoading.visibility = View.GONE
-            binding.historyRefresh.isEnabled = true
-            // 失败信息留在历史页内（而不是跳到错误页）：错误页会丢掉「返回」路径，
-            // 用户重试的上下文（当前 workflow/分支）全在历史页的入口上。
-            binding.historyError.text =
-                getString(R.string.cloud_build_history_load_failed, CloudBuildUiLogic.errorMessage(t))
-            binding.historyError.visibility = View.VISIBLE
+        try {
+          runInterruptible(Dispatchers.IO) {
+            svc.listRuns(workflow.ifEmpty { null }, null, HISTORY_LIMIT)
+          }
+        } catch (t: Throwable) {
+          if (t is CancellationException) {
+            throw t
+          }
+          // 同 startTracking：取消中断抛的 InterruptedIOException 绕过取消重抛。
+          if (!isActive) {
             return@launch
           }
+          binding.historyLoading.visibility = View.GONE
+          binding.historyRefresh.isEnabled = true
+          // 失败信息留在历史页内（而不是跳到错误页）：错误页会丢掉「返回」路径，
+          // 用户重试的上下文（当前 workflow/分支）全在历史页的入口上。
+          binding.historyError.text =
+            getString(R.string.cloud_build_history_load_failed, CloudBuildUiLogic.errorMessage(t))
+          binding.historyError.visibility = View.VISIBLE
+          return@launch
+        }
 
       // 挂起点之后可能已被取消（上面的 catch 只在异常路径检查；成功返回也要查）。
       if (!isActive) {
@@ -624,7 +647,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   }
 
   /** 一行历史：状态 · 分支 · 时间；点击进入该 run 的详情。 */
-  private fun newHistoryRow(run: WorkflowRun, nowMillis: Long): View {
+  private fun newHistoryRow(
+    run: WorkflowRun,
+    nowMillis: Long,
+  ): View {
     val row = MaterialTextView(requireContext())
     row.text = CloudBuildUiLogic.historyLine(run, nowMillis)
     row.setTextAppearance(R.style.TextAppearance_Material3_BodyLarge)
@@ -653,8 +679,16 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
       trackingJob = null
     }
     currentRun = run
-    val workflow = binding.workflowInput.text?.toString()?.trim().orEmpty()
-    val branch = binding.branchInput.text?.toString()?.trim().orEmpty()
+    val workflow =
+      binding.workflowInput.text
+        ?.toString()
+        ?.trim()
+        .orEmpty()
+    val branch =
+      binding.branchInput.text
+        ?.toString()
+        ?.trim()
+        .orEmpty()
     cancelRequested = false
     if (run.isFinished()) {
       showResult(run)
@@ -673,22 +707,22 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     currentRun = snapshot.run
     binding.runTitle.text = CloudBuildUiLogic.runTitle(snapshot.run)
     binding.runStatus.text =
-        if (cancelRequested && !snapshot.run.isFinished()) {
-          // GitHub 处理取消有秒级到十几秒的延迟，期间 run 仍是「运行中」——
-          // 不带上「已请求取消」的话，用户会以为取消没生效又去点一次。
-          CloudBuildUiLogic.runStatusLine(snapshot.run) + " · " +
-              getString(R.string.cloud_build_cancel_requested)
-        } else {
-          CloudBuildUiLogic.runStatusLine(snapshot.run)
-        }
+      if (cancelRequested && !snapshot.run.isFinished()) {
+        // GitHub 处理取消有秒级到十几秒的延迟，期间 run 仍是「运行中」——
+        // 不带上「已请求取消」的话，用户会以为取消没生效又去点一次。
+        CloudBuildUiLogic.runStatusLine(snapshot.run) + " · " +
+          getString(R.string.cloud_build_cancel_requested)
+      } else {
+        CloudBuildUiLogic.runStatusLine(snapshot.run)
+      }
 
     val container = binding.jobContainer
     val lines =
-        if (snapshot.jobs.isEmpty()) {
-          listOf(getString(R.string.cloud_build_jobs_pending))
-        } else {
-          snapshot.jobs.map { CloudBuildUiLogic.jobLine(it) }
-        }
+      if (snapshot.jobs.isEmpty()) {
+        listOf(getString(R.string.cloud_build_jobs_pending))
+      } else {
+        snapshot.jobs.map { CloudBuildUiLogic.jobLine(it) }
+      }
 
     // 内容没变就不重建视图：12 秒一次的轮询如果每次都 removeAllViews + addView，
     // 会把用户正在长按选择的文字打断，也造成无谓的闪烁。
@@ -709,13 +743,19 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     }
   }
 
-  private fun newJobLine(text: String, isFailed: Boolean = false): View {
+  private fun newJobLine(
+    text: String,
+    isFailed: Boolean = false,
+  ): View {
     val view = MaterialTextView(requireContext())
     view.text = text
     view.setTextAppearance(R.style.TextAppearance_Material3_BodyMedium)
     view.setPadding(0, dp(4), 0, dp(4))
     if (isFailed) {
-      view.setTextColor(com.google.android.material.color.MaterialColors.getColor(view, R.attr.colorError, 0))
+      view.setTextColor(
+        com.google.android.material.color.MaterialColors
+          .getColor(view, R.attr.colorError, 0),
+      )
     }
     return view
   }
@@ -751,12 +791,15 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
    * <p>[isCancelledRun] 为 true 时标题改成「运行日志」：被取消的 run 没有
    * 「失败原因」可言，套用失败标题会让用户去找一个不存在的错误。
    */
-  private fun loadFailureLog(runId: Long, isCancelledRun: Boolean = false) {
+  private fun loadFailureLog(
+    runId: Long,
+    isCancelledRun: Boolean = false,
+  ) {
     val svc = service ?: return
     val projectDir = IProjectManager.getInstance().projectDirOrNull ?: return
 
     binding.failureTitle.setText(
-        if (isCancelledRun) R.string.cloud_build_cancelled_log_title else R.string.cloud_build_failure_title
+      if (isCancelledRun) R.string.cloud_build_cancelled_log_title else R.string.cloud_build_failure_title,
     )
     binding.failureGroup.visibility = View.VISIBLE
     binding.failureLog.text = getString(R.string.cloud_build_fetching_log)
@@ -764,10 +807,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     viewLifecycleOwner.lifecycleScope.launch {
       try {
         val result =
-            runInterruptible(Dispatchers.IO) {
-              val cacheDir = File(projectDir, CACHE_DIR_NAME).apply { mkdirs() }
-              svc.fetchFailureLog(runId, cacheDir)
-            }
+          runInterruptible(Dispatchers.IO) {
+            val cacheDir = File(projectDir, CACHE_DIR_NAME).apply { mkdirs() }
+            svc.fetchFailureLog(runId, cacheDir)
+          }
         binding.failureLog.text = result.text
       } catch (t: Throwable) {
         if (t is CancellationException) {
@@ -792,21 +835,21 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
     viewLifecycleOwner.lifecycleScope.launch {
       val artifacts =
-          try {
-            runInterruptible(Dispatchers.IO) { svc.client.listArtifacts(runId) }
-          } catch (t: Throwable) {
-            if (t is CancellationException) {
-              throw t
-            }
-            // 同 startTracking：取消中断抛的 InterruptedIOException 绕过重抛。
-            if (!isActive) {
-              return@launch
-            }
-            binding.artifactContainer.addView(
-                newJobLine(getString(R.string.cloud_build_artifact_list_failed, CloudBuildUiLogic.errorMessage(t)))
-            )
+        try {
+          runInterruptible(Dispatchers.IO) { svc.client.listArtifacts(runId) }
+        } catch (t: Throwable) {
+          if (t is CancellationException) {
+            throw t
+          }
+          // 同 startTracking：取消中断抛的 InterruptedIOException 绕过重抛。
+          if (!isActive) {
             return@launch
           }
+          binding.artifactContainer.addView(
+            newJobLine(getString(R.string.cloud_build_artifact_list_failed, CloudBuildUiLogic.errorMessage(t))),
+          )
+          return@launch
+        }
 
       // 挂起点之后可能已被取消（上面的 catch 只在异常路径检查；成功返回也要查）。
       if (!isActive) {
@@ -825,7 +868,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   }
 
   /** 一行产物：名称 + 大小 + 下载按钮（过期产物禁用并标注）。 */
-  private fun newArtifactRow(artifact: WorkflowArtifact, runId: Long, projectDir: File): View {
+  private fun newArtifactRow(
+    artifact: WorkflowArtifact,
+    runId: Long,
+    projectDir: File,
+  ): View {
     val row = LinearLayout(requireContext())
     row.orientation = LinearLayout.HORIZONTAL
     row.gravity = Gravity.CENTER_VERTICAL
@@ -833,15 +880,15 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
     val label = MaterialTextView(requireContext())
     label.text =
-        if (artifact.expired) {
-          getString(R.string.cloud_build_artifact_expired, artifact.name)
-        } else {
-          getString(R.string.cloud_build_artifact_size, artifact.name, artifact.sizeText())
-        }
+      if (artifact.expired) {
+        getString(R.string.cloud_build_artifact_expired, artifact.name)
+      } else {
+        getString(R.string.cloud_build_artifact_size, artifact.name, artifact.sizeText())
+      }
     label.setTextAppearance(R.style.TextAppearance_Material3_BodyMedium)
     row.addView(
-        label,
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+      label,
+      LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
     )
 
     val button = MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
@@ -855,11 +902,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
   /** 下载产物到项目目录，按钮文案承载进度（服务层无进度回调，只能显示进行中）。 */
   private fun downloadArtifact(
-      artifact: WorkflowArtifact,
-      runId: Long,
-      projectDir: File,
-      button: MaterialButton,
-      label: MaterialTextView,
+    artifact: WorkflowArtifact,
+    runId: Long,
+    projectDir: File,
+    button: MaterialButton,
+    label: MaterialTextView,
   ) {
     val svc = service ?: return
     button.isEnabled = false
@@ -868,10 +915,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     viewLifecycleOwner.lifecycleScope.launch {
       try {
         val saved =
-            runInterruptible(Dispatchers.IO) {
-              val outDir = File(projectDir, OUTPUT_DIR_NAME).apply { mkdirs() }
-              svc.downloadArtifact(runId, artifact.name, outDir)
-            }
+          runInterruptible(Dispatchers.IO) {
+            val outDir = File(projectDir, OUTPUT_DIR_NAME).apply { mkdirs() }
+            svc.downloadArtifact(runId, artifact.name, outDir)
+          }
         label.text = getString(R.string.cloud_build_downloaded_to, saved.absolutePath)
         button.setText(R.string.cloud_build_downloaded)
         flashSuccess(getString(R.string.cloud_build_downloaded_to, saved.absolutePath))
@@ -905,17 +952,17 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     val projectDir = IProjectManager.getInstance().projectDirOrNull ?: return
     val repoName = CloudBuildService.deriveRepoName(projectDir.name)
     MaterialAlertDialogBuilder(requireContext())
-        .setTitle(R.string.cloud_build_create_repo_confirm_title)
-        .setMessage(getString(R.string.cloud_build_create_repo_confirm_message, repoName))
-        .setPositiveButton(R.string.cloud_build_create_repo) { _, _ -> createRepoAndPush() }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+      .setTitle(R.string.cloud_build_create_repo_confirm_title)
+      .setMessage(getString(R.string.cloud_build_create_repo_confirm_message, repoName))
+      .setPositiveButton(R.string.cloud_build_create_repo) { _, _ -> createRepoAndPush() }
+      .setNegativeButton(android.R.string.cancel, null)
+      .show()
   }
 
   /** 执行建仓 + 提交 + 推送，完成后重新走识别流程。 */
   private fun createRepoAndPush() {
     val projectDir = IProjectManager.getInstance().projectDirOrNull ?: return
-    val token = tokenStore.getToken()
+    val token = GitHubTokenStore.token(requireContext()).orEmpty()
 
     showSection(Section.LOADING)
     binding.loadingText.setText(R.string.cloud_build_create_repo_working)
@@ -925,22 +972,22 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         // 建仓 + 推送是长操作（网络 + JGit），必须 runInterruptible——
         // withContext 的取消要等 block 结束，用户关掉表单后会继续跑。
         val result =
-            runInterruptible(Dispatchers.IO) {
-              // owner/repo 未定（这正是「没有 remote」的情形）：用一个占位
-              // 服务实例走建仓——createRepositoryAndPush 只用 client 的
-              // token/API 能力，owner 由响应决定。
-              val svc = CloudBuildService(token, "", "")
-              svc.createRepositoryAndPush(projectDir.path, null, true)
-            }
+          runInterruptible(Dispatchers.IO) {
+            // owner/repo 未定（这正是「没有 remote」的情形）：用一个占位
+            // 服务实例走建仓——createRepositoryAndPush 只用 client 的
+            // token/API 能力，owner 由响应决定。
+            val svc = CloudBuildService(token, "", "")
+            svc.createRepositoryAndPush(projectDir.path, null, true)
+          }
         // 挂起点之后先查活跃性（同 startTracking）。
         if (!isActive) {
           return@launch
         }
         flashSuccess(
-            getString(
-                R.string.cloud_build_create_repo_done,
-                result.repo.owner + "/" + result.repo.repo,
-            )
+          getString(
+            R.string.cloud_build_create_repo_done,
+            result.repo.owner + "/" + result.repo.repo,
+          ),
         )
         // 推送完成：重新识别（此时 remote 已在，识别会成功并进入配置页）。
         startDetection()
@@ -952,11 +999,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
           return@launch
         }
         val message =
-            if (t is GitHubApiException) t.userMessage() else CloudBuildUiLogic.errorMessage(t)
+          if (t is GitHubApiException) t.userMessage() else CloudBuildUiLogic.errorMessage(t)
         showError(
-            getString(R.string.cloud_build_create_repo_failed, message),
-            showTokenEntry = t is GitHubApiException && t.isAuthProblem,
-            showCreateRepo = true,
+          getString(R.string.cloud_build_create_repo_failed, message),
+          showTokenEntry = t is GitHubApiException && t.isAuthProblem,
+          showCreateRepo = true,
         )
       }
     }
@@ -976,12 +1023,13 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   private fun showTokenDialog() {
     val context = requireContext()
     val inputLayout =
-        com.tom.rv2ide.preferences.dialogEditTextField(
-            context,
-            getString(R.string.cloud_build_token_hint),
-            tokenStore.getToken(),
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            helperText = getString(R.string.cloud_build_token_help),
+      com.tom.rv2ide.preferences
+        .dialogEditTextField(
+          context,
+          getString(R.string.cloud_build_token_hint),
+          GitHubTokenStore.token(requireContext()).orEmpty(),
+          inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+          helperText = getString(R.string.cloud_build_token_help),
         ).apply { endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE }
     val input = requireNotNull(inputLayout.editText)
     val fields = mutableListOf<View>(inputLayout)
@@ -990,43 +1038,45 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     // 放在帮助文案之后、与手动粘贴并存——手动路径对「已有 PAT」的用户更快，
     // 登录路径对首次用户更简单，两条路都留着。
     val loginButton =
-        com.google.android.material.button.MaterialButton(
-            context,
-            null,
-            com.google.android.material.R.attr.materialButtonOutlinedStyle,
-        )
-            .apply {
-              setText(R.string.cloud_build_login_github)
-              setOnClickListener { showGithubLoginDialog(this) }
-            }
+      com.google.android.material.button
+        .MaterialButton(
+          context,
+          null,
+          com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+          setText(R.string.cloud_build_login_github)
+          setOnClickListener { showGithubLoginDialog(this) }
+        }
     fields.add(loginButton)
 
-    if (!tokenStore.isPersistent()) {
+    if (!GitHubTokenStore.isPersistent(requireContext())) {
       val warn = MaterialTextView(context)
       warn.text = getString(R.string.cloud_build_token_not_persistent)
       warn.setTextAppearance(R.style.acs_ui_text_caption)
       fields.add(warn)
     }
 
-    val content = com.tom.rv2ide.preferences.dialogFieldColumn(context, *fields.toTypedArray())
-    val dialog = MaterialAlertDialogBuilder(context)
+    val content =
+      com.tom.rv2ide.preferences
+        .dialogFieldColumn(context, *fields.toTypedArray())
+    val dialog =
+      MaterialAlertDialogBuilder(context)
         .setTitle(R.string.cloud_build_token_title)
         .setView(content)
         .setPositiveButton(R.string.cloud_build_token_save) { _, _ ->
-          val previous = tokenStore.getToken()
-          tokenStore.saveToken(input.text?.toString().orEmpty())
+          val previous = GitHubTokenStore.token(requireContext()).orEmpty()
+          GitHubTokenStore.saveToken(requireContext(), input.text?.toString().orEmpty())
           // token 变了，重建服务实例；已识别的仓库信息保留。
-          service = CloudBuildService(tokenStore.getToken(), detectedOwner, detectedRepo)
+          service = CloudBuildService(GitHubTokenStore.token(requireContext()).orEmpty(), detectedOwner, detectedRepo)
           updateTokenStatus()
           flashSuccess(getString(R.string.cloud_build_token_saved))
 
           // 从「鉴权失败」的错误页配好 token 后自动重试一次——否则用户还要
           // 自己点「重试」，而错误页的下一步本来就是配置 token。
-          if (tokenStore.getToken() != previous && binding.sectionError.visibility == View.VISIBLE) {
+          if (GitHubTokenStore.token(requireContext()).orEmpty() != previous && binding.sectionError.visibility == View.VISIBLE) {
             startDetection()
           }
-        }
-        .setNegativeButton(android.R.string.cancel, null)
+        }.setNegativeButton(android.R.string.cancel, null)
         .create()
     // 存字段 + dismiss 清引用：Device Flow 登录成功后要一并关掉本对话框
     // （见 onGithubLoginSucceeded——旧输入会覆盖 OAuth token）。
@@ -1036,10 +1086,11 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         tokenDialog = null
       }
     }
-    com.tom.rv2ide.preferences.clampDialogScrollHeight(dialog, content, context)
+    com.tom.rv2ide.preferences
+      .clampDialogScrollHeight(dialog, content, context)
     com.tom.rv2ide.services.AssistantOverlayService
-        .suppressWhileShown(dialog, viewLifecycleOwner, "cloud-token")
-        .show()
+      .suppressWhileShown(dialog, viewLifecycleOwner, "cloud-token")
+      .show()
   }
 
   // ---------------------------------------------------------------------------
@@ -1070,24 +1121,25 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
       // 第一步：申请设备码（IO + 可中断）。失败恢复按钮即可——用户再点一次
       // 就是重试，比另设重试 UI 更简单直接。
       val device =
-          try {
-            runInterruptible(Dispatchers.IO) {
-              GitHubActionsClient.requestDeviceCode(
-                  CloudBuildTokenStore.GITHUB_OAUTH_CLIENT_ID,
-                  CloudBuildTokenStore.GITHUB_OAUTH_SCOPE,
-              )
-            }
-          } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            if (!isActive) return@launch
-            restoreLoginButton(loginButton, originalText)
-            flashError(
-                getString(
-                    R.string.cloud_build_login_failed,
-                    CloudBuildUiLogic.errorMessage(t),
-                ))
-            return@launch
+        try {
+          runInterruptible(Dispatchers.IO) {
+            GitHubActionsClient.requestDeviceCode(
+              GitHubTokenStore.GITHUB_OAUTH_CLIENT_ID,
+              GitHubTokenStore.GITHUB_OAUTH_SCOPE,
+            )
           }
+        } catch (t: Throwable) {
+          if (t is CancellationException) throw t
+          if (!isActive) return@launch
+          restoreLoginButton(loginButton, originalText)
+          flashError(
+            getString(
+              R.string.cloud_build_login_failed,
+              CloudBuildUiLogic.errorMessage(t),
+            ),
+          )
+          return@launch
+        }
       if (!isActive) return@launch
       restoreLoginButton(loginButton, originalText)
 
@@ -1100,18 +1152,21 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
       // 第三步：外层轮询换 token。WebView 被用户关掉 → 取消轮询。
       loginPollJob =
-          viewLifecycleOwner.lifecycleScope.launch {
-            webDialog.onDismissAction = { loginPollJob?.cancel() }
-            val granted = pollForDeviceToken(device)
-            if (granted != null && isActive) {
-              onGithubLoginSucceeded(granted)
-            }
+        viewLifecycleOwner.lifecycleScope.launch {
+          webDialog.onDismissAction = { loginPollJob?.cancel() }
+          val granted = pollForDeviceToken(device)
+          if (granted != null && isActive) {
+            onGithubLoginSucceeded(granted)
           }
+        }
     }
   }
 
   /** 登录按钮的 loading 态恢复（设备码成功或失败两条路都要走）。 */
-  private fun restoreLoginButton(loginButton: MaterialButton, originalText: CharSequence) {
+  private fun restoreLoginButton(
+    loginButton: MaterialButton,
+    originalText: CharSequence,
+  ) {
     loginButton.isEnabled = true
     loginButton.text = originalText
   }
@@ -1127,15 +1182,14 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
    * 旧实现把 slow_down 混同 pending，被 GitHub 限流了还按原间隔打。
    */
   private suspend fun pollForDeviceToken(
-      device: GitHubActionsClient.DeviceCodeResponse
+    device: GitHubActionsClient.DeviceCodeResponse,
   ): String? {
     fun findWebDialog(): GithubLoginWebDialogFragment? =
-        parentFragmentManager.findFragmentByTag(
-                GithubLoginWebDialogFragment.TAG)
-            as? GithubLoginWebDialogFragment
+      parentFragmentManager.findFragmentByTag(GithubLoginWebDialogFragment.TAG)
+        as? GithubLoginWebDialogFragment
 
     val expiresInSeconds =
-        if (device.expiresInSeconds > 0) device.expiresInSeconds else 900
+      if (device.expiresInSeconds > 0) device.expiresInSeconds else 900
     val deadline = System.currentTimeMillis() + expiresInSeconds * 1000L
     var intervalMs = (if (device.interval > 0) device.interval else 5) * 1000L
 
@@ -1149,20 +1203,20 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
         return null
       }
       val poll =
-          try {
-            runInterruptible(Dispatchers.IO) {
-              GitHubActionsClient.pollDeviceToken(
-                  CloudBuildTokenStore.GITHUB_OAUTH_CLIENT_ID,
-                  device.deviceCode,
-              )
-            }
-          } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            if (!currentCoroutineContext().isActive) return null
-            // 单次轮询的网络错误不终止：用户可能还没完成授权，
-            // 继续等（与云编译轮询同样的容错语义）。
-            continue
+        try {
+          runInterruptible(Dispatchers.IO) {
+            GitHubActionsClient.pollDeviceToken(
+              GitHubTokenStore.GITHUB_OAUTH_CLIENT_ID,
+              device.deviceCode,
+            )
           }
+        } catch (t: Throwable) {
+          if (t is CancellationException) throw t
+          if (!currentCoroutineContext().isActive) return null
+          // 单次轮询的网络错误不终止：用户可能还没完成授权，
+          // 继续等（与云编译轮询同样的容错语义）。
+          continue
+        }
       if (!currentCoroutineContext().isActive) return null
 
       if (poll.slowDown) {
@@ -1183,8 +1237,8 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
 
   /** Device Flow 成功收尾：保存 token、关两层对话框、刷新状态、按需自动重试。 */
   private fun onGithubLoginSucceeded(accessToken: String) {
-    val previous = tokenStore.getToken()
-    tokenStore.saveToken(accessToken)
+    val previous = GitHubTokenStore.token(requireContext()).orEmpty()
+    GitHubTokenStore.saveToken(requireContext(), accessToken)
     service = CloudBuildService(accessToken, detectedOwner, detectedRepo)
     updateTokenStatus()
 
@@ -1194,8 +1248,8 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     tokenDialog = null
 
     val webDialog =
-        parentFragmentManager.findFragmentByTag(GithubLoginWebDialogFragment.TAG)
-            as? GithubLoginWebDialogFragment
+      parentFragmentManager.findFragmentByTag(GithubLoginWebDialogFragment.TAG)
+        as? GithubLoginWebDialogFragment
     webDialog?.dismissAllowingStateLoss()
     flashSuccess(getString(R.string.cloud_build_login_success))
     // 与手动配置 token 同样的「配好后自动重试」语义。
@@ -1204,15 +1258,13 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     }
   }
 
-
-
   private fun updateTokenStatus() {
     binding.tokenStatus.text =
-        if (tokenStore.hasToken()) {
-          getString(R.string.cloud_build_token_configured)
-        } else {
-          getString(R.string.cloud_build_token_missing)
-        }
+      if (GitHubTokenStore.hasToken(requireContext())) {
+        getString(R.string.cloud_build_token_configured)
+      } else {
+        getString(R.string.cloud_build_token_missing)
+      }
   }
 
   // ---------------------------------------------------------------------------
@@ -1231,8 +1283,8 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   private fun showSection(section: Section) {
     currentSection = section
     TransitionManager.beginDelayedTransition(
-        binding.root,
-        MaterialSharedAxis(MaterialSharedAxis.Y, true),
+      binding.root,
+      MaterialSharedAxis(MaterialSharedAxis.Y, true),
     )
     binding.sectionLoading.visibility = if (section == Section.LOADING) View.VISIBLE else View.GONE
     binding.sectionError.visibility = if (section == Section.ERROR) View.VISIBLE else View.GONE
@@ -1247,9 +1299,9 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
    * 鉴权类失败只有配 token 才能解决，把入口放在错误信息旁边是最短的修复路径。
    */
   private fun showError(
-      message: String,
-      showTokenEntry: Boolean = false,
-      showCreateRepo: Boolean = false,
+    message: String,
+    showTokenEntry: Boolean = false,
+    showCreateRepo: Boolean = false,
   ) {
     binding.errorText.text = message
     binding.errorConfigureToken.visibility = if (showTokenEntry) View.VISIBLE else View.GONE
@@ -1259,7 +1311,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     showSection(Section.ERROR)
   }
 
-  private fun showSetup(repoFullName: String, workflows: List<String>) {
+  private fun showSetup(
+    repoFullName: String,
+    workflows: List<String>,
+  ) {
     availableWorkflows = workflows
     binding.repoText.text = getString(R.string.cloud_build_repo, repoFullName)
     updateTokenStatus()
@@ -1274,13 +1329,25 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     // 一次输入触发多次 renderTargets。
     if (workflowWatcher == null) {
       workflowWatcher =
-          object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-              renderTargets(s?.toString()?.trim().orEmpty())
-            }
-          }.also { binding.workflowInput.addTextChangedListener(it) }
+        object : android.text.TextWatcher {
+          override fun beforeTextChanged(
+            s: CharSequence?,
+            a: Int,
+            b: Int,
+            c: Int,
+          ) = Unit
+
+          override fun onTextChanged(
+            s: CharSequence?,
+            a: Int,
+            b: Int,
+            c: Int,
+          ) = Unit
+
+          override fun afterTextChanged(s: android.text.Editable?) {
+            renderTargets(s?.toString()?.trim().orEmpty())
+          }
+        }.also { binding.workflowInput.addTextChangedListener(it) }
     }
     renderTargets(defaultWorkflow)
 
@@ -1314,14 +1381,14 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     binding.targetsGroup.visibility = View.VISIBLE
     for (target in newTargets) {
       val chip =
-          Chip(requireContext()).apply {
-            text = target
-            isCheckable = true
-            isChecked = target in selectedTargets
-            setOnCheckedChangeListener { _, checked ->
-              if (checked) selectedTargets.add(target) else selectedTargets.remove(target)
-            }
+        Chip(requireContext()).apply {
+          text = target
+          isCheckable = true
+          isChecked = target in selectedTargets
+          setOnCheckedChangeListener { _, checked ->
+            if (checked) selectedTargets.add(target) else selectedTargets.remove(target)
           }
+        }
       binding.targetsChips.addView(chip)
     }
   }
@@ -1345,7 +1412,7 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     trackingJob?.cancel()
     trackingJob = null
     val repoFullName =
-        if (detectedOwner.isEmpty()) "" else detectedOwner + "/" + detectedRepo
+      if (detectedOwner.isEmpty()) "" else detectedOwner + "/" + detectedRepo
     showSetup(repoFullName, availableWorkflows)
   }
 
@@ -1365,7 +1432,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     showSection(Section.RUNNING)
   }
 
-  private fun showResult(run: WorkflowRun, switchToSection: Boolean = true) {
+  private fun showResult(
+    run: WorkflowRun,
+    switchToSection: Boolean = true,
+  ) {
     binding.resultTitle.text = CloudBuildUiLogic.runTitle(run)
     binding.resultStatus.text = CloudBuildUiLogic.runStatusLine(run)
     // 每次进入结果页先清掉上一次的失败日志 / 产物，避免「上次的日志」被误读成本次的。
@@ -1396,7 +1466,10 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
   }
 
   private fun copyFailureLog() {
-    val text = binding.failureLog.text?.toString().orEmpty()
+    val text =
+      binding.failureLog.text
+        ?.toString()
+        .orEmpty()
     if (text.isEmpty()) {
       return
     }
@@ -1405,18 +1478,21 @@ class CloudBuildDialogFragment : BottomSheetDialogFragment() {
     flashSuccess(getString(R.string.cloud_build_log_copied))
   }
 
-  private fun dp(value: Int): Int =
-      (value * resources.displayMetrics.density).toInt()
+  private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
   private fun getWindowHeight(): Int {
     val height =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          activity?.windowManager?.currentWindowMetrics?.bounds?.height()!!
-        } else {
-          val displayMetrics = DisplayMetrics()
-          activity?.windowManager?.defaultDisplay?.getMetrics(displayMetrics)
-          displayMetrics.heightPixels
-        }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity
+          ?.windowManager
+          ?.currentWindowMetrics
+          ?.bounds
+          ?.height()!!
+      } else {
+        val displayMetrics = DisplayMetrics()
+        activity?.windowManager?.defaultDisplay?.getMetrics(displayMetrics)
+        displayMetrics.heightPixels
+      }
     return height
   }
 }

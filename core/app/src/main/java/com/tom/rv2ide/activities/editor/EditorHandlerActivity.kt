@@ -27,9 +27,9 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup.LayoutParams
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.PopupMenu
-import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.collection.MutableIntObjectMap
@@ -77,6 +77,10 @@ import com.tom.rv2ide.editor.ui.IDEEditor
 import com.tom.rv2ide.eventbus.events.editor.DocumentChangeEvent
 import com.tom.rv2ide.eventbus.events.editor.DocumentSaveEvent
 import com.tom.rv2ide.eventbus.events.file.FileRenameEvent
+import com.tom.rv2ide.idetooltips.ToolTipManager
+import com.tom.rv2ide.idetooltips.TooltipCategory
+import com.tom.rv2ide.idetooltips.TooltipTag
+import com.tom.rv2ide.idetooltips.displayTooltipOnLongPress
 import com.tom.rv2ide.interfaces.IEditorHandler
 import com.tom.rv2ide.models.FileExtension
 import com.tom.rv2ide.models.OpenedFile
@@ -84,6 +88,7 @@ import com.tom.rv2ide.models.OpenedFilesCache
 import com.tom.rv2ide.models.Position
 import com.tom.rv2ide.models.Range
 import com.tom.rv2ide.models.SaveResult
+import com.tom.rv2ide.plugins.host.PluginEditorProvider
 import com.tom.rv2ide.plugins.host.PluginHostRuntime
 import com.tom.rv2ide.projects.internal.ProjectManagerImpl
 import com.tom.rv2ide.shortcuts.KeyDispatchRequest
@@ -104,9 +109,6 @@ import com.tom.rv2ide.utils.flashInfo
 import com.tom.rv2ide.utils.flashSuccess
 import com.tom.rv2ide.utils.isDeepLinkTargetOfOpenProject
 import com.tom.rv2ide.utils.resolveWithinDirectory
-import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.collections.set
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -115,6 +117,9 @@ import org.appdevforall.codeonthego.plugins.manager.fragment.PluginFragmentFacto
 import org.appdevforall.codeonthego.plugins.manager.ui.PluginEditorTabHost
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.collections.set
 
 /**
  * Base class for EditorActivity. Handles logic for working with file editors.
@@ -122,17 +127,17 @@ import org.greenrobot.eventbus.ThreadMode
  * @author Akash Yadav
  */
 open class EditorHandlerActivity :
-    ProjectHandlerActivity(),
-    IEditorHandler,
-    org.appdevforall.codeonthego.plugins.manager.ui.PluginToolbarHost,
-    PluginEditorTabHost {
-
+  ProjectHandlerActivity(),
+  IEditorHandler,
+  org.appdevforall.codeonthego.plugins.manager.ui.PluginToolbarHost,
+  PluginEditorTabHost {
   /**
    * 01 P1：插件服务（IdeUIService）请求重建工具栏时，重建插件构建动作并刷新菜单。
    */
   override fun refreshPluginToolbarActions() {
     runOnUiThread {
-      com.tom.rv2ide.utils.EditorActivityActions.refreshPluginBuildActions(this)
+      com.tom.rv2ide.utils.EditorActivityActions
+        .refreshPluginBuildActions(this)
       invalidateOptionsMenu()
     }
   }
@@ -147,18 +152,18 @@ open class EditorHandlerActivity :
    * 打开时只聚焦已有标签。
    */
   override fun openPluginTab(
-      pluginId: String,
-      fragmentClassName: String,
-      title: String,
-      tabId: String?,
-      file: File?,
+    pluginId: String,
+    fragmentClassName: String,
+    title: String,
+    tabId: String?,
+    file: File?,
   ): Boolean {
     if (pluginId.isBlank() || fragmentClassName.isBlank()) return false
     val normalizedFile = file?.let { runCatching { it.canonicalFile }.getOrDefault(it) }
     val stableKey =
-        tabId?.takeIf { it.isNotBlank() }
-            ?: normalizedFile?.let { "file:${it.absolutePath}" }
-            ?: "fragment:$fragmentClassName"
+      tabId?.takeIf { it.isNotBlank() }
+        ?: normalizedFile?.let { "file:${it.absolutePath}" }
+        ?: "fragment:$fragmentClassName"
 
     val existing = findPluginTab(pluginId, stableKey)
     if (existing != null) {
@@ -181,64 +186,64 @@ open class EditorHandlerActivity :
       supportFragmentManager.fragmentFactory = PluginFragmentFactory(currentFactory)
     }
     PluginFragmentFactory.registerPluginClassLoader(
-        pluginId,
-        classLoader,
-        listOf(fragmentClassName),
+      pluginId,
+      classLoader,
+      listOf(fragmentClassName),
     )
     val fragment =
-        try {
-          supportFragmentManager.fragmentFactory.instantiate(classLoader, fragmentClassName)
-        } catch (t: Throwable) {
-          log.error("Failed to instantiate plugin tab fragment {}", fragmentClassName, t)
-          return false
-        }
+      try {
+        supportFragmentManager.fragmentFactory.instantiate(classLoader, fragmentClassName)
+      } catch (t: Throwable) {
+        log.error("Failed to instantiate plugin tab fragment {}", fragmentClassName, t)
+        return false
+      }
 
     val position = editorViewModel.getOpenedFileCount()
     if (content.editorContainer.childCount != position || content.tabs.tabCount != position) {
       log.warn(
-          "Editor tab state out of sync before opening plugin tab: views={} tabs={} files={}",
-          content.editorContainer.childCount,
-          content.tabs.tabCount,
-          position,
+        "Editor tab state out of sync before opening plugin tab: views={} tabs={} files={}",
+        content.editorContainer.childCount,
+        content.tabs.tabCount,
+        position,
       )
     }
 
     val tabTag = "plugin-tab:$pluginId:${stableKey.hashCode()}:${System.nanoTime()}"
     val container =
-        PluginTabContainer(this).apply {
-          id = View.generateViewId()
-          layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-          this.pluginId = pluginId
-          this.stableKey = stableKey
-          this.fragmentClassName = fragmentClassName
-          this.fragmentTag = tabTag
-          this.associatedFile = normalizedFile
-        }
+      PluginTabContainer(this).apply {
+        id = View.generateViewId()
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        this.pluginId = pluginId
+        this.stableKey = stableKey
+        this.fragmentClassName = fragmentClassName
+        this.fragmentTag = tabTag
+        this.associatedFile = normalizedFile
+      }
     val tabFile = normalizedFile ?: File("plugin-tab:$pluginId:$stableKey")
     content.editorContainer.addView(container)
     val tab =
-        content.tabs
-            .newTab()
-            .setText(title.ifBlank { fragmentClassName.substringAfterLast('.') })
-            .setIcon(
-                ResourcesCompat.getDrawable(
-                    resources,
-                    if (normalizedFile != null) {
-                      FileExtension.Factory.forFile(normalizedFile).icon
-                    } else {
-                      com.tom.rv2ide.R.drawable.ic_extensions
-                    },
-                    theme,
-                ),
-            )
+      content.tabs
+        .newTab()
+        .setText(title.ifBlank { fragmentClassName.substringAfterLast('.') })
+        .setIcon(
+          ResourcesCompat.getDrawable(
+            resources,
+            if (normalizedFile != null) {
+              FileExtension.Factory.forFile(normalizedFile).icon
+            } else {
+              com.tom.rv2ide.R.drawable.ic_extensions
+            },
+            theme,
+          ),
+        )
     content.tabs.addTab(tab)
     editorViewModel.addFile(tabFile)
 
     try {
       supportFragmentManager
-          .beginTransaction()
-          .add(container.id, fragment, tabTag)
-          .commitNow()
+        .beginTransaction()
+        .add(container.id, fragment, tabTag)
+        .commitNow()
     } catch (t: Throwable) {
       log.error("Failed to attach plugin tab fragment {}", fragmentClassName, t)
       content.tabs.removeTabAt(position)
@@ -261,7 +266,10 @@ open class EditorHandlerActivity :
     return content.editorContainer.getChildAt(index) as? PluginTabContainer
   }
 
-  private fun findPluginTab(pluginId: String, stableKey: String): PluginTabContainer? {
+  private fun findPluginTab(
+    pluginId: String,
+    stableKey: String,
+  ): PluginTabContainer? {
     val container = content.editorContainer
     for (i in 0 until container.childCount) {
       val child = container.getChildAt(i) as? PluginTabContainer ?: continue
@@ -290,7 +298,10 @@ open class EditorHandlerActivity :
 
   protected val isOpenedFilesSaved = AtomicBoolean(false)
 
-  override fun doOpenFile(file: File, selection: Range?) {
+  override fun doOpenFile(
+    file: File,
+    selection: Range?,
+  ) {
     openFileAndSelect(file, selection)
   }
 
@@ -298,23 +309,21 @@ open class EditorHandlerActivity :
     closeAll(runAfter)
   }
 
-  override fun provideCurrentEditor(): CodeEditorView? {
-    return getCurrentEditor()
-  }
+  override fun provideCurrentEditor(): CodeEditorView? = getCurrentEditor()
 
-  override fun provideEditorAt(index: Int): CodeEditorView? {
-    return getEditorAtIndex(index)
-  }
+  override fun provideEditorAt(index: Int): CodeEditorView? = getEditorAtIndex(index)
 
   override fun preDestroy() {
     super.preDestroy()
     EditorPresence.clear(this)
+    if (EditorPresence.getLive() == null) PluginEditorProvider.detach()
     EditorSessionRegistry.unbind(this)
 
     // 语法高亮注册表是**进程级**的：多标签页下关一个标签不能把它清掉，否则其它标签
     // 全部失去高亮。只有最后一个会话关闭（或进程退出）时才销毁。
     if (!abortedOnCreateForDeepLink &&
-        ProjectManagerImpl.getInstance().allSessions().isEmpty()) {
+      ProjectManagerImpl.getInstance().allSessions().isEmpty()
+    ) {
       TSLanguageRegistry.instance.destroy()
     }
 
@@ -339,6 +348,7 @@ open class EditorHandlerActivity :
     // 深链转发分支会在 super.onCreate 内 finish() 当前实例，此时不要覆盖真正存活的编辑器登记。
     if (!isFinishing && !isDestroyed) {
       EditorPresence.set(this)
+      PluginEditorProvider.attach()
     }
 
     editorViewModel._displayedFile.observe(this) {
@@ -356,12 +366,12 @@ open class EditorHandlerActivity :
     editorViewModel.observeFiles(this) {
       // rewrite the cached files index if there are any opened files
       val currentFile =
-          currentCodeFileForCache()?.absolutePath
-              ?: run {
-                editorViewModel.writeOpenedFiles(null)
-                editorViewModel.openedFilesCache = null
-                return@observeFiles
-              }
+        currentCodeFileForCache()?.absolutePath
+          ?: run {
+            editorViewModel.writeOpenedFiles(null)
+            editorViewModel.openedFilesCache = null
+            return@observeFiles
+          }
       getOpenedFiles().also {
         val cache = OpenedFilesCache(currentFile, it)
         editorViewModel.writeOpenedFiles(cache)
@@ -395,16 +405,16 @@ open class EditorHandlerActivity :
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val handled =
-        KeymapHolder.dispatcher.dispatch(
-            event,
-            KeyDispatchRequest(
-                screen = ShortcutContext.EDITOR,
-                hasModal = hasVisibleModal(),
-                focusIsTextInput = currentFocus is EditText,
-            ),
-        ) {
-          CommandContext(createToolbarActionData(), commandCapabilities())
-        }
+      KeymapHolder.dispatcher.dispatch(
+        event,
+        KeyDispatchRequest(
+          screen = ShortcutContext.EDITOR,
+          hasModal = hasVisibleModal(),
+          focusIsTextInput = currentFocus is EditText,
+        ),
+      ) {
+        CommandContext(createToolbarActionData(), commandCapabilities())
+      }
     // 未命中任何命令时透传，不吞键。
     return handled || super.dispatchKeyEvent(event)
   }
@@ -424,60 +434,60 @@ open class EditorHandlerActivity :
    * <p>抽屉开着时抽屉条目排在编辑器条目前面（抽屉盖住编辑器）；底部面板永远最后。
    */
   private fun editorDismissibles(
-      sidebar: SidebarNavigator,
-      fileSearch: FileSearchController,
+    sidebar: SidebarNavigator,
+    fileSearch: FileSearchController,
   ): List<Dismissible> {
     val editorEntries =
-        listOf(
-            object : Dismissible {
-              override val isShowing: Boolean
-                get() = getCurrentEditor()?.editor?.isShowingPopupWindow == true
+      listOf(
+        object : Dismissible {
+          override val isShowing: Boolean
+            get() = getCurrentEditor()?.editor?.isShowingPopupWindow == true
 
-              override fun dismiss() {
-                getCurrentEditor()?.editor?.ensureWindowsDismissed()
-              }
-            },
-            object : Dismissible {
-              override val isShowing: Boolean
-                get() = getCurrentEditor()?.isSearchOptionsShowing == true
+          override fun dismiss() {
+            getCurrentEditor()?.editor?.ensureWindowsDismissed()
+          }
+        },
+        object : Dismissible {
+          override val isShowing: Boolean
+            get() = getCurrentEditor()?.isSearchOptionsShowing == true
 
-              override fun dismiss() {
-                getCurrentEditor()?.dismissSearchOptions()
-              }
-            },
-            object : Dismissible {
-              override val isShowing: Boolean
-                get() = getCurrentEditor()?.isSearchActive == true
+          override fun dismiss() {
+            getCurrentEditor()?.dismissSearchOptions()
+          }
+        },
+        object : Dismissible {
+          override val isShowing: Boolean
+            get() = getCurrentEditor()?.isSearchActive == true
 
-              override fun dismiss() {
-                getCurrentEditor()?.endSearch()
-              }
-            },
-        )
+          override fun dismiss() {
+            getCurrentEditor()?.endSearch()
+          }
+        },
+      )
     val drawerEntries =
-        listOf(
-            FileTreeSearchDismissible(sidebar, fileSearch),
-            object : Dismissible {
-              override val isShowing: Boolean
-                get() = binding.editorDrawerLayout.isDrawerOpen(GravityCompat.START)
+      listOf(
+        FileTreeSearchDismissible(sidebar, fileSearch),
+        object : Dismissible {
+          override val isShowing: Boolean
+            get() = binding.editorDrawerLayout.isDrawerOpen(GravityCompat.START)
 
-              override fun dismiss() {
-                binding.editorDrawerLayout.closeDrawer(GravityCompat.START)
-                editorViewModel.startDrawerOpened = false
-              }
-            },
-        )
+          override fun dismiss() {
+            binding.editorDrawerLayout.closeDrawer(GravityCompat.START)
+            editorViewModel.startDrawerOpened = false
+          }
+        },
+      )
     val screenEntries =
-        listOf(
-            object : Dismissible {
-              override val isShowing: Boolean
-                get() = content.bottomSheet.isExpanded
+      listOf(
+        object : Dismissible {
+          override val isShowing: Boolean
+            get() = content.bottomSheet.isExpanded
 
-              override fun dismiss() {
-                content.bottomSheet.collapse()
-              }
-            },
-        )
+          override fun dismiss() {
+            content.bottomSheet.collapse()
+          }
+        },
+      )
     val order = EditorDismissOrder(editorEntries, drawerEntries, screenEntries)
     return if (binding.editorDrawerLayout.isDrawerOpen(GravityCompat.START)) {
       order.whileDrawerOpen()
@@ -500,6 +510,7 @@ open class EditorHandlerActivity :
     super.onResume()
     // 重申存活登记：回到前台时重新成为可交接的编辑器实例。
     EditorPresence.set(this)
+    PluginEditorProvider.attach()
     isOpenedFilesSaved.set(false)
     // 拾取在编辑器之外（例如终端）对键位文件的修改。
     reloadKeymap(KeymapHolder.store)
@@ -541,7 +552,10 @@ open class EditorHandlerActivity :
     }
   }
 
-  private fun writeOpenedFilesCache(openedFiles: List<OpenedFile>, selectedFile: File?) {
+  private fun writeOpenedFilesCache(
+    openedFiles: List<OpenedFile>,
+    selectedFile: File?,
+  ) {
     if (selectedFile == null || openedFiles.isEmpty()) {
       editorViewModel.writeOpenedFiles(null)
       editorViewModel.openedFilesCache = null
@@ -593,10 +607,13 @@ open class EditorHandlerActivity :
 
     val data = createToolbarActionData()
     getInstance().fillMenu(FillMenuParams(data, EDITOR_TOOLBAR, menu))
-    menu.add(Menu.NONE, com.tom.rv2ide.R.id.action_project_tabs, Menu.NONE, com.tom.rv2ide.R.string.acs_ui_project_tabs)
-        .setCheckable(true)
-        .setOnMenuItemClickListener { toggleProjectTabs(); true }
-        .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+    menu
+      .add(Menu.NONE, com.tom.rv2ide.R.id.action_project_tabs, Menu.NONE, com.tom.rv2ide.R.string.acs_ui_project_tabs)
+      .setCheckable(true)
+      .setOnMenuItemClickListener {
+        toggleProjectTabs()
+        true
+      }.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
     return true
   }
 
@@ -606,11 +623,11 @@ open class EditorHandlerActivity :
     // 01 P1：插件可通过 BuildActionExtension.toolbarActionsToHide() / UIExtension 隐藏
     // 允许隐藏的构建工具栏动作（PluginBuildActionManager 只放行 BUILD_HIDEABLE 白名单）。
     val hiddenActionIds =
-        org.appdevforall.codeonthego.plugins.manager.build.PluginBuildActionManager
-            .getInstance()
-            .getHiddenActionIds() +
-            org.appdevforall.codeonthego.plugins.manager.ui.PluginUiActionManager
-                .getHiddenActionIds()
+      org.appdevforall.codeonthego.plugins.manager.build.PluginBuildActionManager
+        .getInstance()
+        .getHiddenActionIds() +
+        org.appdevforall.codeonthego.plugins.manager.ui.PluginUiActionManager
+          .getHiddenActionIds()
     actions.forEach { (_, action) ->
       menu.findItem(action.itemId)?.let { item ->
         action.prepare(data)
@@ -620,19 +637,19 @@ open class EditorHandlerActivity :
         item.title = action.label
 
         item.icon =
-            action.icon?.apply {
-              colorFilter = action.createColorFilter(data)
-              alpha = if (action.enabled) 255 else 76
-            }
+          action.icon?.apply {
+            colorFilter = action.createColorFilter(data)
+            alpha = if (action.enabled) 255 else 76
+          }
 
         var showAsAction = action.getShowAsActionFlags(data)
         if (showAsAction == -1) {
           showAsAction =
-              if (action.icon != null) {
-                MenuItem.SHOW_AS_ACTION_IF_ROOM
-              } else {
-                MenuItem.SHOW_AS_ACTION_NEVER
-              }
+            if (action.icon != null) {
+              MenuItem.SHOW_AS_ACTION_IF_ROOM
+            } else {
+              MenuItem.SHOW_AS_ACTION_NEVER
+            }
         }
 
         if (!action.enabled) {
@@ -652,15 +669,31 @@ open class EditorHandlerActivity :
           toolbar.post {
             toolbar.findViewById<View>(action.itemId)?.setOnLongClickListener { anchor ->
               if (editorViewModel.isBuildInProgress) return@setOnLongClickListener false
-              com.tom.rv2ide.ui.WorkspaceViews(this).showRunHelp(anchor)
+              ToolTipManager.showTooltipOrElse(this, anchor, TooltipCategory.IDE, TooltipTag.MAIN_BUILD) {
+                if (!isFinishing && !isDestroyed) {
+                  com.tom.rv2ide.ui
+                    .WorkspaceViews(this)
+                    .showRunHelp(anchor)
+                }
+              }
               true
             }
+          }
+        } else if (action is com.tom.rv2ide.actions.build.ProjectSyncAction) {
+          val toolbar = content.editorToolbar
+          val install = {
+            toolbar.findViewById<View>(action.itemId)?.displayTooltipOnLongPress(this, TooltipTag.MAIN_SYNC)
+          }
+          if (toolbar.findViewById<View>(action.itemId) != null) {
+            install()
+          } else {
+            toolbar.post { install() }
           }
         }
       }
     }
     menu.findItem(com.tom.rv2ide.R.id.action_project_tabs)?.isChecked =
-        content.projectTabsScroll.visibility == android.view.View.VISIBLE
+      content.projectTabsScroll.visibility == android.view.View.VISIBLE
     content.editorToolbar.updateMenuDisplay()
   }
 
@@ -710,7 +743,7 @@ open class EditorHandlerActivity :
     // 与按钮同一道门：标准 Gradle 构建占着槽位时重启会拆掉热会话，随后的重配置又被
     // SlotBusy 拒绝。
     popup.menu.findItem(com.tom.rv2ide.R.id.action_quick_build_restart_session)?.isEnabled =
-        !QuickBuildAction.isBlockedByStandardBuild()
+      !QuickBuildAction.isBlockedByStandardBuild()
     popup.setOnMenuItemClickListener { item ->
       when (item.itemId) {
         com.tom.rv2ide.R.id.action_quick_build -> {
@@ -719,6 +752,7 @@ open class EditorHandlerActivity :
           }
           true
         }
+
         com.tom.rv2ide.R.id.action_quick_build_restart_session -> {
           if (QuickBuildAction.isBlockedByStandardBuild()) {
             flashInfo(com.tom.rv2ide.resources.R.string.quick_build_standard_build_in_progress)
@@ -727,11 +761,15 @@ open class EditorHandlerActivity :
           }
           true
         }
+
         com.tom.rv2ide.R.id.action_quick_build_help -> {
           startActivity(Intent(this, com.tom.rv2ide.activities.HelpActivity::class.java))
           true
         }
-        else -> false
+
+        else -> {
+          false
+        }
       }
     }
     popup.show()
@@ -751,17 +789,19 @@ open class EditorHandlerActivity :
     return data
   }
 
-  override fun getCurrentEditor(): CodeEditorView? {
-    return if (editorViewModel.getCurrentFileIndex() != -1) {
+  override fun getCurrentEditor(): CodeEditorView? =
+    if (editorViewModel.getCurrentFileIndex() != -1) {
       getEditorAtIndex(editorViewModel.getCurrentFileIndex())
-    } else null
-  }
+    } else {
+      null
+    }
 
-  override fun getEditorAtIndex(index: Int): CodeEditorView? {
-    return _binding?.content?.editorContainer?.getChildAt(index) as? CodeEditorView
-  }
+  override fun getEditorAtIndex(index: Int): CodeEditorView? = _binding?.content?.editorContainer?.getChildAt(index) as? CodeEditorView
 
-  override fun openFileAndSelect(file: File, selection: Range?) {
+  override fun openFileAndSelect(
+    file: File,
+    selection: Range?,
+  ) {
     openFile(file, selection)
 
     getEditorForFile(file)?.editor?.also { editor ->
@@ -777,13 +817,16 @@ open class EditorHandlerActivity :
     }
   }
 
-  override fun openFile(file: File, selection: Range?): CodeEditorView? {
+  override fun openFile(
+    file: File,
+    selection: Range?,
+  ): CodeEditorView? {
     val range = selection ?: Range.NONE
     if (file.isFile) {
       val delegated =
-          runCatching { PluginHostRuntime.getManager()?.delegateFileOpen(file) == true }
-              .onFailure { log.warn("Plugin file open delegation failed for {}", file, it) }
-              .getOrDefault(false)
+        runCatching { PluginHostRuntime.getManager()?.delegateFileOpen(file) == true }
+          .onFailure { log.warn("Plugin file open delegation failed for {}", file, it) }
+          .getOrDefault(false)
       if (delegated) {
         log.info("File open delegated to plugin: {}", file)
         return null
@@ -811,34 +854,37 @@ open class EditorHandlerActivity :
     }
   }
 
-  override fun openFileAndGetIndex(file: File, selection: Range?): Int {
-      val openedFileIndex = findIndexOfEditorByFile(file)
-      if (openedFileIndex != -1) {
-          return openedFileIndex
-      }
-  
-      if (!file.exists()) {
-          return -1
-      }
-  
-      val position = editorViewModel.getOpenedFileCount()
-  
-      log.info("Opening file at index {} file:{}", position, file)
-  
-      val editor = CodeEditorView(this, file, selection!!)
-      editor.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-  
-      content.editorContainer.addView(editor)
-      content.tabs.addTab(content.tabs.newTab())
-  
-      editorViewModel.addFile(file)
-      editorViewModel.setCurrentFile(position, file)
-  
-      updateTabs()
-  
-      onFileLoaded(editor, file)
-  
-      return position
+  override fun openFileAndGetIndex(
+    file: File,
+    selection: Range?,
+  ): Int {
+    val openedFileIndex = findIndexOfEditorByFile(file)
+    if (openedFileIndex != -1) {
+      return openedFileIndex
+    }
+
+    if (!file.exists()) {
+      return -1
+    }
+
+    val position = editorViewModel.getOpenedFileCount()
+
+    log.info("Opening file at index {} file:{}", position, file)
+
+    val editor = CodeEditorView(this, file, selection!!)
+    editor.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+
+    content.editorContainer.addView(editor)
+    content.tabs.addTab(content.tabs.newTab())
+
+    editorViewModel.addFile(file)
+    editorViewModel.setCurrentFile(position, file)
+
+    updateTabs()
+
+    onFileLoaded(editor, file)
+
+    return position
   }
 
   override fun getEditorForFile(file: File): CodeEditorView? {
@@ -904,11 +950,11 @@ open class EditorHandlerActivity :
   }
 
   override fun saveAllAsync(
-      notify: Boolean,
-      requestSync: Boolean,
-      processResources: Boolean,
-      progressConsumer: ((Int, Int) -> Unit)?,
-      runAfter: (() -> Unit)?,
+    notify: Boolean,
+    requestSync: Boolean,
+    processResources: Boolean,
+    progressConsumer: ((Int, Int) -> Unit)?,
+    runAfter: (() -> Unit)?,
   ) {
     editorActivityScope.launch {
       saveAll(notify, requestSync, processResources, progressConsumer)
@@ -917,10 +963,10 @@ open class EditorHandlerActivity :
   }
 
   override suspend fun saveAll(
-      notify: Boolean,
-      requestSync: Boolean,
-      processResources: Boolean,
-      progressConsumer: ((Int, Int) -> Unit)?,
+    notify: Boolean,
+    requestSync: Boolean,
+    processResources: Boolean,
+    progressConsumer: ((Int, Int) -> Unit)?,
   ): Boolean {
     val result = saveAllResult(progressConsumer)
 
@@ -939,7 +985,8 @@ open class EditorHandlerActivity :
 
     if (processResources) {
       // 02 Quick Build：资源保存后的 generateSources 走延后器（无会话立即执行，活跃会话合并延后）。
-      com.tom.rv2ide.quickbuild.GenerateSourcesDeferral.notifyResourceSaved()
+      com.tom.rv2ide.quickbuild.GenerateSourcesDeferral
+        .notifyResourceSaved()
     }
 
     return result.gradleSaved
@@ -957,11 +1004,17 @@ open class EditorHandlerActivity :
     }
   }
 
-  override suspend fun saveResult(index: Int, result: SaveResult) {
+  override suspend fun saveResult(
+    index: Int,
+    result: SaveResult,
+  ) {
     performFileSave { saveResultInternal(index, result) }
   }
 
-  private suspend fun saveResultInternal(index: Int, result: SaveResult): Boolean {
+  private suspend fun saveResultInternal(
+    index: Int,
+    result: SaveResult,
+  ): Boolean {
     if (index < 0 || index >= editorViewModel.getOpenedFileCount()) {
       return false
     }
@@ -1003,8 +1056,7 @@ open class EditorHandlerActivity :
     return true
   }
 
-  private fun hasUnsavedFiles() =
-      editorViewModel.getOpenedFiles().any { file -> getEditorForFile(file)?.isModified == true }
+  private fun hasUnsavedFiles() = editorViewModel.getOpenedFiles().any { file -> getEditorForFile(file)?.isModified == true }
 
   private suspend inline fun <T : Any?> performFileSave(crossinline action: suspend () -> T): T {
     setFilesSaving(true)
@@ -1019,15 +1071,14 @@ open class EditorHandlerActivity :
     withContext(Dispatchers.Main.immediate) { editorViewModel.areFilesSaving = saving }
   }
 
-  override fun areFilesModified(): Boolean {
-    return editorViewModel.areFilesModified
-  }
+  override fun areFilesModified(): Boolean = editorViewModel.areFilesModified
 
-  override fun areFilesSaving(): Boolean {
-    return editorViewModel.areFilesSaving
-  }
+  override fun areFilesSaving(): Boolean = editorViewModel.areFilesSaving
 
-  override fun closeFile(index: Int, runAfter: () -> Unit) {
+  override fun closeFile(
+    index: Int,
+    runAfter: () -> Unit,
+  ) {
     if (index < 0 || index >= editorViewModel.getOpenedFileCount()) {
       log.error("Invalid file index. Cannot close.")
       return
@@ -1071,9 +1122,9 @@ open class EditorHandlerActivity :
     }
 
     val unsavedFiles =
-        editorViewModel.getOpenedFiles().map(::getEditorForFile).filter {
-          it != null && it.isModified
-        }
+      editorViewModel.getOpenedFiles().map(::getEditorForFile).filter {
+        it != null && it.isModified
+      }
 
     if (unsavedFiles.isNotEmpty()) {
       notifyFilesUnsaved(unsavedFiles) { closeOthers() }
@@ -1085,20 +1136,20 @@ open class EditorHandlerActivity :
     while (editorViewModel.getOpenedFileCount() > 1) {
       val selected = content.tabs.selectedTabPosition
       val closeIndex =
-          if (selected <= 0) {
-            if (editorViewModel.getOpenedFileCount() > 1) 1 else break
-          } else {
-            0
-          }
+        if (selected <= 0) {
+          if (editorViewModel.getOpenedFileCount() > 1) 1 else break
+        } else {
+          0
+        }
       closeFile(closeIndex)
     }
   }
 
   override fun closeAll(runAfter: () -> Unit) {
     val unsavedFiles =
-        editorViewModel.getOpenedFiles().map(this::getEditorForFile).filter {
-          it != null && it.isModified
-        }
+      editorViewModel.getOpenedFiles().map(this::getEditorForFile).filter {
+        it != null && it.isModified
+      }
 
     if (unsavedFiles.isNotEmpty()) {
       // There are unsaved files
@@ -1127,12 +1178,15 @@ open class EditorHandlerActivity :
   }
 
   override fun getOpenedFiles() =
-      editorViewModel.getOpenedFiles().mapIndexedNotNull { index, file ->
-        val editor = getEditorAtIndex(index)?.editor ?: return@mapIndexedNotNull null
-        OpenedFile(file.absolutePath, editor.cursorLSPRange)
-      }
+    editorViewModel.getOpenedFiles().mapIndexedNotNull { index, file ->
+      val editor = getEditorAtIndex(index)?.editor ?: return@mapIndexedNotNull null
+      OpenedFile(file.absolutePath, editor.cursorLSPRange)
+    }
 
-  private fun notifyFilesUnsaved(unsavedEditors: List<CodeEditorView?>, invokeAfter: Runnable) {
+  private fun notifyFilesUnsaved(
+    unsavedEditors: List<CodeEditorView?>,
+    invokeAfter: Runnable,
+  ) {
     if (isDestroying) {
       // Do not show unsaved files dialog if the activity is being destroyed
       // TODO Use a service to save files and to avoid file content loss
@@ -1145,22 +1199,22 @@ open class EditorHandlerActivity :
 
     val mapped = unsavedEditors.mapNotNull { it?.file?.absolutePath }
     val builder =
-        newYesNoDialog(
-            context = this,
-            title = getString(string.title_files_unsaved),
-            message = getString(string.msg_files_unsaved, TextUtils.join("\n", mapped)),
-            positiveClickListener = { dialog, _ ->
-              dialog.dismiss()
-              saveAllAsync(notify = true, runAfter = { runOnUiThread(invokeAfter) })
-            },
-        ) { dialog, _ ->
+      newYesNoDialog(
+        context = this,
+        title = getString(string.title_files_unsaved),
+        message = getString(string.msg_files_unsaved, TextUtils.join("\n", mapped)),
+        positiveClickListener = { dialog, _ ->
           dialog.dismiss()
-          // Mark all the files as saved, then try to close them all
-          for (editor in unsavedEditors) {
-            editor?.markAsSaved()
-          }
-          invokeAfter.run()
+          saveAllAsync(notify = true, runAfter = { runOnUiThread(invokeAfter) })
+        },
+      ) { dialog, _ ->
+        dialog.dismiss()
+        // Mark all the files as saved, then try to close them all
+        for (editor in unsavedEditors) {
+          editor?.markAsSaved()
         }
+        invokeAfter.run()
+      }
     builder.show()
   }
 
@@ -1225,7 +1279,7 @@ open class EditorHandlerActivity :
         val isModified = getEditorAtIndex(index)?.isModified ?: false
         var name = if (count > 1) nameBuilder.getShortPath(file) else file.name
         if (isModified) {
-          name = "*${name}"
+          name = "*$name"
         }
 
         names[index] = name to FileExtension.Factory.forFile(file).icon
@@ -1240,16 +1294,19 @@ open class EditorHandlerActivity :
       }
     }
   }
+
   /** 深链交接用的身份令牌：只用于身份比较，不把 Activity 引用存进进程级对象。 */
   private val handoffOwner = Any()
 
   /** 最近一次深链请求，用于丢弃被后到请求取代的慢解析结果。 */
   private var latestDeepLinkRequest: DeepLinkRequest? = null
 
-  private fun currentProjectPathOrBlank(): String =
-      runCatching { ProjectManagerImpl.getInstance().projectDirPath }.getOrDefault("")
+  private fun currentProjectPathOrBlank(): String = runCatching { ProjectManagerImpl.getInstance().projectDirPath }.getOrDefault("")
 
-  private fun sameProjectPath(a: String, b: String): Boolean {
+  private fun sameProjectPath(
+    a: String,
+    b: String,
+  ): Boolean {
     if (a == b) return true
     return runCatching { File(a).canonicalPath == File(b).canonicalPath }.getOrDefault(false)
   }
@@ -1272,9 +1329,11 @@ open class EditorHandlerActivity :
     // setIntent 会替换旧 intent，先保留旧 intent 上尚未应用的待应用文件请求。
     val previousIntentPending = this.intent?.getPendingFileRequest()
     val isProjectSwitchIntent =
-        (!request.isCurrentProject &&
-            !isDeepLinkTargetOfOpenProject(currentPath, request.projectName, projectsRoot())) ||
-            intent.getStringExtra(BaseEditorActivity.EXTRA_PROJECT_PATH)?.let { it != currentPath } == true
+      (
+        !request.isCurrentProject &&
+          !isDeepLinkTargetOfOpenProject(currentPath, request.projectName, projectsRoot())
+      ) ||
+        intent.getStringExtra(BaseEditorActivity.EXTRA_PROJECT_PATH)?.let { it != currentPath } == true
     if (!isProjectSwitchIntent && !intent.hasExtra(PendingFileRequest.EXTRA_KEY)) {
       previousIntentPending?.let { armPendingFileRequest(intent, it) }
     }
@@ -1301,12 +1360,18 @@ open class EditorHandlerActivity :
           switchToProject(lookup.projectDir.absolutePath, request.fileRequest)
         } else {
           when (lookup) {
-            is DeepLinkProjectLookup.NotFound ->
-                DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_NOT_FOUND)
-            is DeepLinkProjectLookup.Unverifiable ->
-                DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_UNVERIFIABLE)
-            is DeepLinkProjectLookup.NoProjectOpen ->
-                DeepLinkMetrics.record(request, DeepLinkOutcome.NO_PROJECT_OPEN)
+            is DeepLinkProjectLookup.NotFound -> {
+              DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_NOT_FOUND)
+            }
+
+            is DeepLinkProjectLookup.Unverifiable -> {
+              DeepLinkMetrics.record(request, DeepLinkOutcome.PROJECT_UNVERIFIABLE)
+            }
+
+            is DeepLinkProjectLookup.NoProjectOpen -> {
+              DeepLinkMetrics.record(request, DeepLinkOutcome.NO_PROJECT_OPEN)
+            }
+
             else -> {}
           }
         }
@@ -1331,23 +1396,31 @@ open class EditorHandlerActivity :
    * 不关闭其它项目）。无法原地切换（finishing / 路径空 / 视图已销毁）时通过
    * [PendingDeepLinkOpen] 延迟到 onDestroy 之后交接。
    */
-  private fun switchToProject(newProjectPath: String, fileRequest: PendingFileRequest?) {
+  private fun switchToProject(
+    newProjectPath: String,
+    fileRequest: PendingFileRequest?,
+  ) {
     val currentProjectPath = currentProjectPathOrBlank()
     when {
       isFinishing -> {
         PendingDeepLinkOpen.arm(
-            handoffOwner,
-            DeepLinkOpenRequest(
-                newProjectPath, fileRequest, previousProjectPath = currentProjectPath))
+          handoffOwner,
+          DeepLinkOpenRequest(newProjectPath, fileRequest, previousProjectPath = currentProjectPath),
+        )
       }
+
       currentProjectPath.isBlank() || _binding == null -> {
         PendingDeepLinkOpen.arm(
-            handoffOwner,
-            DeepLinkOpenRequest(
-                newProjectPath, fileRequest, previousProjectPath = currentProjectPath))
+          handoffOwner,
+          DeepLinkOpenRequest(newProjectPath, fileRequest, previousProjectPath = currentProjectPath),
+        )
         finish()
       }
-      sameProjectPath(newProjectPath, currentProjectPath) -> navigateWithinOpenProject(fileRequest)
+
+      sameProjectPath(newProjectPath, currentProjectPath) -> {
+        navigateWithinOpenProject(fileRequest)
+      }
+
       else -> {
         editorTabsViewModel.refresh()
         switchProjectTab(newProjectPath, pendingFileRequest = fileRequest)
@@ -1406,45 +1479,51 @@ open class EditorHandlerActivity :
     lifecycleScope.launch(Dispatchers.IO) {
       val projectDir = File(projectDirPath)
       val file =
-          try {
-            resolveWithinDirectory(projectDir, request.filePath)?.takeIf { it.isFile }
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: SecurityException) {
-            log.error("Failed to resolve deep-link file request for {}", request.filePath, e)
-            withContext(Dispatchers.Main) {
-              if (!isFinishing && !isDestroyed) {
-                flashError(getString(string.msg_deeplink_scan_failed))
-              }
+        try {
+          resolveWithinDirectory(projectDir, request.filePath)?.takeIf { it.isFile }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: SecurityException) {
+          log.error("Failed to resolve deep-link file request for {}", request.filePath, e)
+          withContext(Dispatchers.Main) {
+            if (!isFinishing && !isDestroyed) {
+              flashError(getString(string.msg_deeplink_scan_failed))
             }
-            return@launch
           }
+          return@launch
+        }
 
       withContext(Dispatchers.Main) {
         if (isFinishing || isDestroyed) return@withContext
         if (currentProjectPathOrBlank() != projectDirPath) return@withContext
         if (file == null) {
           flashError(
-              if (request.viaWildcard) {
-                getString(
-                    string.msg_deeplink_file_not_found_in_project,
-                    request.filePath,
-                    projectDir.name)
-              } else {
-                getString(string.msg_deeplink_file_not_found, request.filePath)
-              })
+            if (request.viaWildcard) {
+              getString(
+                string.msg_deeplink_file_not_found_in_project,
+                request.filePath,
+                projectDir.name,
+              )
+            } else {
+              getString(string.msg_deeplink_file_not_found, request.filePath)
+            },
+          )
           return@withContext
         }
 
         val (line, lineInvalidRaw) = zeroBasedOrInvalid(request.lineRaw)
         val (column, columnInvalidRaw) = zeroBasedOrInvalid(request.columnRaw)
+
         fun shown(raw: String) = raw.ifEmpty { getString(string.msg_deeplink_no_value) }
         // 最多一条 Flashbar：非法行列同时出现时不叠两条。
         when {
-          lineInvalidRaw != null ->
-              flashError(getString(string.msg_deeplink_invalid_line, shown(lineInvalidRaw)))
-          columnInvalidRaw != null ->
-              flashError(getString(string.msg_deeplink_invalid_column, shown(columnInvalidRaw)))
+          lineInvalidRaw != null -> {
+            flashError(getString(string.msg_deeplink_invalid_line, shown(lineInvalidRaw)))
+          }
+
+          columnInvalidRaw != null -> {
+            flashError(getString(string.msg_deeplink_invalid_column, shown(columnInvalidRaw)))
+          }
         }
 
         openFileAndSelect(file, Range.pointRange(Position(line, column)))
@@ -1463,7 +1542,10 @@ open class EditorHandlerActivity :
     return if (parsed == null || parsed <= 0) 0 to raw else (parsed - 1) to null
   }
 
-  override fun postProjectInit(isSuccessful: Boolean, failure: TaskExecutionResult.Failure?) {
+  override fun postProjectInit(
+    isSuccessful: Boolean,
+    failure: TaskExecutionResult.Failure?,
+  ) {
     super.postProjectInit(isSuccessful, failure)
     // 成功与失败都 drain：失败时不清掉会遗留到下一次成功同步时误触发。
     val request = drainPendingFileRequest() ?: return
@@ -1484,25 +1566,29 @@ open class EditorHandlerActivity :
       WizardPreferences.addRecentProject(ctx, pending.projectRoot)
     }
     ctx.startActivity(
-        Intent(ctx, EditorActivityKt::class.java).apply {
-          putExtra(BaseEditorActivity.EXTRA_PROJECT_PATH, pending.projectRoot)
-          if (previousProjectPath.isNotBlank()) {
-            putExtra(DeepLinkRequest.EXTRA_PREVIOUS_PROJECT_PATH, previousProjectPath)
-          }
-          pending.fileRequest?.let { putExtra(PendingFileRequest.EXTRA_KEY, it) }
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+      Intent(ctx, EditorActivityKt::class.java).apply {
+        putExtra(BaseEditorActivity.EXTRA_PROJECT_PATH, pending.projectRoot)
+        if (previousProjectPath.isNotBlank()) {
+          putExtra(DeepLinkRequest.EXTRA_PREVIOUS_PROJECT_PATH, previousProjectPath)
+        }
+        pending.fileRequest?.let { putExtra(PendingFileRequest.EXTRA_KEY, it) }
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      },
+    )
   }
 
   override fun onDestroy() {
     super.onDestroy()
-    com.tom.rv2ide.managers.CodeCompletionManager.clearInstance()
+    com.tom.rv2ide.managers.CodeCompletionManager
+      .clearInstance()
     // 必须在 super.onDestroy() 之后 drain：旧实例已确认销毁，新 Intent 才不会被重投递给垂死实例。
     drainPendingDeepLinkOpen()
   }
 
   /** 编辑器标签栏里承载插件 Fragment 的容器；与代码编辑器标签共用同一槽位索引。 */
-  private class PluginTabContainer(context: Context) : FrameLayout(context) {
+  private class PluginTabContainer(
+    context: Context,
+  ) : FrameLayout(context) {
     var pluginId: String = ""
     var stableKey: String = ""
     var fragmentClassName: String = ""

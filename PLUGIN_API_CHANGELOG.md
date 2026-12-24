@@ -57,6 +57,12 @@
   即可逐块上报推理内容（`onReasoningDelta`）；宿主 `PluginBackendProtocol` 将其转发到 ACS 的
   `ModelStreamCallback.onReasoningDelta`，并让实现 `HistoryCapableBackend` 的后端在无工具调用时
   收到会话历史。未实现这两个接口的后端行为不变。
+- `IdeUbuntuService`（加法）：插件可调用宿主现有 Ubuntu（proot）环境——`runCommand` 执行一次性
+  命令，`startService`/`stopService`/`status`/`list`/`logs` 管理插件私有的常驻服务（id 只在插件内
+  有效，不进全局 `services.json`/服务列表/AI 工具，不持久化、不自动重启，插件禁用或卸载时停止并
+  取消进行中的命令；日志保存在 `filesDir/ubuntu/plugin-services/<hash>/`，卸载时清理）。
+  配套权限 `PluginPermission.UBUNTU_SERVICES`（key `ubuntu.services`）是除 `isUbuntuReady` 外全部
+  方法的前提，`startService` 另需 `system.commands`；旧宿主会因未知权限 key 拒绝声明它的新插件。
 
 ### Known limitations（宿主尚未消费的契约面）
 

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04 Phase 3：Tooltip 弹窗与调试信息（移植自 CodeOnTheGo resources/strings.xml）。 -->
+<resources>
+  <string name="tooltip_html_template"><![CDATA[
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      margin: 0;
+      padding: 10px;
+      word-wrap: break-word;
+      color: %1$s;
+    }
+    a {
+      color: %3$s;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  %2$s
+</body>
+</html>
+]]></string>
+  <string name="tooltip_buttons_separator"><![CDATA[<br>]]></string>
+  <string name="tooltip_detail_links_template"><![CDATA[%1$s<br><br>%2$s]]></string>
+  <string name="tooltip_links_html_template"><![CDATA[<a href="%1$s" style="color:%2$s;text-decoration:underline;">%3$s</a>]]></string>
+  <string name="tooltip_missing_fallback_html"><![CDATA[Sorry, we don&#8217;t have a tooltip for that. <a href="%1$s">Explore the documentation</a>.]]></string>
+  <string name="tooltip_see_more_text">+ See more</string>
+  <string name="docs_url">http://localhost:6174/i/index.html</string>
+  <string name="tooltip_debug_dialog_title">Tooltip Debug Info</string>
+  <string name="tooltip_debug_metadata_html"><![CDATA[<b>Version</b> <small>%1$s</small><br/>
+<b>Row:</b> %2$d<br/>
+<b>ID:</b> %3$d<br/>
+<b>Category:</b> %4$s<br/>
+<b>Tag:</b> %5$s<br/>
+<b>Raw Summary:</b> %6$s<br/>
+<b>Raw Detail:</b> %7$s<br/>
+<b>Buttons:</b><br/>%8$s]]></string>
+  <string name="tooltip_debug_button_item_template">%1$s: %2$s<br/></string>
+  <string name="info_icon_content_description">Tooltip info</string>
+  <string name="tooltip_link_cannot_open">Cannot open this link here</string>
+</resources>

@@ -262,6 +262,17 @@ public final class ToolNames {
      */
     public static final String GITHUB_PR_WRITE = "github_pr_write";
 
+    // ---- GitHub CLI（gh，运行在 proot Ubuntu；按需下载，单独装）----
+    /**
+     * GitHub CLI 只读命令（pr/issue/run/release/workflow/repo/search 的查询子命令）。
+     *
+     * <p>与 {@link #GITHUB_CLI_WRITE} 拆开，理由同其他 GitHub 工具：权限层按工具分级，
+     * 只读查询免确认、只读模式可放行，写命令必须逐次确认。`auth` / `api` 等不开放。
+     */
+    public static final String GITHUB_CLI = "github_cli";
+    /** GitHub CLI 写命令（create / comment / close / merge / release / workflow run 等）。需确认。 */
+    public static final String GITHUB_CLI_WRITE = "github_cli_write";
+
     /** CodeGraph 代码知识图谱：按符号查源码 / 调用关系 / 影响面（`acs-codegraph`）。 */
     public static final String CODEGRAPH = "codegraph";
     /** 两张截图逐像素对比并生成差异图。 */

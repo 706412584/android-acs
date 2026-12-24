@@ -302,6 +302,22 @@ public class ReleaseAssetsTest {
   }
 
   @Test
+  public void gitHubCliAssetsArePinnedToDedicatedRepo() {
+    assertEquals("gh_2.108.0_linux_arm64.tar.gz", ReleaseAssets.GH_CLI_ARM64.fileName);
+    assertEquals("gh_2.108.0_linux_armv6.tar.gz", ReleaseAssets.GH_CLI_ARMV6.fileName);
+    assertEquals(
+        "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
+        ReleaseAssets.GH_CLI_ARM64.sha256);
+    assertEquals(
+        "f29480e946c6db6033b9da3ef9e335a123047db7f8b5093b01a742801d876460",
+        ReleaseAssets.GH_CLI_ARMV6.sha256);
+    assertEquals("android-acs", ReleaseAssets.GH_CLI_ARM64.giteeRepo);
+    assertEquals("android-acs", ReleaseAssets.GH_CLI_ARMV6.giteeRepo);
+    assertFalse(ReleaseAssets.GH_CLI_ARM64.isMultipart());
+    assertFalse(ReleaseAssets.GH_CLI_ARMV6.isMultipart());
+  }
+
+  @Test
   public void multipartAssetIsJoinedInOrderAndVerified() throws Exception {
     byte[] first = "the first half".getBytes(StandardCharsets.UTF_8);
     byte[] second = "and the second half".getBytes(StandardCharsets.UTF_8);

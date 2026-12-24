@@ -1,0 +1,16 @@
+{
+  "id": "sample.ubuntu-python-service",
+  "name": "Ubuntu Python Service (Sample)",
+  "version": "1.0.0",
+  "description": "Reference plugin: runs commands and a local Python HTTP server in the Ubuntu (proot) environment via IdeUbuntuService.",
+  "name_zh": "Ubuntu Python 服务（示例）",
+  "description_zh": "参考插件：通过 IdeUbuntuService 在 Ubuntu（proot）环境执行命令并启动本地 Python HTTP 服务。",
+  "author": "AndroidIDE-ACS",
+  "main_class": "com.example.ubuntupythonservice.UbuntuPythonServicePlugin",
+  "min_ide_version": "1.0.0",
+  "permissions": [
+    "system.commands",
+    "ubuntu.services"
+  ],
+  "extensions": []
+}

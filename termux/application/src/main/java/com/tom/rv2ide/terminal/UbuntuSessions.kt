@@ -33,6 +33,7 @@ import com.tom.rv2ide.proot.FakeProcFiles
 import com.tom.rv2ide.proot.LinuxContainer
 import com.tom.rv2ide.projects.IProjectManager
 import com.tom.rv2ide.utils.Environment
+import com.tom.rv2ide.utils.GhCliPaths
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
@@ -115,7 +116,11 @@ object UbuntuSessions {
         (explicitDir ?: projectDir)?.takeIf { it.isNotBlank() && File(it).isDirectory }?.let {
           runCatching { File(it).canonicalPath }.getOrDefault(it)
         }
-    val bindings = if (chosenDir != null) listOf(Binding.same(chosenDir)) else emptyList()
+    val bindings = ArrayList<Binding>()
+    if (chosenDir != null) bindings += Binding.same(chosenDir)
+    // 按需下载的 gh（若已安装）以单文件绑定挂进容器：终端里可直接 gh --version / gh api。
+    // 不注入 GH_TOKEN（这是交互终端，凭据由用户自行管理；AI 工具走专用注入路径）。
+    GhCliPaths.bindingHost(activity.filesDir)?.let { bindings += Binding(it, GhCliPaths.GUEST_BIN) }
     val hostCwd = chosenDir ?: Environment.HOME.absolutePath
     val shellId = TermuxShellManager.getNextShellId()
 

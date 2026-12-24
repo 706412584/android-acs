@@ -144,3 +144,20 @@ apk-staging/
 # assistant/ 各子模块的构建产物（同 external/* 与 composite-builds/* 的理由：
 # 根级 /build/ 只覆盖根目录，子模块必须显式通配）。
 assistant/*/build/
+
+# 新增模块（plugin-api/plugin-manager/quickbuild/模板/示例等）的构建产物。
+plugin-api/build/
+plugin-api/*/build/
+plugin-manager/build/
+quickbuild/*/build/
+samples/plugins/*/build/
+subprojects/pebble/build/
+core/documentation/build/
+core/idetooltips/build/
+
+# tools 下各脚本的 Python 字节码缓存
+tools/**/__pycache__/
+
+# 本机验证截图与临时抓取（.claude 下只跟踪 skills）
+.claude/*.png
+.claude/edge0-remote/

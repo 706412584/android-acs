@@ -35,7 +35,6 @@ import org.json.JSONObject
  * 不碰任何 View。
  */
 object AssistantActionText {
-
   /**
    * 动作对象名的兜底截断长度。
    *
@@ -51,56 +50,144 @@ object AssistantActionText {
    * @param toolName 模型给出的工具名（可能带别名，内部会规范化）
    * @param arguments 原始参数 JSON，可为 null
    */
-  fun describe(context: Context, toolName: String, arguments: String?): CharSequence {
+  fun describe(
+    context: Context,
+    toolName: String,
+    arguments: String?,
+  ): CharSequence {
     val canonical = ToolRegistry.canonicalName(toolName)
     val target = targetOf(canonical, arguments.orEmpty())
     return when (canonical) {
-      ToolNames.FILE_READ -> context.getString(string.ai_assistant_work_reading, target)
-      ToolNames.FILE_EDIT -> context.getString(string.ai_assistant_work_editing, target)
-      ToolNames.FILE_WRITE -> context.getString(string.ai_assistant_work_writing, target)
-      ToolNames.FILE_DELETE, ToolNames.FILE_MOVE, ToolNames.FILE_COPY ->
-          context.getString(string.ai_assistant_work_editing, target)
-      ToolNames.LIST_DIR -> context.getString(string.ai_assistant_work_listing, target)
-      ToolNames.GLOB -> context.getString(string.ai_assistant_work_searching, target)
-      ToolNames.SHELL_EXECUTE -> context.getString(string.ai_assistant_work_running, target)
-      ToolNames.TODO_UPDATE -> context.getString(string.ai_assistant_work_todo)
+      ToolNames.FILE_READ -> {
+        context.getString(string.ai_assistant_work_reading, target)
+      }
+
+      ToolNames.FILE_EDIT -> {
+        context.getString(string.ai_assistant_work_editing, target)
+      }
+
+      ToolNames.FILE_WRITE -> {
+        context.getString(string.ai_assistant_work_writing, target)
+      }
+
+      ToolNames.FILE_DELETE, ToolNames.FILE_MOVE, ToolNames.FILE_COPY -> {
+        context.getString(string.ai_assistant_work_editing, target)
+      }
+
+      ToolNames.LIST_DIR -> {
+        context.getString(string.ai_assistant_work_listing, target)
+      }
+
+      ToolNames.GLOB -> {
+        context.getString(string.ai_assistant_work_searching, target)
+      }
+
+      ToolNames.SHELL_EXECUTE -> {
+        context.getString(string.ai_assistant_work_running, target)
+      }
+
+      ToolNames.TODO_UPDATE -> {
+        context.getString(string.ai_assistant_work_todo)
+      }
+
       // 写入 skill 是「AI 记下一条经验」，与读 skill（走兜底显示工具名）不同——
       // 这是用户会关心的一类动作，值得一个正经文案。
-      ToolNames.SKILL_WRITE -> context.getString(string.ai_assistant_work_skill)
-      ToolNames.AGENT -> context.getString(string.ai_assistant_work_agent, target)
-      ToolNames.WEB_FETCH, ToolNames.WEB_SEARCH ->
-          context.getString(string.ai_assistant_work_web, target)
+      ToolNames.SKILL_WRITE -> {
+        context.getString(string.ai_assistant_work_skill)
+      }
+
+      ToolNames.AGENT -> {
+        context.getString(string.ai_assistant_work_agent, target)
+      }
+
+      ToolNames.WEB_FETCH, ToolNames.WEB_SEARCH -> {
+        context.getString(string.ai_assistant_work_web, target)
+      }
+
       // git：只读查询与写操作各一句文案。targetOf 会取 action（见下），
       // 例如「正在查询 git：status」「正在执行 git：commit」。
-      ToolNames.GIT -> context.getString(string.ai_assistant_work_git_read, target)
-      ToolNames.GIT_WRITE -> context.getString(string.ai_assistant_work_git_write, target)
+      ToolNames.GIT -> {
+        context.getString(string.ai_assistant_work_git_read, target)
+      }
+
+      ToolNames.GIT_WRITE -> {
+        context.getString(string.ai_assistant_work_git_write, target)
+      }
+
       // 编译诊断 / IDE 自身日志：读类自省工具，给中文文案而不是裸工具名。
-      ToolNames.DIAGNOSTICS -> context.getString(string.ai_assistant_work_diagnostics, target)
-      ToolNames.IDE_LOG_READ -> context.getString(string.ai_assistant_work_ide_log)
-      ToolNames.LAYOUT_PREVIEW -> context.getString(string.ai_assistant_work_layout_preview, target)
-      ToolNames.ARCHIVE -> context.getString(string.ai_assistant_work_archive, target)
-      ToolNames.LSP_NAVIGATE -> context.getString(string.ai_assistant_work_navigate, target)
-      ToolNames.FORMAT_CODE -> context.getString(string.ai_assistant_work_formatting, target)
-      ToolNames.PROJECT_INFO -> context.getString(string.ai_assistant_work_project_info)
+      ToolNames.DIAGNOSTICS -> {
+        context.getString(string.ai_assistant_work_diagnostics, target)
+      }
+
+      ToolNames.IDE_LOG_READ -> {
+        context.getString(string.ai_assistant_work_ide_log)
+      }
+
+      ToolNames.LAYOUT_PREVIEW -> {
+        context.getString(string.ai_assistant_work_layout_preview, target)
+      }
+
+      ToolNames.ARCHIVE -> {
+        context.getString(string.ai_assistant_work_archive, target)
+      }
+
+      ToolNames.LSP_NAVIGATE -> {
+        context.getString(string.ai_assistant_work_navigate, target)
+      }
+
+      ToolNames.FORMAT_CODE -> {
+        context.getString(string.ai_assistant_work_formatting, target)
+      }
+
+      ToolNames.PROJECT_INFO -> {
+        context.getString(string.ai_assistant_work_project_info)
+      }
+
       // 云编译：触发要带上 workflow 名（用户可能配了多个 workflow，只说「正在云编译」
       // 无法区分触发的是哪一个）；状态查询不带对象，与 gradle_build 同样处理。
-      ToolNames.GITHUB_ACTIONS_BUILD ->
-          context.getString(string.ai_assistant_work_cloud_build, target)
-      ToolNames.GITHUB_ACTIONS_STATUS ->
-          context.getString(string.ai_assistant_work_cloud_status)
+      ToolNames.GITHUB_ACTIONS_BUILD -> {
+        context.getString(string.ai_assistant_work_cloud_build, target)
+      }
+
+      ToolNames.GITHUB_ACTIONS_STATUS -> {
+        context.getString(string.ai_assistant_work_cloud_status)
+      }
+
       // 跑测试与跑构建对用户是两件事：前者是「验证」，后者是「打包」。
-      ToolNames.RUN_TESTS -> context.getString(string.ai_assistant_work_testing, target)
+      ToolNames.RUN_TESTS -> {
+        context.getString(string.ai_assistant_work_testing, target)
+      }
+
       // Issue / PR：查询与写操作各一句。target 形如「#12」或「列表」，
       // 让状态条能区分「正在读取 issue #12」与「正在查询 issue 列表」。
-      ToolNames.GITHUB_ISSUE, ToolNames.GITHUB_ISSUE_WRITE ->
-          context.getString(string.ai_assistant_work_github_issue, target)
-      ToolNames.GITHUB_PR, ToolNames.GITHUB_PR_WRITE ->
-          context.getString(string.ai_assistant_work_github_pr, target)
+      ToolNames.GITHUB_ISSUE, ToolNames.GITHUB_ISSUE_WRITE -> {
+        context.getString(string.ai_assistant_work_github_issue, target)
+      }
+
+      ToolNames.GITHUB_PR, ToolNames.GITHUB_PR_WRITE -> {
+        context.getString(string.ai_assistant_work_github_pr, target)
+      }
+
+      ToolNames.GITHUB_CLI, ToolNames.GITHUB_CLI_WRITE -> {
+        context.getString(string.ai_assistant_work_github_cli, target)
+      }
+
       // 这三个是 app 层的工具，名字常量在各自类里（不在 ToolNames 中）。
-      "gradle_build" -> context.getString(string.ai_assistant_work_building)
-      "install_apk" -> context.getString(string.ai_assistant_work_installing)
-      "launch_app" -> context.getString(string.ai_assistant_work_launching)
-      else -> context.getString(string.ai_assistant_work_tool, canonical)
+      "gradle_build" -> {
+        context.getString(string.ai_assistant_work_building)
+      }
+
+      "install_apk" -> {
+        context.getString(string.ai_assistant_work_installing)
+      }
+
+      "launch_app" -> {
+        context.getString(string.ai_assistant_work_launching)
+      }
+
+      else -> {
+        context.getString(string.ai_assistant_work_tool, canonical)
+      }
     }
   }
 
@@ -118,53 +205,108 @@ object AssistantActionText {
    *
    * <p>取不到任何对象时返回 `…` 而不是空串——空串会拼出「正在读取 」这种断句。
    */
-  fun targetOf(toolName: String, arguments: String): String {
+  fun targetOf(
+    toolName: String,
+    arguments: String,
+  ): String {
     val raw =
-        when (toolName) {
-          ToolNames.SHELL_EXECUTE -> opt(arguments, "command")
-          ToolNames.GLOB -> opt(arguments, "pattern")
-          ToolNames.AGENT -> opt(arguments, "task")
-          ToolNames.WEB_SEARCH -> opt(arguments, "query")
-          ToolNames.WEB_FETCH -> opt(arguments, "url")
-          ToolNames.GIT, ToolNames.GIT_WRITE -> gitTarget(arguments)
-          // 云编译：workflow 是用户能一眼认出的对象名（如 build.yml）；
-          // 省略时退到 branch（「正在云编译 main」也比「正在云编译 …」有信息量）。
-          ToolNames.GITHUB_ACTIONS_BUILD ->
-              opt(arguments, "workflow").ifEmpty { opt(arguments, "branch") }
-          // Issue / PR：有 number 就显示「#12」，列表类操作显示动作名
-          // （「正在读取 issue 列表」比「正在读取 issue …」有信息量）。
-          ToolNames.GITHUB_ISSUE, ToolNames.GITHUB_ISSUE_WRITE,
-          ToolNames.GITHUB_PR, ToolNames.GITHUB_PR_WRITE ->
-              opt(arguments, "number").ifEmpty { opt(arguments, "action") }
-          // 跑测试：显示模块名（「正在运行测试 core/ai-tool」），不传则是全项目
-          ToolNames.RUN_TESTS -> opt(arguments, "module").ifEmpty { "全部模块" }
-          // 移动/复制：显示「源 → 目标」，只看源会让用户以为没改位置
-          ToolNames.FILE_MOVE, ToolNames.FILE_COPY ->
-              opt(arguments, "source").let { src ->
-                val dst = opt(arguments, "target")
-                if (src.isEmpty()) dst else "$src → $dst"
-              }
-          else -> opt(arguments, "file_path").ifEmpty { opt(arguments, "path") }
+      when (toolName) {
+        ToolNames.SHELL_EXECUTE -> {
+          opt(arguments, "command")
         }
+
+        ToolNames.GLOB -> {
+          opt(arguments, "pattern")
+        }
+
+        ToolNames.AGENT -> {
+          opt(arguments, "task")
+        }
+
+        ToolNames.WEB_SEARCH -> {
+          opt(arguments, "query")
+        }
+
+        ToolNames.WEB_FETCH -> {
+          opt(arguments, "url")
+        }
+
+        ToolNames.GIT, ToolNames.GIT_WRITE -> {
+          gitTarget(arguments)
+        }
+
+        // 云编译：workflow 是用户能一眼认出的对象名（如 build.yml）；
+        // 省略时退到 branch（「正在云编译 main」也比「正在云编译 …」有信息量）。
+        ToolNames.GITHUB_ACTIONS_BUILD -> {
+          opt(arguments, "workflow").ifEmpty { opt(arguments, "branch") }
+        }
+
+        // Issue / PR：有 number 就显示「#12」，列表类操作显示动作名
+        // （「正在读取 issue 列表」比「正在读取 issue …」有信息量）。
+        ToolNames.GITHUB_ISSUE, ToolNames.GITHUB_ISSUE_WRITE,
+        ToolNames.GITHUB_PR, ToolNames.GITHUB_PR_WRITE,
+        -> {
+          opt(arguments, "number").ifEmpty { opt(arguments, "action") }
+        }
+
+        ToolNames.GITHUB_CLI, ToolNames.GITHUB_CLI_WRITE -> {
+          ghCliTarget(arguments)
+        }
+
+        // 跑测试：显示模块名（「正在运行测试 core/ai-tool」），不传则是全项目
+        ToolNames.RUN_TESTS -> {
+          opt(arguments, "module").ifEmpty { "全部模块" }
+        }
+
+        // 移动/复制：显示「源 → 目标」，只看源会让用户以为没改位置
+        ToolNames.FILE_MOVE, ToolNames.FILE_COPY -> {
+          opt(arguments, "source").let { src ->
+            val dst = opt(arguments, "target")
+            if (src.isEmpty()) dst else "$src → $dst"
+          }
+        }
+
+        else -> {
+          opt(arguments, "file_path").ifEmpty { opt(arguments, "path") }
+        }
+      }
     if (raw.isBlank()) {
       return "…"
     }
     val compact =
-        when {
-          // git 的 raw 是「action + 对象」（见 gitTarget）：不能再按 '/' 切末两段，
-          // 那会把 action 切掉（"stage a/b/c/d.kt" 变成 "c/d.kt"）。
-          toolName == ToolNames.GIT || toolName == ToolNames.GIT_WRITE ->
-              raw.trim().replace(Regex("\\s+"), " ")
-          // 折掉换行与连续空白：命令常写成多行（`cd x &&\n ./gradlew`），
-          // 直接放进单行状态条会把整行撑高。
-          toolName == ToolNames.SHELL_EXECUTE -> raw.trim().replace(Regex("\\s+"), " ")
-          // 移动/复制是「源 → 目标」两段：按 '/' 切末两段会把源那侧整个丢掉
-          toolName == ToolNames.FILE_MOVE || toolName == ToolNames.FILE_COPY ->
-              raw.trim().replace(Regex("\\s+"), " ")
-          else ->
-              raw.trim().replace('\\', '/').split('/').filter { it.isNotEmpty() }.takeLast(2)
-                  .joinToString("/")
+      when {
+        // git 的 raw 是「action + 对象」（见 gitTarget）：不能再按 '/' 切末两段，
+        // 那会把 action 切掉（"stage a/b/c/d.kt" 变成 "c/d.kt"）。
+        toolName == ToolNames.GIT || toolName == ToolNames.GIT_WRITE -> {
+          raw.trim().replace(Regex("\\s+"), " ")
         }
+
+        // 折掉换行与连续空白：命令常写成多行（`cd x &&\n ./gradlew`），
+        // 直接放进单行状态条会把整行撑高。
+        toolName == ToolNames.SHELL_EXECUTE -> {
+          raw.trim().replace(Regex("\\s+"), " ")
+        }
+
+        // gh 的 raw 是「命令 子命令」（如 pr list）：不能按 '/' 切路径
+        toolName == ToolNames.GITHUB_CLI || toolName == ToolNames.GITHUB_CLI_WRITE -> {
+          raw.trim().replace(Regex("\\s+"), " ")
+        }
+
+        // 移动/复制是「源 → 目标」两段：按 '/' 切末两段会把源那侧整个丢掉
+        toolName == ToolNames.FILE_MOVE || toolName == ToolNames.FILE_COPY -> {
+          raw.trim().replace(Regex("\\s+"), " ")
+        }
+
+        else -> {
+          raw
+            .trim()
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotEmpty() }
+            .takeLast(2)
+            .joinToString("/")
+        }
+      }
     if (compact.isEmpty()) {
       return "…"
     }
@@ -182,7 +324,10 @@ object AssistantActionText {
    *
    * @param max 最大 UTF-16 单元数；实际结果可能少 1 个单元以避开半个代理对
    */
-  private fun truncateAtCodePointBoundary(text: String, max: Int): String {
+  private fun truncateAtCodePointBoundary(
+    text: String,
+    max: Int,
+  ): String {
     if (text.length <= max) {
       return text
     }
@@ -204,22 +349,42 @@ object AssistantActionText {
   private fun gitTarget(arguments: String): String {
     val action = opt(arguments, "action").ifEmpty { "status" }
     val detail =
-        when (action) {
-          "stage", "unstage", "discard", "blame" -> opt(arguments, "file_path")
-              .ifEmpty { opt(arguments, "path") }
-          "commit" -> opt(arguments, "message")
-          "checkout", "branch_create", "branch_delete", "merge" -> opt(arguments, "branch")
-          "remote_add", "remote_remove", "fetch" -> opt(arguments, "remote")
-          "push", "pull" ->
-              listOf(opt(arguments, "remote"), opt(arguments, "branch"))
-                  .filter { it.isNotEmpty() }.joinToString(" ")
-          else -> ""
+      when (action) {
+        "stage", "unstage", "discard", "blame" -> {
+          opt(arguments, "file_path")
+            .ifEmpty { opt(arguments, "path") }
         }
+
+        "commit" -> {
+          opt(arguments, "message")
+        }
+
+        "checkout", "branch_create", "branch_delete", "merge" -> {
+          opt(arguments, "branch")
+        }
+
+        "remote_add", "remote_remove", "fetch" -> {
+          opt(arguments, "remote")
+        }
+
+        "push", "pull" -> {
+          listOf(opt(arguments, "remote"), opt(arguments, "branch"))
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+        }
+
+        else -> {
+          ""
+        }
+      }
     return if (detail.isEmpty()) action else "$action $detail"
   }
 
   /** 安全读一个字符串字段；JSON 非法或字段缺失都返回空串。 */
-  private fun opt(arguments: String, key: String): String {
+  private fun opt(
+    arguments: String,
+    key: String,
+  ): String {
     if (arguments.isBlank()) {
       return ""
     }
@@ -227,6 +392,19 @@ object AssistantActionText {
       JSONObject(arguments).optString(key, "")
     } catch (e: Exception) {
       // 参数可能不是合法 JSON（模型偶尔会漏引号）。这不是错误，只是取不到对象名。
+      ""
+    }
+  }
+
+  /** gh 工具的目标：取 args 数组前两项（如「pr list」）。 */
+  private fun ghCliTarget(arguments: String): String {
+    if (arguments.isBlank()) return ""
+    return try {
+      val array = JSONObject(arguments).optJSONArray("args") ?: return ""
+      (0 until minOf(2, array.length()))
+        .mapNotNull { index -> array.optString(index, "").takeIf { it.isNotEmpty() } }
+        .joinToString(" ")
+    } catch (e: Exception) {
       ""
     }
   }
@@ -270,8 +448,16 @@ object AssistantActionText {
       return it.groupValues[1]
     }
     // 兜底：取首行并截断。异常消息的第一行通常就是「是什么错了」。
-    val firstLine = reason.lineSequence().firstOrNull()?.trim().orEmpty()
-    return if (firstLine.length <= SHORT_ERROR_MAX) firstLine
-    else firstLine.substring(0, SHORT_ERROR_MAX) + "…"
+    val firstLine =
+      reason
+        .lineSequence()
+        .firstOrNull()
+        ?.trim()
+        .orEmpty()
+    return if (firstLine.length <= SHORT_ERROR_MAX) {
+      firstLine
+    } else {
+      firstLine.substring(0, SHORT_ERROR_MAX) + "…"
+    }
   }
 }
