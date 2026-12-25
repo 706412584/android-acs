@@ -1,63 +1,60 @@
 package org.appdevforall.codeonthego.utils
 
 import android.database.sqlite.SQLiteDatabase
+import com.tom.rv2ide.documentation.utils.BrotliDictionaryCodec as CoreBrotliDictionaryCodec
+import com.tom.rv2ide.documentation.utils.DatabaseVersionResolver as CoreDatabaseVersionResolver
+import com.tom.rv2ide.documentation.utils.expectsCompressionDictionary as coreExpectsCompressionDictionary
+import com.tom.rv2ide.documentation.utils.loadCompressionDictionary as coreLoadCompressionDictionary
+import com.tom.rv2ide.documentation.utils.toDirectByteBuffer
+import java.nio.ByteBuffer
 
 /**
  * 插件文档 Tier 3 压缩兼容层。
  *
- * <p>ACS 04 文档库当前只承载 HTML/清单内容，尚未接入 CoGo 的 brotli 字典压缩格式；
- * 这里提供恒等编解码（compress 原样返回），并在 04 Phase 3 接入真实实现。
+ * <p>委托 `core/documentation` 的真实实现（[com.tom.rv2ide.documentation.utils.DocumentationCompression]）：
+ * `CompressionDictionary` id=1 的共享字典（至少 8 字节，major ≥ 2 才启用）、brotli4j q11/w24、
+ * 直接 [ByteBuffer] + `PreparedDictionary`；无字典/旧版本时用普通 Brotli，与离线内容包的
+ * 读取端（[com.tom.rv2ide.documentation.DocumentationContentSource]）完全一致。
+ * 保留原有 `ByteArray?` 入口/返回值以维持插件管理器内部 API/ABI。
  */
 class BrotliDictionaryCodec(
-  @Suppress("unused") private val dictionary: ByteArray?,
+  dictionary: ByteArray?,
 ) {
-  fun warmUp() {
-    // no-op
-  }
+  private val delegate =
+      CoreBrotliDictionaryCodec(dictionary?.let(::toDirectByteBuffer))
 
-  fun compress(bytes: ByteArray): ByteArray = bytes
+  fun warmUp() = delegate.warmUp()
+
+  fun compress(bytes: ByteArray): ByteArray = delegate.compress(bytes)
 }
 
+/**
+ * 读取 [db] 的共享压缩字典；版本 < 2、缺表/缺行、或数据不足 8 字节时返回 null（由核心实现记录日志）。
+ * 其他异常照常抛出，调用方据此区分「确实没有字典」和「暂时读不到字典」。
+ */
 fun loadCompressionDictionary(
-  @Suppress("unused") db: SQLiteDatabase,
-): ByteArray? = null
+  db: SQLiteDatabase,
+): ByteArray? {
+  val buffer = coreLoadCompressionDictionary(db) ?: return null
+  val copy = buffer.duplicate()
+  return ByteArray(copy.remaining()).also { copy.get(it) }
+}
 
+/** [db] 声明的版本要求 `Content` 的 brotli 行按共享字典压缩（major ≥ 2）。 */
 fun expectsCompressionDictionary(
-  @Suppress("unused") db: SQLiteDatabase,
-): Boolean = false
+  db: SQLiteDatabase,
+): Boolean = coreExpectsCompressionDictionary(db)
 
 /**
  * 数据库版本门禁：`documentation.db` 必须在 `DocumentationDatabaseVersion` 中声明
  * `major >= 3` 才允许读写键控 Tooltips 表（与 `core/documentation` 的同名门禁一致）。
  */
 object DatabaseVersionResolver {
-  const val MAJOR_VERSION_WITH_KEYED_TOOLTIPS = 3
+  const val MAJOR_VERSION_WITH_KEYED_TOOLTIPS =
+    CoreDatabaseVersionResolver.MAJOR_VERSION_WITH_KEYED_TOOLTIPS
 
   @JvmStatic
   fun requireKeyedTooltips(db: SQLiteDatabase) {
-    val major = resolveMajorVersion(db)
-    check(major != null && major >= MAJOR_VERSION_WITH_KEYED_TOOLTIPS) {
-      "documentation.db declares documentation version ${major ?: "none"}; its tooltip tables need " +
-        "$MAJOR_VERSION_WITH_KEYED_TOOLTIPS or later"
-    }
-  }
-
-  private fun resolveMajorVersion(db: SQLiteDatabase): Int? {
-    val tableExists =
-      db
-        .rawQuery(
-          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DocumentationDatabaseVersion'",
-          emptyArray(),
-        ).use { it.moveToFirst() }
-    if (!tableExists) {
-      return null
-    }
-    return db
-      .rawQuery(
-        "SELECT major FROM DocumentationDatabaseVersion ORDER BY changeTime DESC, rowid DESC LIMIT 1",
-        emptyArray(),
-      ).use { cursor ->
-        if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getInt(0)
-      }
+    CoreDatabaseVersionResolver.requireKeyedTooltips(db)
   }
 }

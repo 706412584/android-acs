@@ -27,14 +27,18 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.tom.rv2ide.R
 import com.tom.rv2ide.app.EdgeToEdgeIDEActivity
 import com.tom.rv2ide.documentation.DocumentationDbInstaller
+import com.tom.rv2ide.documentation.DocumentationDbInstaller.InstallStatus
+import com.tom.rv2ide.documentation.DocumentationDbUpdater
 import com.tom.rv2ide.documentation.DocumentationRequestInterceptor
 import com.tom.rv2ide.documentation.OffDeviceRequests
+import com.tom.rv2ide.documentation.documentationUpdateMessageRes
 import com.tom.rv2ide.localWebServer.DocumentationWebServer
 import com.tom.rv2ide.ui.WorkspacePage
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +86,8 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
 
   private lateinit var page: WorkspacePage
   private var installing = false
+  private var checkingUpdate = false
+  private var updateState: UpdateState? = null
   private val documentBack =
     onBackPressedDispatcher.addCallback(this, enabled = false) {
       val web = webView ?: return@addCallback
@@ -113,7 +119,7 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
     buildGuide: Boolean = false,
     contentUrl: String? = null,
   ) {
-    if (installing) return
+    if (installing || checkingUpdate) return
     installing = true
     renderHelp()
     lifecycleScope.launch {
@@ -146,8 +152,49 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
     val image: Int,
     val tint: Int,
     val surface: Int,
+    val noteArg: String? = null,
     val open: () -> Unit,
   )
+
+  private data class UpdateState(
+    val status: InstallStatus,
+    val version: String?,
+  )
+
+  private fun noteText(guide: Guide): CharSequence =
+    guide.noteArg?.let { getString(guide.note, it) } ?: getString(guide.note)
+
+  private fun updateGuide(
+    tint: Int,
+    surface: Int,
+  ): Guide {
+    val state = updateState
+    val (noteRes, arg) =
+      when {
+        checkingUpdate -> R.string.docdb_update_checking to null
+        state == null -> R.string.docdb_update_summary to null
+        else ->
+          when (state.status) {
+            InstallStatus.INSTALLED ->
+              if (!state.version.isNullOrBlank()) (R.string.docdb_update_installed to state.version)
+              else (R.string.docdb_update_installed_generic to null)
+            InstallStatus.UP_TO_DATE ->
+              if (!state.version.isNullOrBlank()) (R.string.docdb_update_uptodate to state.version)
+              else (R.string.docdb_update_uptodate_generic to null)
+            InstallStatus.DOWNLOAD_FAILED -> R.string.docdb_update_failed_download to null
+            InstallStatus.VERIFY_FAILED -> R.string.docdb_update_failed_verify to null
+            InstallStatus.INSTALL_FAILED -> R.string.docdb_update_failed_install to null
+          }
+      }
+    return Guide(
+        R.string.docdb_update_title,
+        noteRes,
+        R.drawable.ic_update,
+        tint,
+        surface,
+        noteArg = arg,
+    ) { checkForDocumentationUpdates() }
+  }
 
   private fun renderHelp() =
     with(page.ui) {
@@ -160,14 +207,17 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
         title: Int,
         vararg links: Guide,
       ) {
-        val matches = links.filter { getString(it.title).contains(query, true) || getString(it.note).contains(query, true) }
+        val matches =
+          links.filter {
+            getString(it.title).contains(query, true) || noteText(it).contains(query, true)
+          }
         if (matches.isEmpty()) return
         page.list.addView(label(getString(title), bold = true).apply { setPadding(dp(2), dp(10), 0, dp(8)) })
         matches.forEachIndexed { index, link ->
           page.list.addView(
             row(
               getString(link.title),
-              getString(link.note),
+              noteText(link),
               link.image,
               link.tint,
               link.surface,
@@ -212,12 +262,63 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
           style.ok,
           style.mint,
         ) { if (offline) openDocument() else installDocs() },
+        updateGuide(style.hot, style.tint),
         Guide(R.string.ws_web_docs, R.string.ws_browser, R.drawable.ic_open_external, style.muted, style.low) {
           OffDeviceRequests.openWithConsent(this@HelpActivity, "https://android-acs.dev/docs")
         },
       )
       if (page.list.childCount == 0) page.message(getString(R.string.ws_none))
     }
+
+  /**
+   * 检查离线文档更新（04 Phase 3）：在 IO 线程走 [DocumentationDbUpdater]（渠道顺序下载 →
+   * sha256 校验 → 解压 → 版本比较/原子替换）；检查期间禁用重复点击并显示状态，结束后在列表
+   * 副标题与 Toast 报告「已安装 / 已是最新 / 失败」。
+   */
+  private fun checkForDocumentationUpdates() {
+    if (checkingUpdate || installing) return
+    checkingUpdate = true
+    renderHelp()
+    lifecycleScope.launch {
+      log.info("Checking for documentation updates")
+      val result =
+        withContext(Dispatchers.IO) {
+          try {
+            DocumentationDbUpdater.downloadAndInstall()
+          } catch (e: Exception) {
+            log.error("Documentation update check failed", e)
+            DocumentationDbInstaller.InstallResult(
+                installed = false,
+                version = null,
+                message = e.message ?: "Update check failed",
+                status = InstallStatus.INSTALL_FAILED,
+            )
+          }
+        }
+      checkingUpdate = false
+      val state = UpdateState(result.status, result.version)
+      updateState = state
+      log.info(
+          "Documentation update check finished: status={}, version={}, message={}",
+          result.status,
+          result.version,
+          result.message)
+      if (result.installed) {
+        // Reopen the database now so the next page lookup serves the new content.
+        withContext(Dispatchers.IO) {
+          DocumentationRequestInterceptor.shared()?.reload()
+          DocumentationWebServer.reload()
+        }
+      }
+      if (::page.isInitialized) renderHelp()
+      Toast.makeText(this@HelpActivity, updateMessage(state), Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  private fun updateMessage(state: UpdateState): String {
+    val res = documentationUpdateMessageRes(state.status, state.version)
+    return if (!state.version.isNullOrBlank()) getString(res, state.version) else getString(res)
+  }
 
   private fun openDocument(path: String = "index.html") {
     val filename =

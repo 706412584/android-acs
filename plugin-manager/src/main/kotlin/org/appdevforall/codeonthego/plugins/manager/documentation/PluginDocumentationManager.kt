@@ -13,6 +13,7 @@ import org.appdevforall.codeonthego.plugins.extensions.PluginTooltipEntry
 import org.appdevforall.codeonthego.plugins.manager.pluginCategory
 import com.tom.rv2ide.resources.R
 import org.appdevforall.codeonthego.utils.BrotliDictionaryCodec
+import org.appdevforall.codeonthego.utils.DatabaseVersionResolver
 import org.appdevforall.codeonthego.utils.expectsCompressionDictionary
 import org.appdevforall.codeonthego.utils.loadCompressionDictionary
 import java.io.File
@@ -201,6 +202,23 @@ class PluginDocumentationManager(
 			val db = getPluginDatabase()
 			if (db == null) {
 				Log.w(TAG, "Cannot install Tier 3 docs for $pluginId - database not available")
+				pluginAssets.close()
+				return@withContext false
+			}
+
+			// Documentation version 3 is required for keyed tooltips and dictionary-aware
+			// brotli writes; refuse older databases before touching Content.
+			val versionOk =
+				try {
+					DatabaseVersionResolver.requireKeyedTooltips(db)
+					true
+				} catch (e: Exception) {
+					if (e is CancellationException) throw e
+					Log.w(TAG, "Refusing Tier 3 docs for $pluginId: ${e.message}")
+					false
+				}
+			if (!versionOk) {
+				db.close()
 				pluginAssets.close()
 				return@withContext false
 			}

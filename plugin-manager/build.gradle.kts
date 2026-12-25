@@ -22,6 +22,7 @@ dependencies {
 
   implementation(projects.core.actions)
   implementation(projects.core.common)
+  implementation(projects.core.documentation)
   implementation(projects.core.idetooltips)
   implementation(projects.logging.logger)
   implementation(projects.utilities.lookup)

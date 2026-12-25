@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04 Phase 3：离线文档内容包更新（帮助中心入口与状态提示）。 -->
+<resources>
+  <string name="docdb_update_title">Check for documentation updates</string>
+  <string name="docdb_update_summary">Download the latest offline help content</string>
+  <string name="docdb_update_checking">Checking for updates…</string>
+  <string name="docdb_update_installed">Documentation updated to %1$s</string>
+  <string name="docdb_update_installed_generic">Documentation updated</string>
+  <string name="docdb_update_uptodate">Already up to date (%1$s)</string>
+  <string name="docdb_update_uptodate_generic">Already up to date</string>
+  <string name="docdb_update_failed_download">Update check failed: could not download the content package. Check your connection or try again later.</string>
+  <string name="docdb_update_failed_verify">Update check failed: the downloaded package did not pass verification.</string>
+  <string name="docdb_update_failed_install">Update check failed: the package could not be installed.</string>
+</resources>

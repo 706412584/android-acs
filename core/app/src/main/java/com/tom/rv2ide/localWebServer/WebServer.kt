@@ -153,6 +153,11 @@ class WebServer(
   /** Where a book whose category row has no label is filed. */
   private val uncategorizedLabel = "General"
 
+  /** Reopens the database immediately after a content package replaces it on disk. */
+  fun reloadDatabase() {
+    contentSource.reload()
+  }
+
   /** Logs the most recent documentation database change information. */
   fun logDatabaseLastChanged() {
     try {

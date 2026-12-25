@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04 Phase 3：离线文档内容包更新（中文）。 -->
+<resources>
+  <string name="docdb_update_title">检查文档更新</string>
+  <string name="docdb_update_summary">下载最新的离线帮助内容</string>
+  <string name="docdb_update_checking">正在检查更新…</string>
+  <string name="docdb_update_installed">已更新到 %1$s</string>
+  <string name="docdb_update_installed_generic">文档已更新</string>
+  <string name="docdb_update_uptodate">已是最新版本（%1$s）</string>
+  <string name="docdb_update_uptodate_generic">已是最新版本</string>
+  <string name="docdb_update_failed_download">检查更新失败：无法下载文档包，请检查网络或稍后重试。</string>
+  <string name="docdb_update_failed_verify">检查更新失败：下载的文档包未通过校验。</string>
+  <string name="docdb_update_failed_install">检查更新失败：文档包无法安装。</string>
+</resources>
