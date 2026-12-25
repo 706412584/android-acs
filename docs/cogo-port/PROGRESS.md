@@ -64,8 +64,8 @@
 - [x] Phase 0 契约冻结与内容工具链（`tools/docdb`、`core/documentation` 工具类与单测、`documentation.db`/`.br` 构建与校验）
 - [x] Phase 1 最小闭环：明文 seed 资产 + `DocumentationDbInstaller` + `DocumentationContentSource` + `DocumentationRequestInterceptor` + `HelpActivity`；实机离线帮助页验证
 - [x] Phase 2 传输与安全：WebServer（`/pr/db`、`/pr/ex`、`/pr/bs` 501）+ OffDeviceRequests（无 webkit 降级）+ Range/ContentTypeHeaders 全量 + 调试覆盖 `(mtime,size)`/旗标/哨兵（见 `04-phase2-verification.md`）
-- [~] Phase 3 Tooltip 体系 + 补全 tooltip + 内容包更新（部分：内容包更新运行时 + `core/idetooltips` 数据层 + brotli4j 字典解码 + Pebble 模板渲染 + `/pr/bs` bookshelf 完成，设备测试 8 项通过，见 `04-phase3-verification.md`；**2026-12-20 弹窗 UI/长按帮助/补全 tooltip 完成**：`ToolTipManager` 弹窗（WebView + See more + 站内/站外链接 + info 调试）、`ViewUtils` 长按辅助、`TooltipHost` 由 app 注入、`main_build`/`main_sync`/`ai_agent_input`/`help_home`/`editor_terminal` 与补全列表接入；定向编译与 `ViewUtilsTest` 通过；剩余：检查更新入口（`docdb-v1` 未发布）、实机验证）
-- [~] Phase 4 插件文档贡献与内容生产扩展（部分：插件文档写入/清理设备测试通过、插件加载前确保库安装、CI `docdb.yml` 见 `04-06-phase4-verification.md`；`tools/docdb/gen_api_reference.py` 从 plugin-api 快照生成 11 个 API 参考页（`api-reference.html` + 每包页）并接入 CI `--check`；`bookshelf.yaml` 种子数据 + `bookshelf.peb` 使 `/pr/bs` 有真实内容；`build.py/verify.py/pack.py` 通过；**2026-12-20 `IdeTooltipService` 接入真实弹窗 UI**（plugin-manager shim 委托 `core/idetooltips`），待实机验证）
+- [~] Phase 3 Tooltip 体系 + 补全 tooltip + 内容包更新（部分：内容包更新运行时 + `core/idetooltips` 数据层 + brotli4j 字典解码 + Pebble 模板渲染 + `/pr/bs` bookshelf 完成，设备测试 8 项通过，见 `04-phase3-verification.md`；**2026-12-20 弹窗 UI/长按帮助/补全 tooltip 完成**：`ToolTipManager` 弹窗（WebView + See more + 站内/站外链接 + info 调试）、`ViewUtils` 长按辅助、`TooltipHost` 由 app 注入、`main_build`/`main_sync`/`ai_agent_input`/`help_home`/`editor_terminal` 与补全列表接入；定向编译与 `ViewUtilsTest` 通过；**2026-12-25 检查更新入口完成**：`DocumentationDbUpdater` 下载 `docdb-v1/documentation.db.br` + `.sha256` 侧车（`PINNED_SHA256` 已钉死）、SHA 校验 → 解压 → 版本比较/原子替换，`HelpActivity`「检查文档更新」IO 线程执行并重载拦截器/WebServer，`DocumentationDbUpdaterTest` 9 项 + presentation 2 项通过；`docdb-v1` 未发布、待实机验证）
+- [~] Phase 4 插件文档贡献与内容生产扩展（部分：插件文档写入/清理设备测试通过、插件加载前确保库安装、CI `docdb.yml` 见 `04-06-phase4-verification.md`；`tools/docdb/gen_api_reference.py` 从 plugin-api 快照生成 11 个 API 参考页（`api-reference.html` + 每包页）并接入 CI `--check`；`bookshelf.yaml` 种子数据 + `bookshelf.peb` 使 `/pr/bs` 有真实内容；`build.py/verify.py/pack.py` 通过；**2026-12-20 `IdeTooltipService` 接入真实弹窗 UI**（plugin-manager shim 委托 `core/idetooltips`）；**2026-12-25 `PluginDocCompat` 接入真实共享字典 Brotli 编解码 + 版本 ≥3 门禁，示例插件 `doc-contribution-plugin` 本地 `assemblePlugin` 产出 `.cgp`，`PluginDocumentationManagerTier3Test` 3 项通过；待实机验证 Tier 3/示例插件安装卸载）
 
 ## 02 Quick Build
 - [x] 阶段 0 骨架闭环（proxy app 可构建/安装/启动/回连）：`:quickbuild:{protocol,runtime,daemon,core}` 四模块 +
@@ -112,7 +112,7 @@
 - 01 P1–P4：非 UI 代码已完成，定向单测/编译通过（见 `01-09-06-03-04-nonui-verification.md` §3）；Release `plugin-api-latest` 已完成 GitHub/Gitee 同步；示例插件实机安装/装饰/后端验收已完成（同文 §6）；2026-12-25 P2 搜索/模板/Provenance UI、P3 能力状态 UI、P4 release ABI 收尾完成（见 `01-p2-p4-wrapup-verification.md`）；剩余为实机 UI 验收、安全评审人工签字
 - 09 阶段 3–4：`ProviderUrlPolicy`/`ProviderConfigStore` 加密迁移/示例 AI 插件/ABI 快照/Release 资产已完成；`PromptTemplateEngine` 可选适配未做；`ai.ui`/`CapabilityStatus` UI 待后续
 - 06 阶段 2/4：2026-12-21 完成（见上；Manager UI 统一安装语义/外部安装入口/实机验证）
-- 04 阶段 3–4：非 UI 部分（内容包更新/idetooltips 数据层/brotli4j/Pebble/API 参考/bookshelf）已完成；弹窗/长按/补全 UI 与检查更新入口归 UI 会话
+- 04 阶段 3–4：代码/单测（内容包更新入口 + `.br`/sha256、弹窗/长按/补全 UI、真实 `PluginDocCompat`、示例插件、API 参考/bookshelf）已完成；剩余 `docdb-v1` 发布（待授权，三源同步）与实机验证（`DocumentationDbPackageDeviceTest`/`PluginTier3DocumentationDeviceTest`/示例插件/帮助中心检查更新）
 - 03 Phase 4：插件键位层/插件命令已完成，定向单测通过；文档已补
 - 07b 阶段 5：已完成（`spotlessCheck` 通过，2026-12-19）
 - 02 阶段 4 遗留：同机 Gradle 增量基准对照、Compose 真机验证（拒绝策略暂保留）、daemon `-Xmx` 策略评估——均为后测量项，不阻塞当前交付
