@@ -118,6 +118,29 @@ class GradleWrapperCacheTest {
   }
 
   @Test
+  fun leavesWrapperWithoutBaseKeysUntouched() {
+    val src =
+        """
+        distributionPath=wrapper/dists
+        distributionUrl=https\://example.com/gradle-9.8.2-bin.zip
+        zipStorePath=wrapper/dists
+        """
+            .trimIndent()
+    assertEquals(src, healProjectLocalWrapperCache(src))
+  }
+
+  @Test
+  fun appendsMissingKeysWhenSourceHasNoTrailingNewline() {
+    val out = healProjectLocalWrapperCache("distributionBase=PROJECT")
+    val props = Properties().apply { out.byteInputStream().use { load(it) } }
+    assertEquals("GRADLE_USER_HOME", props.getProperty("distributionBase"))
+    assertEquals("wrapper/dists", props.getProperty("distributionPath"))
+    assertEquals("GRADLE_USER_HOME", props.getProperty("zipStoreBase"))
+    assertEquals("wrapper/dists", props.getProperty("zipStorePath"))
+    assertTrue(out.endsWith("\n"))
+  }
+
+  @Test
   fun ignoresCommentedProjectSetting() {
     val src =
         """
@@ -226,6 +249,17 @@ class GradleWrapperCacheTest {
     val found = findReusableWrapperDistribution(project, home)
 
     assertEquals(exact.absolutePath, found?.absolutePath)
+  }
+
+  @Test
+  fun selectsRequestedVersionAmongMultipleCachedVersions(@TempDir temp: Path) {
+    val project = temp.resolve("project").toFile()
+    val home = temp.resolve("gradle-home").toFile()
+    writeWrapper(project, "distributionUrl=https\\://example.com/gradle-8.9-bin.zip\n")
+    cacheDistribution(home, "gradle-9.6.1-bin", "hash-961")
+    val cached89 = cacheDistribution(home, "gradle-8.9-bin", "hash-89")
+
+    assertEquals(cached89.absolutePath, findReusableWrapperDistribution(project, home)?.absolutePath)
   }
 
   @Test
