@@ -51,7 +51,7 @@ object DocumentationDbUpdater {
    * `tools/publish-docdb.ps1` 上传前会核对。重新打包内容后须同步更新此值；否则回退到同 tag
    * 的 `.sha256` 侧车文件，仍能拒绝损坏/截断的下载，但不能防镜像被整体替换。
    */
-  const val PINNED_SHA256: String = "20c4f8c167f1e71e5d4629dff0de5190d05b06978ae7c781508c4a48606d3c9f"
+  const val PINNED_SHA256: String = "80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf"
 
   private val log = LoggerFactory.getLogger(DocumentationDbUpdater::class.java)
 

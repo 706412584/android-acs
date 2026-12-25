@@ -167,7 +167,6 @@ private class ProvidersPage(
 
   init {
     addPreference(ProviderManagementPreference())
-    addPreference(PluginCapabilityPreference())
   }
 }
 
@@ -664,6 +663,7 @@ private class CapabilitiesPage(
     addPreference(McpServerPreference())
     addPreference(CodeGraphPreference())
     addPreference(RedteamPreference())
+    addPreference(PluginCapabilityPreference())
   }
 }
 
@@ -3262,7 +3262,7 @@ private class RedteamPreference(
             context.getString(R.string.ai_agent_redteam_env_title),
             context.getString(R.string.ai_agent_redteam_engagements_title),
             context.getString(R.string.ai_agent_redteam_runtime_title))
-    androidx.appcompat.app.AlertDialog.Builder(context)
+    MaterialAlertDialogBuilder(context)
         .setTitle(context.getString(R.string.ai_agent_redteam_title) +
             "（" +
             context.getString(
@@ -3298,7 +3298,7 @@ private class RedteamPreference(
         settings.isRedteamPromptProtocolEnabled,
         settings.isRedteamRefusalRetryEnabled,
         settings.isRedteamAskWaitCapEnabled)
-    androidx.appcompat.app.AlertDialog.Builder(context)
+    MaterialAlertDialogBuilder(context)
         .setTitle(context.getString(R.string.ai_agent_redteam_runtime_title))
         .setMultiChoiceItems(items, checked) { _, which, isChecked ->
           checked[which] = isChecked
@@ -3320,7 +3320,7 @@ private class RedteamPreference(
       preference: androidx.preference.Preference
   ) {
     if (config.isAuthorized) {
-      androidx.appcompat.app.AlertDialog.Builder(context)
+      MaterialAlertDialogBuilder(context)
           .setTitle(context.getString(R.string.ai_agent_redteam_gate_title))
           .setMessage(context.getString(R.string.ai_agent_redteam_authorized) +
               "（" + (config.authorizedAt() ?: "") + "）")
@@ -3334,7 +3334,7 @@ private class RedteamPreference(
           .show()
       return
     }
-    androidx.appcompat.app.AlertDialog.Builder(context)
+    MaterialAlertDialogBuilder(context)
         .setTitle(context.getString(R.string.ai_agent_redteam_gate_title))
         .setMessage(context.getString(R.string.ai_agent_redteam_gate_message))
         .setPositiveButton(context.getString(R.string.ai_agent_redteam_grant)) { _, _ ->
@@ -3360,33 +3360,44 @@ private class RedteamPreference(
     val existing = keys.mapNotNull { k ->
       config.envValue(k)?.let { "$k = $it" }
     }
-    val input = android.widget.EditText(context)
-    input.setText(existing.joinToString("\n"))
-    input.hint = context.getString(R.string.ai_agent_redteam_env_input_hint)
-    val container = android.widget.LinearLayout(context)
-    container.orientation = android.widget.LinearLayout.VERTICAL
-    container.setPadding(48, 24, 48, 0)
-    val message = android.widget.TextView(context)
-    message.text = context.getString(R.string.ai_agent_redteam_env_message)
-    container.addView(message)
-    container.addView(input)
-    androidx.appcompat.app.AlertDialog.Builder(context)
-        .setTitle(context.getString(R.string.ai_agent_redteam_env_title))
-        .setView(container)
-        .setPositiveButton(android.R.string.ok) { _, _ ->
-          // 解析 KEY = value 行并写回（空值 = 清除）
-          for (line in input.text.toString().lines()) {
-            val idx = line.indexOf('=')
-            if (idx <= 0) continue
-            val k = line.substring(0, idx).trim()
-            val v = line.substring(idx + 1).trim()
-            if (k in keys) {
-              config.setEnvValue(k, if (v.isEmpty()) null else v)
-            }
-          }
+    val input =
+        dialogMultilineField(
+            context,
+            context.getString(R.string.ai_agent_redteam_env_input_hint),
+            existing.joinToString("\n"),
+            monospace = true,
+            minLines = 4,
+        )
+    val message =
+        android.widget.TextView(context).apply {
+          setText(R.string.ai_agent_redteam_env_message)
+          setTextAppearance(
+              com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+          setTextColor(
+              com.google.android.material.color.MaterialColors.getColor(
+                  this, com.google.android.material.R.attr.colorOnSurfaceVariant))
         }
-        .setNegativeButton(android.R.string.cancel, null)
-        .show()
+    val scroll = dialogFieldColumn(context, message, input)
+    val dialog =
+        MaterialAlertDialogBuilder(context)
+            .setTitle(context.getString(R.string.ai_agent_redteam_env_title))
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+              // 解析 KEY = value 行并写回（空值 = 清除）
+              for (line in input.editText?.text?.toString().orEmpty().lines()) {
+                val idx = line.indexOf('=')
+                if (idx <= 0) continue
+                val k = line.substring(0, idx).trim()
+                val v = line.substring(idx + 1).trim()
+                if (k in keys) {
+                  config.setEnvValue(k, if (v.isEmpty()) null else v)
+                }
+              }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+    clampDialogScrollHeight(dialog, scroll, context)
+    dialog.show()
   }
 
   /** 靶标记录：列出 engagement（单位名 + 授权依据 + 时间）。 */
@@ -3394,7 +3405,7 @@ private class RedteamPreference(
     val store = com.tom.rv2ide.artificial.agent.redteam.RedteamStoreImpl(context)
     val engagements = store.listEngagements()
     if (engagements.isEmpty()) {
-      androidx.appcompat.app.AlertDialog.Builder(context)
+      MaterialAlertDialogBuilder(context)
           .setTitle(context.getString(R.string.ai_agent_redteam_engagements_title))
           .setMessage(context.getString(R.string.ai_agent_redteam_engagements_empty))
           .setPositiveButton(android.R.string.ok, null)
@@ -3405,7 +3416,7 @@ private class RedteamPreference(
         engagements.map {
           "${it["unit_name"]}\n  ${it["authorization"]}\n  ${it["created_at"]}"
         }
-    androidx.appcompat.app.AlertDialog.Builder(context)
+    MaterialAlertDialogBuilder(context)
         .setTitle(context.getString(R.string.ai_agent_redteam_engagements_title))
         .setItems(lines.toTypedArray(), null)
         .setPositiveButton(android.R.string.ok, null)

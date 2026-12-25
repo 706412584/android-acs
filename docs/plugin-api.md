@@ -108,7 +108,7 @@ Ubuntu/proot 环境执行一次性命令，`startService`/`stopService`/`status`
   `ToolRegistry` 中的 `plugin__<provider>__<tool>` 工具，走 `requiresApproval` 审批流程。
 - `SharedServices`：进程级共享服务表（`register/get/unregister/clear`）。
 - `CapabilityStatus`、`DebuggerEndpointService`、`LlmBackendRegistration`。
-  插件能力状态 UI：AI 设置 → 服务商与密钥 →「插件能力状态」列出已注册后端与工具来源的
+  插件能力状态 UI：AI 设置 → 能力 →「插件能力状态」列出已注册后端与工具来源的
   AVAILABLE/CONNECTING/DEGRADED 状态与说明，监听 `BackendChangeListener`/`ToolSourceListener` 刷新。
 - `ai.prompt`（`PromptConfig*`、`PromptTemplateEngine`、`PromptText`）、`ai.ui`
   （`SecretRevealController`、`PaneStyling`）。

@@ -79,7 +79,7 @@ if ($brItem.Length -gt 100MB) {
 if (-not $SkipPinCheck) {
     if (-not (Test-Path $ReleaseAssetsSource)) { throw "找不到 $ReleaseAssetsSource" }
     $sourceText = Get-Content $ReleaseAssetsSource -Raw
-    $pinned = [regex]::Match($sourceText, 'PINNED_SHA256\s*=\s*"([0-9a-fA-F]*)"').Groups[1].Value.ToLower()
+    $pinned = [regex]::Match($sourceText, 'PINNED_SHA256(?:\s*:\s*String)?\s*=\s*"([0-9a-fA-F]*)"').Groups[1].Value.ToLower()
     if ([string]::IsNullOrWhiteSpace($pinned)) {
         throw "请先把 $actualSha 填入 $ReleaseAssetsSource 的 PINNED_SHA256（发布前钉死 sha256）。"
     }

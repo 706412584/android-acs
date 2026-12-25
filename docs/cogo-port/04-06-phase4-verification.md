@@ -1,6 +1,6 @@
 # 04 Phase 4 / 06 Phase 4 · 插件文档与模板贡献（非 UI 运行时）· 验证记录
 
-> 日期：2026-12-18
+> 日期：2026-12-18（2026-12-25 补设备端测试与示例插件实机验证）
 > 参考：[04-documentation-db.md](04-documentation-db.md) §5 Phase 4、[06-templates.md](06-templates.md) §5 阶段 4
 > 范围：app 侧接线 + 设备端验证；`plugin-manager` 的 `PluginDocumentationManager` /
 > `IdeTemplateServiceImpl` / `PluginProjectManager` 已在 P0 移植时落地。
@@ -117,12 +117,54 @@ OK (2 tests)
   `removePluginDocumentation` 清理并恢复 `ContentTypes`。
   运行命令：
   `am instrument -w -e class com.tom.rv2ide.plugins.PluginTier3DocumentationDeviceTest dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner`
-  （待主代理实机执行；示例插件 `.cgp` 实机安装/卸载同样待验证）。
+  （已实机运行通过，见下节）。
 - `IdeTooltipService` 已由 `plugin-manager` 的 `TooltipManager` shim 委托 `core/idetooltips` 真实
-  弹窗（2026-12-20，待实机验证）。
+  弹窗（2026-12-20，待实机验证；弹窗 UI 交互未验收）。
+
+## 实机验证（2026-12-25，黑鲨 9c18cb30，Android 10 / SDK 29）
+
+```
+am instrument -w -e class com.tom.rv2ide.plugins.PluginDocAndTemplateContributionDeviceTest \
+  dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner      → OK (2 tests)
+am instrument -w -e class com.tom.rv2ide.plugins.PluginTier3DocumentationDeviceTest \
+  dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner      → OK (1 test)
+```
+
+- 首次运行遇 Android 10 `Timeout waiting for provider dev.acs.ide.shizuku`（`timeout publishing
+  content providers`，进程被系统 kill → `Process crashed`）；`am force-stop dev.acs.ide` 后重跑通过。
+- 示例插件 `doc-contribution-plugin`（id `sample.doc-contribution`，640216 bytes，旧 `.cgp` 无
+  `vcs_revision`/`build_timestamp`）安装 → 写入 → 访问 → 卸载闭环：
+  - 推送：`adb push` 到 `/data/local/tmp/doc-contribution-plugin.cgp` → `chmod 644` →
+    `adb shell run-as dev.acs.ide cp /data/local/tmp/doc-contribution-plugin.cgp cache/doc-contribution-plugin.cgp`；
+    `am start -n dev.acs.ide/com.tom.rv2ide.activities.PluginManagerActivity --es
+    pending_install_file_path /data/user/0/dev.acs.ide/cache/doc-contribution-plugin.cgp`（`exported=false`，
+    经 root 启动；`pending_install_file_path` 为既有 extra）；确认 sheet「安装插件 / 文档贡献（示例） ·
+    AndroidIDE-ACS · 1.0.0 / 文件 doc-contribution-plugin.cgp / 插件标识 sample.doc-contribution /
+    插件声明的权限 未声明权限」→ 确认安装 → 列表「已安装 5 个 · 正常启用 5 个」。
+  - logcat：`PluginDocManager: Installing 1 tooltip entries for plugin sample.doc-contribution`、
+    `Successfully installed documentation`、`Installed 1 Tier 3 documents for plugin
+    sample.doc-contribution (skipped=0)`、`[host] Successfully loaded and activated plugin:
+    Doc Contribution (Sample) (sample.doc-contribution)`。
+  - DB（须 `am force-stop dev.acs.ide` 后 `adb exec-out run-as dev.acs.ide cat databases/documentation.db`，
+    经 `adb shell` 的 CRLF 会破坏拷贝）：`Content` 行 `plugin/sample.doc-contribution/index.html`
+    （528 bytes，contentTypeID=1 `text/html`，compression `none`，头 `3c21444f` = `<!DOCTYPE ht`）；
+    `TooltipCategories` `(2,'plugin_sample.doc-contribution')`；`Tooltips` `(9,2,'overview')`；
+    `TooltipButtons` 按钮号 0，description `Open sample page`，uri
+    `plugin/sample.doc-contribution/index.html`。
+  - WebServer（`HelpActivity.onCreate` 才 `ensureStarted`）：启动后
+    `curl http://127.0.0.1:6174/plugin/sample.doc-contribution/index.html` → `HTTP/1.1 200 OK`、
+    `Content-Type: text/html; charset=utf-8`、`Content-Length: 528`，返回完整 HTML
+    （title "Doc Contribution Sample"）。
+  - 插件详情 sheet 无 provenance 块（旧 `.cgp` 缺字段按契约省略）。
+  - 卸载：确认「卸载「文档贡献（示例）」？」→ `PluginDocManager: Successfully removed documentation
+    for plugin sample.doc-contribution`、`Removed 1 Tier 3 rows ...`、`Plugin uninstall completed
+    successfully`；卸载后 DB `Content where path like 'plugin/%'` 为空、plugin tooltip 分类为空、
+    按钮 uri 为空；插件目录删除，其余 4 个示例插件保留。
 
 ## 未做 / 说明
-- 插件 Tier 3 真实 brotli 字典读写（`PluginTier3DocumentationDeviceTest`）与示例插件
-  `doc-contribution-plugin` 的 `.cgp` 实机安装/卸载待主代理在设备上验证（`.cgp` 已在工作区
-  构建产出，见上）。
-- `tools/cgt-export`（可选导出工具）与示例 `.cgt` 三源发布未做。
+- `IdeTooltipService` 插件 tooltip 的实机 UI 交互未单独验收（数据层与 shim 已有）；内置 tooltip
+  弹窗 UI 已于 2026-12-26 在黑鲨实机验证（`help_home`/`ai_agent_input`/`main_build`/`main_sync`
+  长按 → See more → 链接打开 HelpActivity，见 `04-phase3-verification.md`）。
+- ~~`tools/cgt-export`（可选导出工具）与示例 `.cgt` 三源发布未做~~ → 已完成：`tools/cgt-export` +
+  `samples/templates/HelloTemplate.cgt` 由 06 阶段 4 交付，并随 `templates-v1` 发布 GitHub/Gitee
+  （见 `06-phase3-verification.md`、`PROGRESS.md`）。

@@ -1,6 +1,6 @@
 # 01 P2–P4 收尾验证记录
 
-> 日期：2026-12-25
+> 日期：2026-12-25（2026-12-26 补黑鲨实机 UI 验收、入口调整与弹窗主题/能力状态弹窗优化）
 > 范围：01 P2 搜索面板/项目模板/来源详情接线、01 P3 插件能力状态 UI、01 P4 release ABI 治理。
 > 04 Phase 3–4 由独立实现代理在隔离 worktree 中完成，另行记录。
 
@@ -36,9 +36,13 @@
 - 新增 `PluginCapabilityStatus`：汇总已注册插件后端与工具来源的状态（`StatusReportingBackend`/
   `StatusReportingToolSource`；无 reporter 读作 AVAILABLE；后端 `isAvailable=false` 不调用
   `getStatus()`，按 DEGRADED 展示；异常隔离）。
-- 新增 `PluginCapabilityPreference`（AI 设置 → 服务商与密钥 →「插件能力状态」）：打开列出
+- 新增 `PluginCapabilityPreference`（AI 设置 → 能力 →「插件能力状态」）：打开列出
   后端/工具来源与 AVAILABLE/CONNECTING/DEGRADED/说明，监听 `BackendChangeListener` 与
   `ToolSourceListener` 实时刷新弹窗，dismiss 时移除监听。
+- 实机修复：动态计数 summary（`… · N`）原先写在 `onCreatePreference`，会被
+  `BasePreference.onCreateView` 的静态 summary 覆盖；改为在 `onCreateView`（`super` 之后）
+  赋 `pref.summary = summaryText(context)`。入口原先放在「服务商与密钥」页，按评审移到
+  「能力」页（`aiAgentPrefExts.kt` 的 `CapabilitiesPage`）。
 - 测试：`PluginCapabilityStatusTest` 5 项。
 
 ## 01 P4
@@ -49,6 +53,54 @@
 - 验证：`bundleLibRuntimeToJarRelease` 成功；debug 与 release `classes.jar` 分别跑
   `plugin-api-abi-dump.py --check` 均通过。`core:app` release 未启用 minify，无 R8 裁剪风险。
 - 未做：实机升降级全矩阵（模拟器/设备可用时补录）、安全评审人工签字。
+
+## 实机验证（黑鲨 9c18cb30，Android 10 / SDK 29）
+
+构建 `:core:app:assembleDebug --offline`（JDK 21 + 调试签名）→ arm64 APK 覆盖安装成功。
+验证插件为临时工程（系统 Temp 目录，非仓库）用 `assemblePlugin` 构建的 `.cgp`：
+id `sample.verify-search-template`，实现 `ProjectSearchExtension` + `ProjectExtension`，
+带 `vcs_revision=verify1234` / `build_timestamp=20261225155630`；验证后已卸载并删除临时项目。
+
+- 搜索面板插件分区：打开 `MyProject617003` → 文件搜索 →「在项目中查找」→ 输入 `onCreate`
+  →「查找」。底部「搜索结果」先显示内置结果，随后追加分区标题 `Verify Plugin Search` 与按文件
+  分组的匹配行（截图 `verify-plugin-search2.png`）；logcat 确认插件已加载。
+  已知现象（旧提交 `7f072553`，非本次引入）：软键盘未 resize 时 `search_contents` 按钮被键盘
+  遮挡，按返回隐藏键盘后可见可点。
+- 新建项目向导插件模板：主屏「新建」→ 模板搜索 `Verify` → 出现 `Verify Plugin Template` 及描述
+  → 下一步 → 配置页（默认 `MyProject103777` / `com.example.myapp103777` / Kotlin / SDK 36 · Groovy）
+  → 创建 → EditorActivity 打开并「项目已初始化」（截图 `verify-template-created.png`、
+  `verify-template-initialized.png`）。生成文件核对：`settings.gradle.kts` 含
+  `rootProject.name = "MyProject103777"`，`build.gradle.kts` 含插件生成注释，`README.md` 含
+  template/package/minSdk/targetSdk/language；该 mock 工程打开后 Kotlin LSP 对 `.gradle.kts`
+  报 `NoDescriptorForDeclarationException`（预期，不阻塞）。验证后已删除该目录。
+- Provenance 详情：验证插件详情 sheet 显示 `构建提交：verify1234` / `构建时间：20261225155630`
+  （截图 `verify-provenance.png`）；旧 `.cgp`（`doc-contribution-plugin`）无字段时不显示 provenance 块。
+- 插件能力状态：修复 summary 覆盖 bug 并移到「能力」页后复验——AI 设置 → 能力 → 底部
+  「插件能力状态」显示 `已注册的插件后端与工具来源状态 · 2`；弹窗列出
+  `后端：Echo (Sample)（sample.ai-echo） · 可用`、`工具来源：Echo Tools (Sample)（sample.ai-echo-tools） · 可用`
+  （截图 `verify-plugin-capability-in-capabilities.png`、`verify-plugin-capability-dialog-on-capabilities.png`）；
+  「服务商与密钥」页只剩「服务商」一项（截图 `verify-providers-page-after-move.png`）。
+- 清理：通过插件管理卸载验证插件（logcat `Plugin uninstall completed successfully:
+  sample.verify-search-template`，列表回到 4 个示例插件）；删除
+  `AndroidIDEProjects/MyProject103777` 与 `/data/local/tmp/verify-plugin.cgp`；保留 `MyProject617003`。
+
+## 补充：红队演练弹窗主题 + 插件能力状态弹窗结构化（2026-12-26）
+
+- 红队演练弹窗「独立白色」根因：`aiAgentPrefExts.kt` 的 `RedteamPreference` 用
+  `androidx.appcompat.app.AlertDialog.Builder`，不跟随 Material 主题背景。改用
+  `MaterialAlertDialogBuilder`（列表、演练授权、环境适配、靶标记录、运行时选项及确认框）；
+  「环境适配」从单行 EditText 改为 `dialogMultilineField(..., monospace = true, minLines = 4)`
+  + 说明文本 + `dialogFieldColumn` + `clampDialogScrollHeight`。实机（黑鲨 9c18cb30）打开五个弹窗
+  均为暖色 Material 底、排版正常（截图 `verify-redteam-{list,gate,env,runtime,engagements}-dialog.png`）；
+  授权状态/环境变量未改动（演练授权仍为原有 `2026-12-16T14:57:56.298`）。
+- `PluginCapabilityPreference` 弹窗改为结构化行：名称（TitleMedium）+ 右侧状态胶囊
+  （LabelMedium，`colorPrimary`/`colorTertiary`/`colorError` 24% alpha 圆角底）+ 副行
+  `类型 · 插件 id`（`ai_agent_plugin_capability_kind_backend` / `..._tool_source`）+ message 行；
+  整行 `contentDescription` 保留 `后端：<name>（<id>） · 可用` 单句。实机打开显示
+  `Echo (Sample) / 可用 / 插件后端 · sample.ai-echo`、`Echo Tools (Sample) / 可用 / 工具来源 · sample.ai-echo-tools`
+  （截图 `verify-plugin-capability-dialog-structured.png`）。
+- 定向单测 `PluginCapabilityStatusTest` + `DocumentationDbUpdaterTest` +
+  `DocumentationUpdatePresentationTest` 通过；`:core:app:assembleDebug --offline` 成功并覆盖安装。
 
 ## 验证命令与结果
 

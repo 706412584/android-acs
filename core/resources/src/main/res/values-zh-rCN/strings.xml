@@ -234,6 +234,8 @@
   <string name="ai_agent_plugin_capabilities_summary">已注册的插件后端与工具来源状态</string>
   <string name="ai_agent_plugin_capability_backend">后端：%1$s（%2$s）</string>
   <string name="ai_agent_plugin_capability_tool_source">工具来源：%1$s（%2$s）</string>
+  <string name="ai_agent_plugin_capability_kind_backend">插件后端</string>
+  <string name="ai_agent_plugin_capability_kind_tool_source">工具来源</string>
   <string name="ai_agent_plugin_capability_available">可用</string>
   <string name="ai_agent_plugin_capability_connecting">连接中</string>
   <string name="ai_agent_plugin_capability_degraded">异常</string>

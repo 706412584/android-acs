@@ -87,6 +87,9 @@ App 更新入口（帮助中心 →「检查文档更新」）通过 `MirrorSour
 流程（**尚未发布时不要执行上传，须得到明确授权**）：
 
 ```bash
+# build.py 把 SOURCE_DATE_EPOCH 写进 changeTime；不固定则每次构建 sha256 都不同，
+# 与 PINNED_SHA256 对不上。发布用固定值（2026-12-26 00:00 +0800），见下方当前摘要。
+export SOURCE_DATE_EPOCH=1798214400
 python tools/docdb/build.py --out build/docdb/documentation.db
 python tools/docdb/verify.py build/docdb/documentation.db
 python tools/docdb/pack.py build/docdb/documentation.db
@@ -95,6 +98,9 @@ python tools/docdb/pack.py build/docdb/documentation.db
 .\tools\publish-docdb.ps1 -DryRun     # 只校验本地文件/sha/常量，不联网
 .\tools\publish-docdb.ps1             # 上传 GitHub android-acs 与 Gitee android-acs-mirror
 ```
+
+当前 `docdb-v1` 发布摘要：`80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf`
+（`SOURCE_DATE_EPOCH=1798214400`，`documentation.db.br` 21900 bytes）。
 
 - 两侧必须**同名同内容**（`CLAUDE.md` 三源同步规则）；默认拒绝覆盖同名附件，确认覆盖加
   `-Replace`。App 的 `DocumentationDbUpdater` 先校验 sha256（`PINNED_SHA256` → 同 tag 的

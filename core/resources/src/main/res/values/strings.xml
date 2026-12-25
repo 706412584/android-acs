@@ -239,6 +239,8 @@
   <string name="ai_agent_plugin_capabilities_summary">Registered plugin backends and tool sources</string>
   <string name="ai_agent_plugin_capability_backend">Backend: %1$s (%2$s)</string>
   <string name="ai_agent_plugin_capability_tool_source">Tool source: %1$s (%2$s)</string>
+  <string name="ai_agent_plugin_capability_kind_backend">Plugin backend</string>
+  <string name="ai_agent_plugin_capability_kind_tool_source">Tool source</string>
   <string name="ai_agent_plugin_capability_available">Available</string>
   <string name="ai_agent_plugin_capability_connecting">Connecting</string>
   <string name="ai_agent_plugin_capability_degraded">Degraded</string>

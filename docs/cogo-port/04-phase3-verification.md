@@ -1,6 +1,6 @@
 # 04 Phase 3 · 内容包更新（非 UI 运行时部分）· 验证记录
 
-> 日期：2026-12-18
+> 日期：2026-12-18（2026-12-25 补内容包更新入口与实机验证；2026-12-26 补 docdb-v1 发布、成功更新与 tooltip UI 交互验收）
 > 参考：[04-documentation-db.md](04-documentation-db.md) §4.5 / §4.10 / §5 Phase 3
 > 范围：`DocumentationDbInstaller.installPackage` + `DocumentationDbUpdater`。
 > Tooltip 体系（`core/idetooltips` 查询/弹窗/长按接入）与 brotli 解码属 Phase 3 其余部分，留待后续。
@@ -167,10 +167,62 @@ OK (3 tests)
     -DryRun` 输出预期双源 URL（未上传）；不带 `-SkipPinCheck` 时因
     `PINNED_SHA256` 为空按预期拒绝。
 - 设备端 `DocumentationDbPackageDeviceTest` 已更新为 `.br` 压缩包 + `.sha256` 侧车/固定 sha
-  流程，待主代理实机运行：
-  `am instrument -w -e class com.tom.rv2ide.documentation.DocumentationDbPackageDeviceTest dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner`；
-  并在帮助中心点击「检查文档更新」确认 `docdb-v1` 未发布时给出失败提示（不崩溃）。
+  流程，并已在黑鲨实机运行通过（见下节）。
+
+## 实机验证（2026-12-25，黑鲨 9c18cb30，Android 10 / SDK 29）
+
+```
+am instrument -w -e class com.tom.rv2ide.documentation.DocumentationDbPackageDeviceTest \
+  dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner             → OK (3 tests)（Time: 1.089）
+am instrument -w -e class com.tom.rv2ide.documentation.DocumentationContentSourceBrotliTemplateDeviceTest \
+  dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner             → OK (2 tests)（Time: 1.369）
+```
+
+- 首次运行三个测试类时报 `INSTRUMENTATION_RESULT: shortMsg=Process crashed`，logcat 为 Android 10
+  `Timeout waiting for provider dev.acs.ide.shizuku`（`timeout publishing content providers`，进程
+  10s 被系统 kill）；`am force-stop dev.acs.ide` 后重跑均通过（非测试异常）。
+- 帮助中心「检查文档更新」失败路径：`am start -n dev.acs.ide/com.tom.rv2ide.activities.HelpActivity`
+  →「文档」分组有「检查文档更新 / 下载最新的离线帮助内容」→ 点击后副标题 `正在检查更新…` →
+  约 24s 后显示 `检查更新失败：无法下载文档包，请检查网络或稍后重试。`；logcat：
+  `HelpActivity: Checking for documentation updates` → `DocumentationDbUpdater: Failed to download
+  documentation content package from 3 mirror(s)` → `HelpActivity: Documentation update check
+  finished: status=DOWNLOAD_FAILED, version=null, message=Download failed`；无崩溃。
+- 未验证：`docdb-v1` 未发布，成功下载 → 校验 → `.br` 解压 → 安装 → reload 的实机闭环。
+
+## 发布与实机验证（2026-12-26）
+
+- 发布（授权后执行）：
+  - `SOURCE_DATE_EPOCH=1798214400`（固定 2026-12-26 00:00 +0800，否则 `build.py` 写入的
+    `changeTime` 每次不同）→ `build.py` / `verify.py`（PASS，pages=20 templates=4 tooltips=5
+    bookshelf=2）→ `pack.py` → `documentation.db.br` 21900 bytes，sha256
+    `80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf`；
+    `DocumentationDbUpdater.PINNED_SHA256` 更新为同值。
+  - 修复 `tools/publish-docdb.ps1` 匹配 `PINNED_SHA256: String = "..."` 的正则（原正则不认类型
+    标注，误报「请先填入」）；`publish-docdb.ps1 -DryRun` 通过后正式上传：
+    GitHub `706412584/android-acs` Release `docdb-v1` 与 Gitee
+    `wu-yongchengsvip_admin/android-acs-mirror` Release `docdb-v1`（id=1515822），两侧同名
+    `documentation.db.br`（21900 bytes）+ `documentation.db.br.sha256`；Gitee 下载复核 sha256
+    一致，GitHub `gh release view` 显示 `sha256:80d26d48…` / 侧车 `sha256:6c83818a…`。
+- 黑鲨 9c18cb30（debug APK 覆盖安装，未卸载/清数据）：
+  - 帮助中心 →「检查文档更新」：副标题 `正在检查更新…` → 约 17s 后 `已更新到 3.0.0`
+    （Toast 同）；logcat：`HelpActivity: Checking for documentation updates` →
+    `DocumentationDbInstaller: Installed documentation.db 3.0.0 (DOWNLOADED)` →
+    `DocumentationDbUpdater: ... installed=true, version=3.0.0, status=INSTALLED` →
+    `HelpActivity: Documentation update check finished: status=INSTALLED, version=3.0.0`。
+  - force-stop 后拉设备库：`DocumentationDatabaseVersion=(3,0,0,'acs','tools/docdb build',1798214400)`、
+    `LastChange=('wholedb',1798214400,'acs')`、`Content=20`（110592 bytes）。
+- Tooltip UI 交互实机验收（uiautomator2 长按，PopUpWindow 居中）：
+  - 主页顶栏文档按钮（`home_docs`）长按 → `help_home`：Level 0 "Open offline help." + `+ 查看更多`
+    → Level 1 detail + "Help home" 链接 → 点击后 `HelpActivity` 打开 `/i/index.html`
+    （logcat `HelpActivity: Loaded 'http://localhost:6174/i/index.html'`）。
+  - 主页 AI 卡片长按 → `ai_agent_input`："Ask the AI Agent." → detail + "AI Agent" → `/i/ai-agent.html`。
+  - 编辑器 `MyProject617003` 工具栏「快速运行」长按 → `main_build`："Build and run the open project."
+    → detail + "Build and run" → `/i/build-run.html`。
+  - 编辑器「同步项目」长按 → `main_sync`："Sync the project with Gradle." → detail + "Build and run"。
+  - 点弹窗外空白处关闭；全程无 `No tooltip for ...` / `Failed to show tooltip` 日志。
+  - 未单独走查：助手顶栏终端（`editor_terminal`）、补全列表项长按（需打开文件触发补全）、
+    站外链接同意弹窗。
 
 ## 未做（Phase 3 其余部分）
-- 实机验证弹窗/长按/补全 tooltip、内容包更新入口与 `.br` 包安装（见上节）。
-- `docdb-v1` Release 尚未发布（需明确授权后执行 `tools/publish-docdb.ps1`；`PINNED_SHA256` 已填）。
+- 助手顶栏终端（`editor_terminal`）与补全列表项长按 tooltip 的实机交互未单独走查；站外链接
+  同意弹窗未实机验收。
