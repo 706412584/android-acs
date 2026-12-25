@@ -167,6 +167,7 @@ private class ProvidersPage(
 
   init {
     addPreference(ProviderManagementPreference())
+    addPreference(PluginCapabilityPreference())
   }
 }
 

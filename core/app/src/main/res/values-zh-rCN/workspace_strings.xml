@@ -10,6 +10,8 @@
   <string name="ws_permissions">插件声明的权限</string>
   <string name="ws_no_permissions">未声明权限</string>
   <string name="ws_plugin_trust">插件可以在 IDE 中运行代码。请只安装来源可信的插件。</string>
+  <string name="ws_plugin_provenance_revision">构建提交：%1$s</string>
+  <string name="ws_plugin_provenance_build_time">构建时间：%1$s</string>
   <string name="ws_install">确认安装</string>
   <string name="ws_remove">卸载「%1$s」？</string>
   <string name="ws_template_search">搜索模板名称或文件名</string>

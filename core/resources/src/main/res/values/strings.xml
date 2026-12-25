@@ -235,6 +235,14 @@
   <string name="ai_bg_task_failed_title">Background task failed</string>
   <string name="ai_bg_task_text">Tap to view the output</string>
   <string name="ai_agent_page_providers_summary">API keys, custom endpoint, enable switch</string>
+  <string name="ai_agent_plugin_capabilities_title">Plugin capability status</string>
+  <string name="ai_agent_plugin_capabilities_summary">Registered plugin backends and tool sources</string>
+  <string name="ai_agent_plugin_capability_backend">Backend: %1$s (%2$s)</string>
+  <string name="ai_agent_plugin_capability_tool_source">Tool source: %1$s (%2$s)</string>
+  <string name="ai_agent_plugin_capability_available">Available</string>
+  <string name="ai_agent_plugin_capability_connecting">Connecting</string>
+  <string name="ai_agent_plugin_capability_degraded">Degraded</string>
+  <string name="ai_agent_plugin_capabilities_none">No plugin backends or tool sources registered</string>
   <string name="ai_agent_page_tools_title">Tools and permissions</string>
   <string name="ai_agent_page_tools_summary">Chat mode, permission level, shell backend, code completion</string>
   <string name="ai_agent_page_capabilities_title">Capabilities</string>

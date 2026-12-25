@@ -230,6 +230,14 @@
   <string name="ai_bg_task_failed_title">后台任务失败</string>
   <string name="ai_bg_task_text">点按查看输出</string>
   <string name="ai_agent_page_providers_summary">API 密钥、自定义端点、启用开关</string>
+  <string name="ai_agent_plugin_capabilities_title">插件能力状态</string>
+  <string name="ai_agent_plugin_capabilities_summary">已注册的插件后端与工具来源状态</string>
+  <string name="ai_agent_plugin_capability_backend">后端：%1$s（%2$s）</string>
+  <string name="ai_agent_plugin_capability_tool_source">工具来源：%1$s（%2$s）</string>
+  <string name="ai_agent_plugin_capability_available">可用</string>
+  <string name="ai_agent_plugin_capability_connecting">连接中</string>
+  <string name="ai_agent_plugin_capability_degraded">异常</string>
+  <string name="ai_agent_plugin_capabilities_none">未注册插件后端或工具来源</string>
   <string name="ai_agent_page_tools_title">工具与权限</string>
   <string name="ai_agent_page_tools_summary">对话模式、权限级别、Shell 后端、代码补全</string>
   <string name="ai_agent_page_capabilities_title">能力</string>

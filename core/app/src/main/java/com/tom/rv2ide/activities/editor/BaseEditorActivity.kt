@@ -1384,6 +1384,18 @@ override fun onApplySystemBarInsets(insets: Insets) {
   }
 
   open fun handleSearchResults(map: Map<File, List<SearchResult>>?) {
+    handleSearchResults(map, emptyList())
+  }
+
+  /**
+   * 01 P2：内置搜索结果 + 插件 `ProjectSearchExtension` 分区。
+   *
+   * <p>插件分区追加在内置结果之后；点击插件结果同样按 0-based 行列跳转到对应文件位置。
+   */
+  open fun handleSearchResults(
+      map: Map<File, List<SearchResult>>?,
+      pluginSections: List<org.appdevforall.codeonthego.plugins.extensions.ProjectSearchSection>,
+  ) {
     val results = map ?: emptyMap()
     setSearchResultAdapter(
         SearchListAdapter(
@@ -1392,10 +1404,12 @@ override fun onApplySystemBarInsets(insets: Insets) {
               doOpenFile(file, null)
               hideBottomSheet()
             },
-        ) { match ->
-          doOpenFile(match.file, match)
-          hideBottomSheet()
-        }
+            { match ->
+              doOpenFile(match.file, match)
+              hideBottomSheet()
+            },
+            pluginSections,
+        )
     )
 
     showSearchResults()

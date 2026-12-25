@@ -135,4 +135,51 @@ class PluginProjectSearchBridgeTest {
     val outcome = PluginProjectSearchBridge.queryPlugins(plugins, request, 2_000)
     assertEquals(listOf("Kept"), outcome.sections.map { it.title })
   }
+
+  @Test
+  fun startCallsSearchProjectOnCallingThreadAndAwaitCollectsResults() {
+    var searchThread: Thread? = null
+    val caller = Thread.currentThread()
+    val plugins =
+        listOf(
+            "p" to
+                FakeSearchPlugin {
+                  searchThread = Thread.currentThread()
+                  CompletableFuture.completedFuture(listOf(section("Async")))
+                },
+        )
+
+    val pending = PluginProjectSearchBridge.startPlugins(plugins, request)
+
+    assertTrue(pending.hasWork)
+    assertEquals(caller, searchThread)
+    assertEquals(listOf("Async"), pending.await(2_000).sections.map { it.title })
+  }
+
+  @Test
+  fun startWithoutPluginsHasNoWork() {
+    val pending = PluginProjectSearchBridge.startPlugins(emptyList(), request)
+    assertTrue(!pending.hasWork)
+    assertTrue(pending.await(1_000).sections.isEmpty())
+  }
+
+  @Test
+  fun nullFutureIsIsolatedAndReported() {
+    val failed = mutableListOf<String>()
+    val plugins =
+        listOf(
+            "null" to
+                FakeSearchPlugin {
+                  @Suppress("UNCHECKED_CAST")
+                  null as CompletableFuture<List<ProjectSearchSection>>
+                },
+        )
+    val pending = PluginProjectSearchBridge.startPlugins(plugins, request) { failed += it }
+
+    val outcome = pending.await(1_000)
+
+    assertTrue(outcome.sections.isEmpty())
+    assertEquals(listOf("null"), outcome.failedPluginIds)
+    assertEquals(listOf("null"), failed)
+  }
 }

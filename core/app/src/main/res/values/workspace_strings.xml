@@ -10,6 +10,8 @@
   <string name="ws_permissions">Declared permissions</string>
   <string name="ws_no_permissions">None declared</string>
   <string name="ws_plugin_trust">Plugins can run code in the IDE. Only install plugins from sources you trust.</string>
+  <string name="ws_plugin_provenance_revision">Built from commit: %1$s</string>
+  <string name="ws_plugin_provenance_build_time">Build timestamp: %1$s</string>
   <string name="ws_install">Confirm installation</string>
   <string name="ws_remove">Uninstall %1$s?</string>
   <string name="ws_template_search">Search templates or filenames</string>

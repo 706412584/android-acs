@@ -27,9 +27,14 @@ GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽
   （`javap -public -s` descriptor 面）；两者均在 CI `checks.yml`。
 - **版本门禁**：`PluginCompatibility` 校验 `min_ide_version`/`max_ide_version`（忽略 `+` 构建元数据）；
   `dependencies` 缺失阻止激活并在依赖补齐后重试。单测 `PluginCompatibilityTest`。
-- **R8 / release ABI keep**：发布前用 release 构建确认 `plugin-api` 公共类/方法未被裁剪（当前未配置
-  consumer rules；release 构建后以 `dexdump`/`javap` 抽查公共面）。**待 release 构建验证**。
-- **升级/降级**：同一 `.cgp` 在新旧宿主上分别安装；范围外应明确失败并显示原因（实机验收待设备归还）。
+- **R8 / release ABI keep**：release 构建未开启 minify（`core/app/build.gradle.kts` 仅
+  `isShrinkResources=false`、无 R8），不存在裁剪 `plugin-api` 公共面的路径。2026-12-25 用
+  `:plugin-api:bundleLibRuntimeToJarRelease` 的 `classes.jar` 跑 `tools/plugin-api-abi-dump.py --check`
+  通过：与 debug 快照唯一的差异是 Kotlin `internal` 成员按变体改写后缀
+  （`fixedEntryTime$plugin_api_debug` / `$plugin_api_release`），已让 ABI 工具忽略该变体内名并
+  同步 `plugin-api/api/plugin-api.api`（5549 行）；debug 与 release jar 均 `--check` 通过。
+- **升级/降级**：同一 `.cgp` 在新旧宿主上分别安装；范围外应明确失败并显示原因（`PluginCompatibilityTest`
+  覆盖 `min/max_ide_version` 与依赖重试；实机全矩阵验收仍待设备可用时补录）。
 
 ## 3. 安全评审清单（发布前签字）
 

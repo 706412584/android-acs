@@ -92,8 +92,8 @@ Ubuntu/proot 环境执行一次性命令，`startService`/`stopService`/`status`
 | `LanguageExtension` | 语法/语言服务器 | 语法已接（`PluginLanguageSupport` tree-sitter 注册/卸载）；`server` 已接（`PluginExternalLanguageServer`，stdio LSP，需 `system.commands`；无语法扩展名走 `LspOnlyLanguage`） |
 | `DocumentationExtension` | tooltip + Tier 3 文档资产 | 已接（写入 `documentation.db`，`plugin_<id>` 分类） |
 | `EditorDecorationProvider` | 编辑器前景色叠加 | 已接（`EditorDecorationBridge` → `EditorDecorationRegistry` → tree-sitter `LineSpansGenerator` 与纯文本/Markdown 的 `DecoratedPlainTextSpans` 合并；日夜切换刷新） |
-| `ProjectSearchExtension` | 项目搜索附加分区 | 数据层已接（`PluginProjectSearchBridge`：有界超时、异常隔离/崩溃记录回调）；ACS 搜索面板扁平结果 UI 接线随 UI 会话 |
-| `ProjectExtension` | 项目模板/构建动作 | 数据层已接（`PluginProjectExtensionBridge`：`plugin.<pluginId>.<id>` 命名空间模板列表、创建、构建动作查询）；向导 UI 接线随 UI 会话 |
+| `ProjectSearchExtension` | 项目搜索附加分区 | 已接（`PluginProjectSearchBridge` 有界超时/异常隔离/崩溃记录 + 查找项目结果 `SearchListAdapter` 插件分区标题与按文件分组，点击按 0-based 行列跳转） |
+| `ProjectExtension` | 项目模板/构建动作 | 已接（`PluginProjectExtensionBridge` + `PluginTemplateAdapter`：命名空间模板进入新建项目向导与 `TemplateRegistry`，创建走 `TemplateProjectCreator`；构建动作接入工具栏） |
 | `EditorExtension` | 编辑器完成/诊断 | 契约冻结，宿主未消费 |
 
 ## 6. AI 生态（`ai/`、`services/`）
@@ -108,6 +108,8 @@ Ubuntu/proot 环境执行一次性命令，`startService`/`stopService`/`status`
   `ToolRegistry` 中的 `plugin__<provider>__<tool>` 工具，走 `requiresApproval` 审批流程。
 - `SharedServices`：进程级共享服务表（`register/get/unregister/clear`）。
 - `CapabilityStatus`、`DebuggerEndpointService`、`LlmBackendRegistration`。
+  插件能力状态 UI：AI 设置 → 服务商与密钥 →「插件能力状态」列出已注册后端与工具来源的
+  AVAILABLE/CONNECTING/DEGRADED 状态与说明，监听 `BackendChangeListener`/`ToolSourceListener` 刷新。
 - `ai.prompt`（`PromptConfig*`、`PromptTemplateEngine`、`PromptText`）、`ai.ui`
   （`SecretRevealController`、`PaneStyling`）。
 

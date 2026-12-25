@@ -45,6 +45,10 @@ EXCLUDED_CLASS_PATTERNS = (
 
 CLASS_DECL = re.compile(r"^(public|protected)\b.*\b(class|interface|enum)\s+([\w.$]+)")
 MEMBER_LINE = re.compile(r"^  \S")
+# Kotlin `internal` members compile to public methods with a module-name suffix that includes
+# the Android build variant (`$plugin_api_debug` / `$plugin_api_release`). They are not part of
+# the plugin contract and differed between debug/release jars, so ignore them.
+INTERNAL_VARIANT_MEMBER = re.compile(r"\$plugin_api_(?:debug|release)\b")
 
 
 def find_jar(explicit: str | None) -> pathlib.Path | None:
@@ -118,7 +122,7 @@ def parse_javap_output(text: str) -> list[tuple[str, list[tuple[str, str]]]]:
         if MEMBER_LINE.match(line):
             if pending_decl is not None:
                 members.append((pending_decl, ""))
-            pending_decl = line.strip()
+            pending_decl = None if INTERNAL_VARIANT_MEMBER.search(line) else line.strip()
             continue
     flush()
     return sorted(classes.items(), key=lambda item: item[0])

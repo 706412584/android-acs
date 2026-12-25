@@ -170,6 +170,7 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
           ) {
             sheet(plugin.name, plugin.id, R.drawable.ic_extensions) { dialog ->
               addView(detail(state, info.loadError != null))
+              pluginProvenance(plugin)?.let { addView(detail(it)) }
               addView(
                 action(R.string.plugin_uninstall) {
                   dialog.dismiss()
@@ -187,6 +188,21 @@ class PluginManagerActivity : EdgeToEdgeIDEActivity() {
         )
       }
     }
+
+  /**
+   * 01 P2：插件来源（Provenance）详情。旧 `.cgp` 没有 vcsRevision/buildTimestamp 字段，
+   * 按契约省略对应行；两者都没有时返回 null，不显示空块。
+   */
+  private fun pluginProvenance(plugin: org.appdevforall.codeonthego.plugins.PluginMetadata): String? {
+    val lines = mutableListOf<String>()
+    plugin.vcsRevision?.takeIf { it.isNotBlank() }?.let {
+      lines += getString(R.string.ws_plugin_provenance_revision, it)
+    }
+    plugin.buildTimestamp?.takeIf { it.isNotBlank() }?.let {
+      lines += getString(R.string.ws_plugin_provenance_build_time, it)
+    }
+    return lines.takeIf { it.isNotEmpty() }?.joinToString("\n")
+  }
 
   private fun togglePlugin(info: PluginInfo) {
     lifecycleScope.launch {

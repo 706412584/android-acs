@@ -90,9 +90,20 @@ object TemplateRegistry {
     runCatching { com.tom.rv2ide.templates.ITemplateProvider.getInstance(true) }
   }
 
-  private fun externalTemplates(): List<Template> =
-      runCatching { com.tom.rv2ide.templates.CgtTemplateAdapter.loadInstalled() }
-          .getOrDefault(emptyList())
+  private fun externalTemplates(): List<Template> {
+    val cgt =
+        runCatching { com.tom.rv2ide.templates.CgtTemplateAdapter.loadInstalled() }
+            .getOrDefault(emptyList())
+    // 01 P2：已启用插件通过 ProjectExtension 贡献的项目模板（命名空间 `plugin.<id>.<templateId>`）。
+    val plugin =
+        runCatching {
+              com.tom.rv2ide.plugins.host.PluginProjectExtensionBridge.listTemplates(
+                  com.tom.rv2ide.plugins.host.PluginHostRuntime.getManager()
+              ).map { com.tom.rv2ide.templates.PluginTemplateAdapter(it) }
+            }
+            .getOrDefault(emptyList())
+    return cgt + plugin
+  }
 }
 
 /**

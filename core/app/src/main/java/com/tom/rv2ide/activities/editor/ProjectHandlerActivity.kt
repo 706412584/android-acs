@@ -72,7 +72,11 @@ import com.tom.rv2ide.services.builder.GradleBuildService
 import com.tom.rv2ide.services.builder.GradleBuildServiceConnnection
 import com.tom.rv2ide.services.builder.OldBuildOutput
 import com.tom.rv2ide.services.builder.gradleDistributionParams
+import com.tom.rv2ide.plugins.host.PluginHostRuntime
+import com.tom.rv2ide.plugins.host.PluginProjectSearchBridge
+import com.tom.rv2ide.tasks.TaskExecutor
 import com.tom.rv2ide.tasks.executeAsyncProvideError
+import org.appdevforall.codeonthego.plugins.extensions.ProjectSearchRequest
 import com.tom.rv2ide.tooling.api.messages.AndroidInitializationParams
 import com.tom.rv2ide.tooling.api.messages.InitializeProjectParams
 import com.tom.rv2ide.tooling.api.messages.result.InitializeResult
@@ -111,6 +115,7 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
 
   protected var mSearchingProgress: ProgressSheet? = null
   protected var mFindInProjectDialog: AlertDialog? = null
+  private var searchGeneration = 0
   protected var syncNotificationFlashbar: Flashbar? = null
   private var buildOutputSyncBanner: Flashbar? = null
   private var buildOutputSyncOffered = false
@@ -1461,8 +1466,28 @@ abstract class ProjectHandlerActivity : BaseEditorActivity() {
           .map { it.trim() }
           .filter { it.isNotEmpty() }
       dialog.dismiss()
+      val request = ProjectSearchRequest(text, searchDirs, extensions)
+      val manager = PluginHostRuntime.getManager()
+      // 01 P2：在 UI 线程启动插件搜索（契约要求），等待放到后台，不阻塞内置搜索/界面。
+      val pendingPlugins =
+          PluginProjectSearchBridge.start(manager, request) { pluginId ->
+            // 失败回调可能在后台等待线程；recordPluginCrash 会触碰 UI 管理器，须切回主线程。
+            runOnUiThread { manager?.recordPluginCrash(pluginId) }
+          }
+      val generation = ++searchGeneration
       getProgressSheet(string.msg_searching_project)?.show(supportFragmentManager, "search_in_project_progress")
-      RecursiveFileSearcher.searchRecursiveAsync(text, extensions, searchDirs) { results -> handleSearchResults(results) }
+      RecursiveFileSearcher.searchRecursiveAsync(text, extensions, searchDirs) { results ->
+        if (generation == searchGeneration) {
+          handleSearchResults(results, emptyList())
+          if (pendingPlugins.hasWork) {
+            TaskExecutor.executeAsync({ pendingPlugins.await() }) { outcome ->
+              if (generation == searchGeneration) {
+                handleSearchResults(results, outcome?.sections.orEmpty())
+              }
+            }
+          }
+        }
+      }
     }
     with(ui) {
       val body =
