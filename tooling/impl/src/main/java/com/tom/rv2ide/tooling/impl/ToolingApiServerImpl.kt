@@ -145,6 +145,10 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) : ITooling
         // 连项目模型都读不出来，必须在交给 Gradle 之前清掉。
         healEmptyBuildToolsVersion(projectDirectory)
 
+        // 把 PROJECT 型 wrapper 缓存配置改回共享的 GRADLE_USER_HOME/wrapper/dists，
+        // 避免已有工程（或外部工具改过的工程）在 build/ 下重复下载整套 Gradle。
+        healProjectWrapperCacheFile(projectDirectory)
+
         val stopWatch = StopWatch("Connection to project")
         val isReinitializing = connector != null && connection != null && params == lastInitParams
 
@@ -157,7 +161,11 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) : ITooling
           connector?.disconnect()
 
           connector = GradleConnector.newConnector().forProjectDirectory(projectDirectory)
-          setupConnectorForGradleInstallation(this.connector!!, params.gradleDistribution)
+          setupConnectorForGradleInstallation(
+              this.connector!!,
+              params.gradleDistribution,
+              projectDirectory,
+          )
           stopWatch.lap("Connector created")
         }
 
@@ -308,6 +316,29 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) : ITooling
     }
   }
 
+  private fun healProjectWrapperCacheFile(projectDir: File) {
+    try {
+      val file = gradleWrapperPropertiesFile(projectDir) ?: return
+      val original = file.readText()
+      val healed = healProjectLocalWrapperCache(original)
+      if (healed == original) return
+      // 与 healEmptyBuildToolsVersion 相同的原子替换：先写同目录临时文件再改名。
+      val tmp = File(file.parentFile, "${file.name}.heal-tmp")
+      tmp.writeText(healed)
+      if (!tmp.renameTo(file)) {
+        tmp.delete()
+        log.warn("Could not replace {} while healing wrapper cache location", file.absolutePath)
+      } else {
+        log.info(
+            "Reset project-local Gradle wrapper cache to GRADLE_USER_HOME in {}",
+            file.absolutePath,
+        )
+      }
+    } catch (e: Throwable) {
+      log.warn("Failed to heal Gradle wrapper cache location in {}", projectDir.absolutePath, e)
+    }
+  }
+
   private fun validateProjectDirectory(projectDirectory: File) =
       when {
         !projectDirectory.exists() -> PROJECT_NOT_FOUND
@@ -386,10 +417,23 @@ internal class ToolingApiServerImpl(private val project: ProjectImpl) : ITooling
   private fun setupConnectorForGradleInstallation(
       connector: GradleConnector,
       params: GradleDistributionParams,
+      projectDirectory: File,
   ) {
     when (params.type) {
       GradleDistributionType.GRADLE_WRAPPER -> {
         log.info("Using Gradle wrapper for build...")
+        // 缓存目录名带 distributionUrl 的 MD5：home 里已有同版本（只是换了镜像 URL）
+        // 时 wrapper 仍会重新下载，而且即使已解压也会先创建 .zip.lck。找到已通过
+        // wrapper 校验的发行版就直接复用，避免重复下载与锁文件权限问题。
+        try {
+          val cached = findReusableWrapperDistribution(projectDirectory, defaultGradleUserHome())
+          if (cached != null) {
+            log.info("Reusing cached Gradle distribution: {}", cached.absolutePath)
+            connector.useInstallation(cached)
+          }
+        } catch (e: Throwable) {
+          log.warn("Could not reuse cached Gradle distribution; falling back to wrapper", e)
+        }
       }
 
       GradleDistributionType.GRADLE_INSTALLATION -> {

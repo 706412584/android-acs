@@ -10,6 +10,7 @@
 - **`external/logwire` 的 `compileSdk 36` / `languageVersion 2.1` 不能跟随主项目升级**（ADR 0005）。
 - **设备侧 `/sdcard` 是 FUSE，构建产物写共享存储慢**：重定向到 `noBackupFilesDir/gradle-build/`（ADFA-4930，见 `docs/cogo-port/07a-build-performance.md`）。
 - **Gradle daemon 常驻占内存**：编译后 `./gradlew --stop`；`KotlinCompileDaemon` 需单独结束。
+- **Gradle wrapper 缓存不能配成 `PROJECT`**：`distributionBase`/`zipStoreBase=PROJECT` 会完全绕开 `$GRADLE_USER_HOME/wrapper/dists`，每个工程重复下载；即使配置正确，缓存目录名也含 `distributionUrl` 的 MD5，同版本换镜像 URL 仍会重下（且 wrapper 下载前必建 `.zip.lck`）。`ToolingApiServerImpl.initialize` 现会 heal 回 `GRADLE_USER_HOME/wrapper/dists`，并在 home 中找到带 `.ok` 标记、版本匹配的已解压发行版后 `connector.useInstallation` 复用（`tooling/impl/.../GradleWrapperCache.kt`；wrapper 配置了 `distributionSha256Sum` 时只复用与当前 URL 同 hash 的目录）。
 
 ## 设备与验证
 
