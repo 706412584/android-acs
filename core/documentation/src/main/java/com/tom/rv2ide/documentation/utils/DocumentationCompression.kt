@@ -27,6 +27,7 @@ import com.aayushatharva.brotli4j.encoder.PreparedDictionaryGenerator
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import org.slf4j.LoggerFactory
 
@@ -134,13 +135,13 @@ class BrotliDictionaryCodec(
 
   /** Builds the encoder's prepared dictionary now rather than on the first [compress]. */
   fun warmUp() {
-    ensureBrotliAvailable()
+    ensureBrotliNativeAvailable()
     preparedDictionary
   }
 
   /** Compresses [input] at the quality and window size the offline documentation pipeline uses. */
   fun compress(input: ByteArray): ByteArray {
-    ensureBrotliAvailable()
+    ensureBrotliNativeAvailable()
     val out = ByteArrayOutputStream(input.size)
     BrotliOutputStream(out, encoderParameters).use { stream ->
       preparedDictionary?.let { stream.attachDictionary(it) }
@@ -155,7 +156,7 @@ class BrotliDictionaryCodec(
    * Takes ownership of [input] and closes it, including when the decoder fails to start.
    */
   fun decompress(input: InputStream): ByteArray {
-    ensureBrotliAvailable()
+    ensureBrotliNativeAvailable()
     val stream =
         try {
           BrotliInputStream(input)
@@ -169,23 +170,33 @@ class BrotliDictionaryCodec(
     }
   }
 
-  /**
-   * Loads brotli4j's native library if nothing else has yet, and turns its absence into a failed
-   * request rather than a dead app (`UnsatisfiedLinkError` is an Error, not an Exception).
-   */
-  private fun ensureBrotliAvailable() {
-    try {
-      Brotli4jLoader.ensureAvailability()
-    } catch (e: UnsatisfiedLinkError) {
-      throw IOException(
-          "brotli4j's native library is unavailable, so brotli content cannot be handled", e)
-    }
-  }
-
   companion object {
     // Matches OfflineDocumentationTools' encode settings.
     private val encoderParameters: Encoder.Parameters by lazy {
       Encoder.Parameters().setQuality(11).setWindow(24)
     }
   }
+}
+
+/**
+ * Loads brotli4j's native library if nothing else has yet, and turns its absence into a failed
+ * request rather than a dead app (`UnsatisfiedLinkError` is an Error, not an Exception).
+ */
+private fun ensureBrotliNativeAvailable() {
+  try {
+    Brotli4jLoader.ensureAvailability()
+  } catch (e: UnsatisfiedLinkError) {
+    throw IOException(
+        "brotli4j's native library is unavailable, so brotli content cannot be handled", e)
+  }
+}
+
+/**
+ * Decompresses a plain, dictionary-free Brotli stream, such as the outer `documentation.db.br`
+ * release package produced by `tools/docdb/pack.py`. The shared dictionary applies only to
+ * `Content`/`Templates` rows inside the database, not to this wrapper.
+ */
+fun decompressPlainBrotli(input: InputStream, output: OutputStream) {
+  ensureBrotliNativeAvailable()
+  BrotliInputStream(input).use { stream -> stream.copyTo(output) }
 }

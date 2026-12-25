@@ -74,7 +74,36 @@ adb shell touch /sdcard/Download/documentation.db   # adb push 保留源 mtime�
 
 App 侧调试覆盖仅 debug 构建/开发者开关启用，比较 `(mtime, size)`；详见 04 专题 Phase 2。
 
-## 发布
+## 发布（`docdb-v1`）
 
-小包（几 MB）直接上传 GitHub `android-acs` 与 Gitee `android-acs-mirror` 同名同内容；
-按 `CLAUDE.md` 三源同步规则执行，sha256 钉死在 `ReleaseAssets` 或 manifest 中。
+App 更新入口（帮助中心 →「检查文档更新」）通过 `MirrorSources.candidates("docdb-v1", ...)`
+按渠道顺序下载，**期望的资产名固定为**：
+
+| 资产 | 说明 |
+|---|---|
+| `documentation.db.br` | `pack.py` 产出的外层 Brotli 包（无字典；库内行才用共享字典） |
+| `documentation.db.br.sha256` | `<sha256>  documentation.db.br`（`pack.py` 生成） |
+
+流程（**尚未发布时不要执行上传，须得到明确授权**）：
+
+```bash
+python tools/docdb/build.py --out build/docdb/documentation.db
+python tools/docdb/verify.py build/docdb/documentation.db
+python tools/docdb/pack.py build/docdb/documentation.db
+# 把 pack.py 输出的 sha256 填入
+# core/app/src/main/java/com/tom/rv2ide/documentation/DocumentationDbUpdater.kt 的 PINNED_SHA256
+.\tools\publish-docdb.ps1 -DryRun     # 只校验本地文件/sha/常量，不联网
+.\tools\publish-docdb.ps1             # 上传 GitHub android-acs 与 Gitee android-acs-mirror
+```
+
+- 两侧必须**同名同内容**（`CLAUDE.md` 三源同步规则）；默认拒绝覆盖同名附件，确认覆盖加
+  `-Replace`。App 的 `DocumentationDbUpdater` 先校验 sha256（`PINNED_SHA256` → 同 tag 的
+  `.sha256` 侧车），不匹配/拿不到 sha256 都拒绝安装，再由 `DocumentationDbInstaller` 做完整性、
+  版本不降级与原子替换。
+- 更新内容包（同 `docdb-v1` 覆盖或新 tag）后必须同步更新 `PINNED_SHA256`（或由发布流程更新
+  `.sha256` 资产）；旧版 App 钉着旧摘要，覆盖会让其校验失败，因此建议**新增 tag**并更新
+  `DocumentationDbUpdater.RELEASE_TAG`。
+- `pack.py` 在超过 95 MiB 时生成 `.part.NN` 分卷；App 当前按单文件下载，发布脚本遇到分卷会
+  直接报错，需先扩展分卷下载（`MirrorSources.downloadParts`）。
+- `build/docdb/documentation.db.br` 是外层普通 Brotli（`brotli -q 11 -w 24`，无 `-D`）；
+  库内 `Content.brotli` / `Templates` 行才按 `CompressionDictionary` 共享字典压缩。

@@ -90,7 +90,7 @@ Ubuntu/proot 环境执行一次性命令，`startService`/`stopService`/`status`
 | `BuildActionExtension` | 构建动作（工具栏） | 已接：`PluginBuildActionItem` 注册到工具栏（运行/取消，输出进 Build Output）；`toolbarActionsToHide()` 隐藏 `BUILD_HIDEABLE` 动作 |
 | `SnippetExtension` | 补全片段 | 已接：`PluginSnippetBridge` 合并进 Java/XML 补全片段 |
 | `LanguageExtension` | 语法/语言服务器 | 语法已接（`PluginLanguageSupport` tree-sitter 注册/卸载）；`server` 已接（`PluginExternalLanguageServer`，stdio LSP，需 `system.commands`；无语法扩展名走 `LspOnlyLanguage`） |
-| `DocumentationExtension` | tooltip + Tier 3 文档资产 | 已接（写入 `documentation.db`，`plugin_<id>` 分类） |
+| `DocumentationExtension` | tooltip + Tier 3 文档资产 | 已接（写入 `documentation.db`，`plugin_<id>` 分类；Tier 3 按 `CompressionDictionary` 共享字典 brotli 压缩，版本 < 3 拒绝并记日志） |
 | `EditorDecorationProvider` | 编辑器前景色叠加 | 已接（`EditorDecorationBridge` → `EditorDecorationRegistry` → tree-sitter `LineSpansGenerator` 与纯文本/Markdown 的 `DecoratedPlainTextSpans` 合并；日夜切换刷新） |
 | `ProjectSearchExtension` | 项目搜索附加分区 | 已接（`PluginProjectSearchBridge` 有界超时/异常隔离/崩溃记录 + 查找项目结果 `SearchListAdapter` 插件分区标题与按文件分组，点击按 0-based 行列跳转） |
 | `ProjectExtension` | 项目模板/构建动作 | 已接（`PluginProjectExtensionBridge` + `PluginTemplateAdapter`：命名空间模板进入新建项目向导与 `TemplateRegistry`，创建走 `TemplateProjectCreator`；构建动作接入工具栏） |
@@ -145,7 +145,9 @@ manifest 占位符 `${pluginVersion}` / `${pluginVcsRevision}` / `${pluginBuildT
   （`javap -public -s`，CI 在构建 `plugin-api` 后执行；变更时用 `--update` 更新
   `plugin-api/api/plugin-api.api` 并在 `PLUGIN_API_CHANGELOG.md` 记录）。
 - 示例插件：`samples/plugins/ai-echo-backend`、`ai-echo-tools`、`markdown-preview-plugin`、
-  `markdown-render-plugin`、`ubuntu-python-service-plugin`（后者演示 `IdeUbuntuService` 的
-  `runCommand` + `startService`/`status`/`logs`/`stopService`，在 Ubuntu 里起本地 Python HTTP 服务；
-  旧宿主会因未知权限 key 拒绝声明 `ubuntu.services` 的插件；均只依赖 `plugin-api` 公共面，
+  `markdown-render-plugin`、`doc-contribution-plugin`、`ubuntu-python-service-plugin`
+  （`doc-contribution-plugin` 演示 `DocumentationExtension` 的 tooltip + Tier 3 页面；
+  `ubuntu-python-service-plugin` 演示 `IdeUbuntuService` 的 `runCommand` +
+  `startService`/`status`/`logs`/`stopService`，在 Ubuntu 里起本地 Python HTTP 服务；旧宿主会因
+  未知权限 key 拒绝声明 `ubuntu.services` 的插件；均只依赖 `plugin-api` 公共面，
   `./gradlew assemblePlugin` 产出 `.cgp`）。

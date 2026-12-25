@@ -150,7 +150,12 @@ pluginBuilder {
 - **项目搜索/项目扩展**：实现 `ProjectSearchExtension`（异步返回分区，宿主有界超时、异常隔离）或
   `ProjectExtension`（项目模板/构建动作；宿主以 `plugin.<pluginId>.<id>` 命名空间暴露模板）。
 - **文档贡献**：实现 `DocumentationExtension`（tooltip 条目 + 可选 Tier 3 资产目录）；宿主写入
-  `documentation.db`，分类 `plugin_<id>`，卸载时清理。可选 `CgtTemplateBuilder` 生成模板并经
+  `documentation.db`，分类 `plugin_<id>`，卸载时清理。Tier 3 资产（`getTier3DocsAssetPath()` 指向
+  的 `assets/` 子目录）按 `ContentTypes.compression` 写入：`brotli` 内容类型用数据库
+  `CompressionDictionary(id=1)` 共享字典压缩（与离线内容包同一实现，brotli4j q11/w24；
+  `text/html` 等在压缩版库为 `brotli`，明文 seed 为 `none`）；数据库声明版本 < 3 时拒绝写入并
+  记日志。参考 `samples/plugins/doc-contribution-plugin`（1 条 tooltip + 1 个 Tier 3 页面；
+  README 含本地 `plugin-maven-repo` 构建步骤）。可选 `CgtTemplateBuilder` 生成模板并经
   `IdeTemplateService.registerTemplate` 注册（`.cgt` 落到模板目录，向导立即可见，卸载自动清理）。
 - **键位**：`UIExtension.getMainMenuItems()` 返回的 `MenuItem.shortcut`（如 `"Ctrl+Shift+P"`）
   作为插件层默认键位；菜单/工具栏动作以 `plugin.<pluginId>.<itemId>` 注册为命令，用户可在
@@ -174,10 +179,10 @@ pluginBuilder {
   数据层、`ProjectExtension` 数据层、`UIExtension` 键位/命令、`IdeTerminalService` 终端桥、
   模板/文档/AI 服务、`QuickBuild` 契约。
 - 宿主尚未消费：`EditorExtension`（契约冻结）；`ProjectSearchExtension` 搜索面板分区展示与
-  `ProjectExtension` 模板向导 UI 随 UI 会话接入；`IdeTooltipService` 真实弹窗 UI 待 UI 会话。
+  `ProjectExtension` 模板向导 UI 随 UI 会话接入。
 - 示例插件：`samples/plugins/ai-echo-backend`、`samples/plugins/ai-echo-tools`、
-  `samples/plugins/markdown-preview-plugin`、`samples/plugins/markdown-render-plugin`
-  （均可 `./gradlew assemblePlugin` 产出 `.cgp`）。
+  `samples/plugins/markdown-preview-plugin`、`samples/plugins/markdown-render-plugin`、
+  `samples/plugins/doc-contribution-plugin`（均可 `./gradlew assemblePlugin` 产出 `.cgp`）。
 - 插件运行在宿主进程/UID，共享宿主 Keystore 与文件系统；请只安装可信来源的 `.cgp`。
 
 ## 6. 投稿到插件市场

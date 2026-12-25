@@ -20,6 +20,8 @@ package com.tom.rv2ide.documentation
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tom.rv2ide.documentation.DocumentationDbInstaller.InstallStatus
+import com.tom.rv2ide.documentation.utils.BrotliDictionaryCodec
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +45,8 @@ class DocumentationDbPackageDeviceTest {
   }
 
   private lateinit var seedFile: File
+  private lateinit var brFile: File
+  private lateinit var brSha: String
 
   @Before
   fun copySeed() {
@@ -50,6 +54,10 @@ class DocumentationDbPackageDeviceTest {
     context.assets.open("data/common/docdb/documentation.db").use { input ->
       seedFile.outputStream().use { output -> input.copyTo(output) }
     }
+    // The release asset is the outer plain Brotli wrapper produced by tools/docdb/pack.py.
+    brFile = File(workDir, "${DocumentationDbUpdater.ASSET_NAME}")
+    brFile.writeBytes(BrotliDictionaryCodec(null).compress(seedFile.readBytes()))
+    brSha = DocumentationDbInstaller.sha256Hex(brFile)
   }
 
   @Test
@@ -67,6 +75,7 @@ class DocumentationDbPackageDeviceTest {
     // Same package again: same version and same changeTime -> skipped, existing file kept.
     val again = DocumentationDbInstaller.installPackage(seedFile, target, sha)
     assertFalse(again.installed)
+    assertEquals(InstallStatus.UP_TO_DATE, again.status)
     assertEquals("3.0.0", again.version)
     assertTrue(target.isFile)
 
@@ -91,28 +100,75 @@ class DocumentationDbPackageDeviceTest {
   }
 
   @Test
-  fun updaterDownloadsVerifiesAndInstalls() {
+  fun updaterDownloadsCompressedAssetVerifiesAndInstalls() {
     val target = File(workDir, "updated/documentation.db")
-    val sha = DocumentationDbInstaller.sha256Hex(seedFile)
-    var requested = false
+    var requestedAsset: String? = null
+    var requestedSidecar = false
+    val download = { _: List<String>, dest: File, _: String, _: (String) -> Unit ->
+      when (dest.name) {
+        "${DocumentationDbUpdater.ASSET_NAME}.download" -> {
+          brFile.copyTo(dest, overwrite = true)
+          true
+        }
+        "${DocumentationDbUpdater.SHA256_ASSET_NAME}.download" -> {
+          requestedSidecar = true
+          dest.writeText("$brSha  ${DocumentationDbUpdater.ASSET_NAME}\n")
+          true
+        }
+        else -> false
+      }
+    }
     val result =
         DocumentationDbUpdater.downloadAndInstall(
-            expectedSha256 = sha,
+            expectedSha256 = brSha,
             target = target,
             stagingDir = File(workDir, "staging"),
             candidates = { tag, name ->
-              requested = tag == DocumentationDbUpdater.RELEASE_TAG && name == DocumentationDbUpdater.ASSET_NAME
+              if (tag == DocumentationDbUpdater.RELEASE_TAG &&
+                  name == DocumentationDbUpdater.ASSET_NAME) {
+                requestedAsset = name
+              }
               listOf("https://example.invalid/$tag/$name")
             },
-            download = { _, dest, _, _ ->
-              seedFile.copyTo(dest, overwrite = true)
-              true
-            },
+            download = download,
         )
-    assertTrue(requested)
+    assertEquals(DocumentationDbUpdater.ASSET_NAME, requestedAsset)
+    assertFalse(requestedSidecar)
     assertTrue(result.installed)
+    assertEquals(InstallStatus.INSTALLED, result.status)
     assertEquals("3.0.0", result.version)
     assertTrue(target.isFile)
+    assertEquals("3.0.0", DocumentationDbInstaller.installedVersion(target))
+
+    // Without a pinned sha, the .sha256 sidecar is downloaded and verified.
+    val sidecarTarget = File(workDir, "updated-sidecar/documentation.db")
+    requestedSidecar = false
+    val sidecarResult =
+        DocumentationDbUpdater.downloadAndInstall(
+            pinnedSha256 = "",
+            target = sidecarTarget,
+            stagingDir = File(workDir, "staging-sidecar"),
+            candidates = { tag, name -> listOf("https://example.invalid/$tag/$name") },
+            download = download,
+        )
+    assertTrue(requestedSidecar)
+    assertTrue(sidecarResult.installed)
+    assertEquals(InstallStatus.INSTALLED, sidecarResult.status)
+    assertEquals("3.0.0", sidecarResult.version)
+
+    // A mismatching expected sha256 is rejected before decompression/install.
+    val badTarget = File(workDir, "bad-sha/documentation.db")
+    val badSha =
+        DocumentationDbUpdater.downloadAndInstall(
+            expectedSha256 = "0".repeat(64),
+            target = badTarget,
+            stagingDir = File(workDir, "staging-bad"),
+            candidates = { tag, name -> listOf("https://example.invalid/$tag/$name") },
+            download = download,
+        )
+    assertFalse(badSha.installed)
+    assertEquals(InstallStatus.VERIFY_FAILED, badSha.status)
+    assertFalse(badTarget.exists())
 
     // Download failure surfaces as failure and installs nothing.
     val failingTarget = File(workDir, "failed/documentation.db")
@@ -124,6 +180,7 @@ class DocumentationDbPackageDeviceTest {
             download = { _, _, _, _ -> false },
         )
     assertFalse(failed.installed)
+    assertEquals(InstallStatus.DOWNLOAD_FAILED, failed.status)
     assertFalse(failingTarget.exists())
   }
 

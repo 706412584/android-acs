@@ -16,7 +16,7 @@
   - `installedVersion()` / `compareVersions()` / `sha256Hex()` 辅助；
   - `ensureInstalled()` 复用同一校验/替换路径（行为不变，日志带来源）。
 - `core/app/.../documentation/DocumentationDbUpdater.kt`：
-  - `downloadAndInstall(expectedSha256, target, stagingDir, candidates, download, onOutput)`：
+  - `downloadAndInstall(expectedSha256, pinnedSha256, target, stagingDir, candidates, download, onOutput)`：
     `MirrorSources.candidates("docdb-v1", "documentation.db")` 渠道顺序（常规版 GitHub 直连 →
     Gitee → 转发站；CN 版 Gitee 优先）→ 暂存下载 → `installPackage` → 清理临时文件；
   - 当前运行时无 brotli4j，暂不接受 `.br` 外层压缩包（等 brotli4j 接入后扩展）。
@@ -125,6 +125,52 @@ OK (3 tests)
   `:editor:impl:compileDebugKotlin`、`:core:app:compileDebugKotlin` 通过（2026-12-20，离线）；
   `spotlessApply` 通过（本次触及的 Kotlin 文件已按 ktlint/2 空格格式化）。
 
+## 补充：内容包更新入口与 `.br`/sha256 支持（2026-12-25）
+
+- `core/app/.../documentation/DocumentationDbUpdater.kt`：
+  - 发布资产改为 `docdb-v1/documentation.db.br` + `documentation.db.br.sha256`（与
+    `tools/docdb/pack.py`、`.github/workflows/docdb.yml` 产物一致）；外层普通 Brotli 由
+    `core/documentation` 新增的 `decompressPlainBrotli`（Android `libbrotli.so`，**无字典**；
+    库内 `Content`/`Templates` 行才用共享字典）解压后再走
+    `DocumentationDbInstaller.installPackage`（sha/完整性/版本不降级/原子替换行为不变）。
+  - sha256 来源优先级：`expectedSha256` → `PINNED_SHA256`（已填入 `pack.py` 产物摘要
+    `20c4f8c167f1e71e5d4629dff0de5190d05b06978ae7c781508c4a48606d3c9f`，`pinnedSha256` 参数可覆盖
+    以便测试侧车回退）→ 同 tag 的 `.sha256` 侧车文件（读取前限制 ≤4096 字节）；拿不到或不匹配
+    均拒绝安装（不会「只下载不校验」）。新增 `parseSha256Sidecar`。
+  - `DocumentationDbInstaller.InstallStatus`：`INSTALLED` / `UP_TO_DATE` / `DOWNLOAD_FAILED` /
+    `VERIFY_FAILED` / `INSTALL_FAILED`，`InstallResult.status` 让 UI 区分「已安装 / 已是最新 /
+    失败（下载/校验/安装）」；`docdb-v1` 尚未发布时下载失败返回 `DOWNLOAD_FAILED`，不崩溃。
+- `HelpActivity`（帮助中心「文档」分组）新增「检查文档更新」行：
+  - 点击后在 IO 线程调用 `DocumentationDbUpdater.downloadAndInstall()`；检查期间禁用重复点击
+    并显示「正在检查更新…」，结束后面板副标题与 Toast 报告结果；
+  - 安装成功后调用 `DocumentationRequestInterceptor.shared()?.reload()` 与
+    `DocumentationWebServer.reload()`（新增 `DocumentationContentSource.reload()` 强制立即
+    重开新库），无需重启即可看到新内容；两次 reload 在 `Dispatchers.IO` 执行（避免主线程
+    SQLite/磁盘 I/O）。更新检查与「安装离线文档」共享 in-flight 守卫。
+- 字符串：`core/resources/src/main/res/values{,-zh-rCN}/docdb_strings.xml`（`docdb_update_*`）。
+- 发布：新增 `tools/publish-docdb.ps1`（校验 `.br`/`.sha256` 一致、`PINNED_SHA256` 已填、
+  拒绝分卷/超过 Gitee 100MB，默认拒绝覆盖，`-DryRun` 只校验；GitHub `android-acs` 与 Gitee
+  `android-acs-mirror` 同名同内容上传），并更新 `tools/docdb/README.md` 发布说明。
+  **本轮未上传 `docdb-v1`**（没有外部上传授权）。发布步骤：确认 `PINNED_SHA256` 与待发布的
+  `pack.py` 产物一致，运行 `publish-docdb.ps1 -DryRun` 后再上传 `documentation.db.br` 与
+  `documentation.db.br.sha256` 到两侧。
+- 单测/编译（2026-12-25，离线）：
+  - `:core:documentation:testDebugUnitTest` 41 项通过；
+  - `:core:app:testDebugUnitTest --tests "com.tom.rv2ide.documentation.*"`：
+    `DocumentationDbUpdaterTest` 9 项（sidecar 解析、sha 校验、解压失败、UP_TO_DATE、下载失败、
+    缺 sha 拒绝、侧车 sha 不匹配拒绝、侧车不可解析/超长拒绝、pin 格式）
+    + `DocumentationUpdatePresentationTest` 2 项通过；
+  - `:core:app:compileDebugKotlin`、`:core:app:compileDebugAndroidTestKotlin` 通过；
+  - `python tools/docdb/build.py --out build/docdb/documentation.db` → `verify.py` PASS
+    （pages=20 templates=4 tooltips=5 bookshelf=2 version=3.0.0）→ `pack.py` 产出
+    `documentation.db.br`（22144 bytes，sha256 `20c4f8c1…`）；`tools/publish-docdb.ps1
+    -DryRun` 输出预期双源 URL（未上传）；不带 `-SkipPinCheck` 时因
+    `PINNED_SHA256` 为空按预期拒绝。
+- 设备端 `DocumentationDbPackageDeviceTest` 已更新为 `.br` 压缩包 + `.sha256` 侧车/固定 sha
+  流程，待主代理实机运行：
+  `am instrument -w -e class com.tom.rv2ide.documentation.DocumentationDbPackageDeviceTest dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner`；
+  并在帮助中心点击「检查文档更新」确认 `docdb-v1` 未发布时给出失败提示（不崩溃）。
+
 ## 未做（Phase 3 其余部分）
-- 启动/设置页「检查更新」入口（`docdb-v1` 尚未发布，避免接入后必然失败）。
-- 实机验证弹窗/长按/补全 tooltip。
+- 实机验证弹窗/长按/补全 tooltip、内容包更新入口与 `.br` 包安装（见上节）。
+- `docdb-v1` Release 尚未发布（需明确授权后执行 `tools/publish-docdb.ps1`；`PINNED_SHA256` 已填）。

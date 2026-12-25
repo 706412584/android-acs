@@ -149,6 +149,9 @@ class DocumentationRequestInterceptor(
   /** Drops this interceptor's compiled templates; the source recompiles them on demand. */
   fun clearTemplateCache() = contentSource.clearTemplateCache()
 
+  /** Reopens the database immediately after a content package replaces it on disk. */
+  fun reload() = contentSource.reload()
+
   private fun response(
       content: DocumentationContent,
       reply: RangeResponse,

@@ -48,11 +48,22 @@ object DocumentationDbInstaller {
     PLUGIN,
   }
 
+  /** [InstallResult] 的结果分类；UI 据此给出「已安装 / 已是最新 / 失败」的明确反馈。 */
+  enum class InstallStatus {
+    INSTALLED,
+    UP_TO_DATE,
+    DOWNLOAD_FAILED,
+    VERIFY_FAILED,
+    INSTALL_FAILED,
+  }
+
   /** [installPackage] 的结果。 */
   data class InstallResult(
       val installed: Boolean,
       val version: String?,
       val message: String? = null,
+      val status: InstallStatus =
+          if (installed) InstallStatus.INSTALLED else InstallStatus.INSTALL_FAILED,
   )
 
   @Volatile private var installed = false
@@ -180,14 +191,15 @@ object DocumentationDbInstaller {
       if (!actual.equals(expectedSha256, ignoreCase = true)) {
         log.warn(
             "Documentation package sha256 mismatch: expected {}, got {}", expectedSha256, actual)
-        return InstallResult(false, null, "sha256 mismatch")
+        return InstallResult(false, null, "sha256 mismatch", InstallStatus.VERIFY_FAILED)
       }
     }
     val candidateVersion =
         readVersion(candidate)
-            ?: return InstallResult(false, null, "Invalid database or unsupported version")
+            ?: return InstallResult(
+                false, null, "Invalid database or unsupported version", InstallStatus.VERIFY_FAILED)
     if (!integrityOk(candidate)) {
-      return InstallResult(false, null, "Integrity check failed")
+      return InstallResult(false, null, "Integrity check failed", InstallStatus.VERIFY_FAILED)
     }
     val currentVersion = if (dest.isFile && dest.length() > 0) readVersion(dest) else null
     if (currentVersion != null) {
@@ -195,7 +207,11 @@ object DocumentationDbInstaller {
       if (cmp > 0) {
         log.info(
             "Documentation package {} is older than installed {}; skipping", candidateVersion, currentVersion)
-        return InstallResult(false, currentVersion, "Candidate is older than the installed database")
+        return InstallResult(
+            false,
+            currentVersion,
+            "Candidate is older than the installed database",
+            InstallStatus.UP_TO_DATE)
       }
       if (cmp == 0) {
         val candidateChange = readWholeDbChangeTime(candidate)
@@ -205,7 +221,11 @@ object DocumentationDbInstaller {
               "Documentation package {} is not newer than installed {}; skipping",
               candidateVersion,
               currentVersion)
-          return InstallResult(false, currentVersion, "Not newer than the installed database")
+          return InstallResult(
+              false,
+              currentVersion,
+              "Not newer than the installed database",
+              InstallStatus.UP_TO_DATE)
         }
       }
     }

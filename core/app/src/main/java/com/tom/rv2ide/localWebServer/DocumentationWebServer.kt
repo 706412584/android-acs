@@ -75,6 +75,12 @@ object DocumentationWebServer {
   @JvmStatic
   fun isStarted(): Boolean = started
 
+  /** Reopens the documentation database after a content package was installed. */
+  @JvmStatic
+  fun reload() {
+    server?.reloadDatabase()
+  }
+
   /** Stops the server and allows a later [ensureStarted] to create a new one. */
   @JvmStatic
   fun stop() {

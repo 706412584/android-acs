@@ -78,9 +78,51 @@ OK (2 tests)
   `BookCategories=2, Bookshelf=4`、PASS；`pack.py` 产出 `documentation.db.br`（18759 bytes）；
   SQL 查询确认 4 本书的 `Content.path` 均可解析。
 
+## 04 Phase 4 补齐：PluginDocCompat 真实字典压缩 + 示例插件（2026-12-25）
+
+- `plugin-manager/.../utils/PluginDocCompat.kt` 不再是恒等编解码桩：`plugin-manager` 新增
+  `implementation(projects.core.documentation)`（无依赖环），兼容层把
+  `BrotliDictionaryCodec` / `loadCompressionDictionary` / `expectsCompressionDictionary` 委托给
+  `core/documentation` 的 `DocumentationCompression.kt`，`DatabaseVersionResolver` 委托给
+  `core/documentation` 的同名实现并保留 `requireKeyedTooltips` 门禁与原有 `ByteArray?` 入口/返回
+  类型（插件管理器内部 API/ABI 不变）。
+  - v3（major ≥ 2）从库内 `CompressionDictionary(id=1)` 取共享字典（最小 8 字节，直接
+    `ByteBuffer` + `PreparedDictionary`，brotli4j q11/w24）压缩 `brotli` 行；无字典/旧版本按普通
+    Brotli；声明了字典但不可用（缺表/空行/不足 8 字节）时仍拒绝写入并延后到下次激活；
+  - `PluginDocumentationManager.installPluginTier3Documentation` 写入前新增
+    `DatabaseVersionResolver.requireKeyedTooltips(db)` 门禁：版本 < 3 拒绝并记日志、不写
+    `Content` 行；安装成功继续写代际标记 `TIER3_COMPRESSION_GENERATION = 2`。
+- 示例插件 `samples/plugins/doc-contribution-plugin/`：实现 `DocumentationExtension`，id
+  `sample.doc-contribution`，贡献 tooltip `overview`（按钮 `index.html`）与 Tier 3 页面
+  `src/main/assets/docs/index.html`（`getTier3DocsAssetPath() = "docs"`）。README 给出仓库内
+  `includeBuild` 构建与离线/设备端 `plugin-maven-repo.zip` 本地仓库步骤（示例
+  `settings.gradle.kts` 自动发现 `build/plugin-sdk/plugin-maven-repo`）。
+  - 验证：把 `plugin-maven-repo.zip` 解压到 `build/plugin-sdk/plugin-maven-repo` 后，
+    `JAVA_HOME=<JDK17> ./gradlew -p samples/plugins/doc-contribution-plugin assemblePlugin --offline`
+    成功产出 `build/plugin/doc-contribution-plugin.cgp`（2026-12-25；APK 内含 `plugin.json`、
+    `assets/docs/index.html`、`assets/cgp-build.properties`）。
+- 单测/编译（2026-12-25，离线）：
+  - `:plugin-manager:testDebugUnitTest --tests "org.appdevforall.codeonthego.plugins.manager.documentation.*"`
+    + `PluginLinkageErrorTest`：`PluginDocumentationManagerTier3Test` 3 项（v2/v3 字典读取、7 字节/
+    缺失/版本 1 门控、codec 拒绝 <8 字节；v2 与缺字典的 Tier 3 拒绝写入）、
+    `PluginTooltipTablesTest` 9 项、`PluginLinkageErrorTest` 2 项全部通过；真实 brotli 字典压缩
+    往返依赖 Android 原生库，由设备端测试覆盖；
+  - `:plugin-manager:compileDebugKotlin`、`:core:app:compileDebugKotlin`、
+    `:core:app:compileDebugAndroidTestKotlin` 通过。
+- 设备端新增 `core/app/src/androidTest/kotlin/.../plugins/PluginTier3DocumentationDeviceTest.kt`：
+  临时把 seed 库 `text/html` 的 `compression` 设为 `brotli` → `installPluginTier3Documentation`
+  写入（`Content.content` 为压缩数据而非原 HTML）→ `DocumentationContentSource` 用真实
+  `libbrotli.so` + 同一字典解回原 HTML → `TooltipQuery` 读到插件 tooltip 与命名空间化按钮 URI →
+  `verifyAndRecreateTier3Documentation` 幂等 → `removePluginTier3Documentation` /
+  `removePluginDocumentation` 清理并恢复 `ContentTypes`。
+  运行命令：
+  `am instrument -w -e class com.tom.rv2ide.plugins.PluginTier3DocumentationDeviceTest dev.acs.ide.test/androidx.test.runner.AndroidJUnitRunner`
+  （待主代理实机执行；示例插件 `.cgp` 实机安装/卸载同样待验证）。
+- `IdeTooltipService` 已由 `plugin-manager` 的 `TooltipManager` shim 委托 `core/idetooltips` 真实
+  弹窗（2026-12-20，待实机验证）。
+
 ## 未做 / 说明
-- `PluginDocCompat` 目前是明文/恒等编解码桩：与当前明文 seed 库匹配；接入 brotli4j 与真实
-  共享字典后需替换为真实字典压缩（否则 `brotli` 列会写入未压缩数据）。
-- `IdeTooltipService` 的真实弹窗展示属 UI（当前 plugin-manager 占位 no-op，由 UI 会话接
-  `core/idetooltips` + 弹窗）。
+- 插件 Tier 3 真实 brotli 字典读写（`PluginTier3DocumentationDeviceTest`）与示例插件
+  `doc-contribution-plugin` 的 `.cgp` 实机安装/卸载待主代理在设备上验证（`.cgp` 已在工作区
+  构建产出，见上）。
 - `tools/cgt-export`（可选导出工具）与示例 `.cgt` 三源发布未做。

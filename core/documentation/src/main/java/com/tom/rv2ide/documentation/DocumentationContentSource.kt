@@ -277,6 +277,15 @@ class DocumentationContentSource(
   }
 
   /**
+   * Applies a pending database replacement immediately, bypassing the usual swap-check interval.
+   * Called after a content package is installed so the next lookup serves the new database.
+   */
+  fun reload() {
+    if (!openIfNeeded()) return
+    swapDatabaseIfChanged(force = true)
+  }
+
+  /**
    * Executes [block] with the active documentation database while holding the read lock.
    *
    * @throws IllegalStateException If the database cannot be opened or the source is closed.
@@ -497,8 +506,8 @@ class DocumentationContentSource(
   }
 
   /** Applies a pending database replacement when the active database file is stale. */
-  private fun swapDatabaseIfChanged() {
-    if (!swapCheckDue()) return
+  private fun swapDatabaseIfChanged(force: Boolean = false) {
+    if (!force && !swapCheckDue()) return
     if (swapDebugDatabaseIfNewer()) return
     reopenInstalledDatabaseIfRewritten()
   }
