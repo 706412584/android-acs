@@ -1160,6 +1160,8 @@ class PluginManager private constructor(
         metadata = loadedPlugin.toPluginMetadata(),
         isEnabled = loadedPlugin.isEnabled,
         isLoaded = true,
+        // 01 P4：激活失败（如缺 plugin.dependencies）时把原因带给插件管理页「异常」筛选与行状态。
+        loadError = loadFailures[loadedPlugin.manifest.id],
       )
     }
 
@@ -1967,7 +1969,12 @@ class PluginManager private constructor(
       lifecycleDispatcher = lifecycleDispatcher,
       pluginInfoProvider = { id ->
         loadedPlugins[id]?.let {
-          PluginInfo(it.toPluginMetadata(), it.isEnabled, isLoaded = true)
+          PluginInfo(
+            it.toPluginMetadata(),
+            it.isEnabled,
+            isLoaded = true,
+            loadError = loadFailures[it.manifest.id],
+          )
         }
       },
     )

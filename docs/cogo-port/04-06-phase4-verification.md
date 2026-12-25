@@ -1,6 +1,6 @@
 # 04 Phase 4 / 06 Phase 4 · 插件文档与模板贡献（非 UI 运行时）· 验证记录
 
-> 日期：2026-12-18（2026-12-25 补设备端测试与示例插件实机验证）
+> 日期：2026-12-18（2026-12-25 补设备端测试与示例插件实机验证；2026-12-26 补插件 tooltip UI 实机交互验收）
 > 参考：[04-documentation-db.md](04-documentation-db.md) §5 Phase 4、[06-templates.md](06-templates.md) §5 阶段 4
 > 范围：app 侧接线 + 设备端验证；`plugin-manager` 的 `PluginDocumentationManager` /
 > `IdeTemplateServiceImpl` / `PluginProjectManager` 已在 P0 移植时落地。
@@ -161,10 +161,45 @@ am instrument -w -e class com.tom.rv2ide.plugins.PluginTier3DocumentationDeviceT
     successfully`；卸载后 DB `Content where path like 'plugin/%'` 为空、plugin tooltip 分类为空、
     按钮 uri 为空；插件目录删除，其余 4 个示例插件保留。
 
+## 插件 tooltip UI 实机验收（2026-12-26，黑鲨 9c18cb30 / Android 10）
+
+- 示例插件 `samples/plugins/doc-contribution-plugin` 新增 `SettingsExtension` 条目与
+  `DocContributionFragment`（`PluginScreenActivity` 可打开）：页面按钮「显示插件 tooltip」作为
+  anchor 调用 `context.services.get(IdeTooltipService::class.java).showTooltip(button, "overview")`；
+  `build.gradle.kts` 增加 `compileOnly("androidx.fragment:fragment:1.6.2")`（与
+  `ubuntu-python-service-plugin` 相同的离线缓存对齐）。
+- 构建：`JAVA_HOME=D:/android/openjdk17/jdk-17.0.2 ./gradlew -p samples/plugins/doc-contribution-plugin
+  assemblePlugin --offline` → `build/plugin/doc-contribution-plugin.cgp`（642708 bytes，含
+  `plugin.json` / `assets/docs/index.html` / `assets/cgp-build.properties`）。
+- 安装（debug APK `1.0.0+gh.r12-local`）：`adb push` → `run-as dev.acs.ide cp` 到 cache →
+  `am start -n dev.acs.ide/com.tom.rv2ide.activities.PluginManagerActivity --es
+  pending_install_file_path ...` → 确认安装 → 列表「已安装 5 个 · 正常启用 5 个」；logcat
+  `Installing 1 tooltip entries for plugin sample.doc-contribution`、`Successfully installed
+  documentation`、`Installed 1 Tier 3 documents ...`。
+- 打开示例页：`su -c am start -n dev.acs.ide/com.tom.rv2ide.activities.PluginScreenActivity --es
+  org.appdevforall.codeonthego.plugins.extra.PLUGIN_ID sample.doc-contribution --es
+  org.appdevforall.codeonthego.plugins.extra.FRAGMENT_CLASS_NAME
+  com.example.docsample.DocContributionFragment --es ...TITLE "Doc Contribution"` → 页面显示标题、
+  说明与「显示插件 TOOLTIP」按钮。
+- 点击按钮（uiautomator2 按 `className=android.widget.Button, textContains=TOOLTIP` 定位）：
+  - Level 0 弹窗：标题「提示信息」+ `Doc Contribution sample contributes IDE documentation.` +
+    第三方免责声明 +「+ 查看更多」；
+  - 点「+ 查看更多」→ Level 1：detail 文本 + 免责声明 + 按钮「Open sample page」；
+  - 点「Open sample page」→ `HelpActivity` 加载 `http://localhost:6174/plugin/sample.doc-contribution/index.html`
+    （logcat `DocumentationRequestInterceptor: Served '/plugin/sample.doc-contribution/index.html'
+    in-process, 543 of 543 bytes`、`HelpActivity: Loaded ... in 5 ms`），页面显示「Doc Contribution
+    Sample」及说明文字；
+  - 点弹窗外空白（如 `(30, 300)`）→ 弹窗关闭，页面状态「已调用 showTooltip("overview")」；
+  - logcat 无 `IdeTooltipService` / `Failed to show tooltip` / `InflateException` 报错。
+- 截图（`C:/Users/70641/AppData/Local/Temp/`）：`verify-plugin-tooltip-level0.png`、
+  `verify-plugin-tooltip-level1.png`、`verify-plugin-tooltip-open-page.png`、
+  `verify-plugin-tooltip-dismissed.png`、`verify-plugin-tooltip-page-status.png`。
+- 验收后卸载插件并清理设备临时 `.cgp`（恢复 4 个示例插件基线）。
+
 ## 未做 / 说明
-- `IdeTooltipService` 插件 tooltip 的实机 UI 交互未单独验收（数据层与 shim 已有）；内置 tooltip
-  弹窗 UI 已于 2026-12-26 在黑鲨实机验证（`help_home`/`ai_agent_input`/`main_build`/`main_sync`
-  长按 → See more → 链接打开 HelpActivity，见 `04-phase3-verification.md`）。
+- 内置 tooltip 弹窗 UI 已于 2026-12-26 在黑鲨实机验证（`help_home`/`ai_agent_input`/`main_build`/
+  `main_sync` 长按 → See more → 链接打开 HelpActivity，见 `04-phase3-verification.md`）；
+  `IdeTooltipService` 插件 tooltip 实机 UI 交互同日验收（见上一节）。
 - ~~`tools/cgt-export`（可选导出工具）与示例 `.cgt` 三源发布未做~~ → 已完成：`tools/cgt-export` +
   `samples/templates/HelloTemplate.cgt` 由 06 阶段 4 交付，并随 `templates-v1` 发布 GitHub/Gitee
   （见 `06-phase3-verification.md`、`PROGRESS.md`）。

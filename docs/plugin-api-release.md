@@ -26,15 +26,18 @@ GitHub 转发站无需单独上传。上传后逐项核对资产名/大小并抽
 - **API level / ABI**：`tools/plugin-api-snapshot.py --check`（源码面）+ `tools/plugin-api-abi-dump.py --check`
   （`javap -public -s` descriptor 面）；两者均在 CI `checks.yml`。
 - **版本门禁**：`PluginCompatibility` 校验 `min_ide_version`/`max_ide_version`（忽略 `+` 构建元数据）；
-  `dependencies` 缺失阻止激活并在依赖补齐后重试。单测 `PluginCompatibilityTest`。
+  `dependencies` 缺失阻止激活并在依赖补齐后重试，阻塞原因经 `PluginInfo.loadError` 显示在插件管理页
+  「异常」筛选与行状态（2026-12-26 修复接线）。单测 `PluginCompatibilityTest`。
 - **R8 / release ABI keep**：release 构建未开启 minify（`core/app/build.gradle.kts` 仅
   `isShrinkResources=false`、无 R8），不存在裁剪 `plugin-api` 公共面的路径。2026-12-25 用
   `:plugin-api:bundleLibRuntimeToJarRelease` 的 `classes.jar` 跑 `tools/plugin-api-abi-dump.py --check`
   通过：与 debug 快照唯一的差异是 Kotlin `internal` 成员按变体改写后缀
   （`fixedEntryTime$plugin_api_debug` / `$plugin_api_release`），已让 ABI 工具忽略该变体内名并
   同步 `plugin-api/api/plugin-api.api`（5549 行）；debug 与 release jar 均 `--check` 通过。
-- **升级/降级**：同一 `.cgp` 在新旧宿主上分别安装；范围外应明确失败并显示原因（`PluginCompatibilityTest`
-  覆盖 `min/max_ide_version` 与依赖重试；实机全矩阵验收仍待设备可用时补录）。
+- **升级/降级**：同一 `.cgp` 在新旧宿主上分别安装；范围外应明确失败并显示原因。2026-12-26 黑鲨实机
+  兼容矩阵补录（宿主 `1.0.0+gh.r12-local`）：`min_ide_version 9.9.9` / `max_ide_version 0.9.0`
+  拒绝 Toast 文案、`plugin.dependencies` 缺失阻塞与补齐恢复/冷启并行重试、同 id `1.0.0↔1.1.0`
+  升降级；详见 `docs/cogo-port/01-p2-p4-wrapup-verification.md`「补充：实机兼容矩阵」。
 
 ## 3. 安全评审清单（发布前签字）
 

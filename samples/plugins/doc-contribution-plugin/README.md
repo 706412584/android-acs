@@ -47,4 +47,17 @@ JAVA_HOME=/path/to/jdk17 ./gradlew -p samples/plugins/doc-contribution-plugin as
 3. tooltip 数据可用 `plugin_sample.doc-contribution` 分类、tag `overview` 查询；
    插件内也可通过 `context.services.get(IdeTooltipService::class.java)`
    `showTooltip(anchorView, "overview")` 显示。
-4. 卸载插件后该页面与 tooltip 行被清理；日志中搜索 `PluginDocManager` 可见写入/清理记录。
+4. 示例页面 `DocContributionFragment`（`SettingsExtension` 条目 `tooltip`）提供一个
+   「显示插件 tooltip」按钮：点击后以按钮为 anchor 调用
+   `IdeTooltipService.showTooltip(anchorView, "overview")`，宿主弹出 `overview` tooltip
+   （Level 0 summary →「+ 查看更多」→ Level 1 detail +「Open sample page」→ 打开 Tier 3 页面）。
+   宿主当前未在设置页渲染 `SettingsExtension` 行，可经 `PluginScreenActivity` 直接打开：
+
+   ```bash
+   adb shell am start -n dev.acs.ide/com.tom.rv2ide.activities.PluginScreenActivity \
+     --es org.appdevforall.codeonthego.plugins.extra.PLUGIN_ID sample.doc-contribution \
+     --es org.appdevforall.codeonthego.plugins.extra.FRAGMENT_CLASS_NAME com.example.docsample.DocContributionFragment \
+     --es org.appdevforall.codeonthego.plugins.extra.TITLE "Doc Contribution"
+   ```
+
+5. 卸载插件后该页面与 tooltip 行被清理；日志中搜索 `PluginDocManager` 可见写入/清理记录。
