@@ -1,17 +1,70 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Terminal and Ubuntu</title>
+  <link rel="stylesheet" href="guide.css">
 </head>
 <body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
   <h1>Terminal and Ubuntu</h1>
-  <p>The built-in terminal is backed by Termux. You can run Gradle commands, shell tools and
-  package managers from it.</p>
-  <p>An Ubuntu proot backend is available for projects that need a Linux userland. It runs
-  without root and keeps its rootfs in the app's private storage.</p>
-  <p>Commands executed from the terminal do not use the IDE build-output redirection; run
-  <code>./gradlew</code> in a project folder writes to that folder as usual.</p>
-  <p><a href="index.html">Back to index</a></p>
+  <p>The built-in terminal runs command-line tools, installs packages and can run Gradle directly. For a full Linux userland, install Ubuntu (PRoot).</p>
+
+  <section>
+    <h2>Open the built-in terminal</h2>
+    <ol>
+      <li>Tap <strong>Terminal</strong> on the home screen.</li>
+      <li>The default environment is Termux. The session drawer has "New session" for normal sessions and "Ubuntu (proot)" for an Ubuntu session (install Ubuntu first).</li>
+      <li>Type <code>pwd</code> for the current directory, <code>ls</code> to list files, <code>cd dir</code> to enter a directory.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Common commands (Termux)</h2>
+    <pre><code>pwd                 # current directory
+ls                  # list files
+cd /sdcard/AndroidIDEProjects   # where projects live
+pkg update          # refresh package lists
+pkg install python  # install Python (example)
+python --version    # check the version</code></pre>
+    <p>Termux packages are managed with <code>pkg</code>; installing needs network.</p>
+  </section>
+
+  <section>
+    <h2>Run Gradle from the terminal</h2>
+    <ol>
+      <li>Go to the project root that contains <code>gradlew</code>: <code>cd /sdcard/AndroidIDEProjects/YourProject</code>.</li>
+      <li>Run <code>bash gradlew tasks</code> to list tasks, or <code>bash gradlew assembleDebug</code> to build a debug APK.</li>
+    </ol>
+    <aside>Gradle run directly from the terminal does not use the IDE's build-output redirection; artifacts land in the project's <code>build/</code> directory.</aside>
+  </section>
+
+  <section>
+    <h2>Ubuntu (PRoot) environment</h2>
+    <p>Ubuntu runs via PRoot without root; its root filesystem stays in app-private storage. It includes <code>apt</code>, so it can install glibc software that Termux cannot.</p>
+    <ol>
+      <li>Install: home screen → <strong>Build environment</strong> → find Ubuntu (about 35 MB download, ~150 MB installed) → download and install (needs network).</li>
+      <li>Open an Ubuntu session: home screen → <strong>Terminal</strong> → in the session drawer tap "Ubuntu (proot)".</li>
+      <li>Install common tools: the Ubuntu section offers "Ubuntu base tools" (curl, wget, git, python3-pip, ...).</li>
+    </ol>
+    <p>The AI assistant can also use Ubuntu as its shell backend: Settings → Intelligent assistance → assistant → Tools &amp; permissions → <strong>Shell backend</strong>.</p>
+  </section>
+
+  <section>
+    <h2>When to use Ubuntu</h2>
+    <ul>
+      <li>Software that expects a standard Linux distribution (<code>apt install</code>).</li>
+      <li>Tools missing from Termux or requiring glibc.</li>
+      <li>For simple commands and packages already in Termux, the built-in terminal is enough.</li>
+    </ul>
+  </section>
+
+  <aside>Removing Ubuntu deletes everything installed inside it; if the default shell backend was Ubuntu it switches back to Termux.</aside>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="ai-agent.html">Next: AI assistant</a>
+  </nav>
 </body>
 </html>

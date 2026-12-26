@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plugins</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>Plugins</h1>
+  <p>Plugins ship as <code>.cgp</code> files (a plugin APK). They can add documentation, templates, AI backends and tools, project search, language support and more to the IDE.</p>
+
+  <section>
+    <h2>Step 1 · Install a plugin</h2>
+    <ol>
+      <li>Open Settings → Workflow → <strong>Plugin manager</strong>.</li>
+      <li>Tap <strong>Install plugin from file</strong> at the bottom and pick a <code>.cgp</code> file.</li>
+      <li>On the confirmation page check the plugin name, version, plugin ID and declared permissions.</li>
+      <li>If you trust the source, tap <strong>Confirm installation</strong>. The list shows "N installed · M active" when it succeeds.</li>
+    </ol>
+    <p>Opening a <code>.cgp</code> file from a file manager also enters the same install flow.</p>
+  </section>
+
+  <section>
+    <h2>Enable, disable and remove</h2>
+    <ul>
+      <li>The <strong>switch</strong> at the end of each row enables or disables the plugin (its features stop immediately; its file is kept).</li>
+      <li>Tap a plugin row to open its detail sheet; <strong>Uninstall</strong> is at the bottom (with a second confirmation).</li>
+      <li>Plugins that fail to load appear under the <strong>Errors</strong> filter with "Load error: reason".</li>
+      <li><strong>Reload</strong> in the header reloads all plugins.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Plugin market</h2>
+    <p>The <strong>Plugin market</strong> button in the header of the plugin manager lists, downloads, installs and updates plugins (needs network). Installing from the market shows the same permission confirmation.</p>
+  </section>
+
+  <section>
+    <h2>Plugin capability status</h2>
+    <p>To see whether plugin-provided AI backends and tool sources are available: Settings → Intelligent assistance → assistant → <strong>Capabilities</strong> → <strong>Plugin capability status</strong>. The dialog lists name, kind (plugin backend / tool source), plugin ID and status (available / degraded, ...).</p>
+  </section>
+
+  <section>
+    <h2>Why does an install fail or the plugin stay disabled?</h2>
+    <ul>
+      <li><strong>Incompatible version</strong>: the install toast shows <code>Plugin '…' requires IDE 9.9.9 or newer (current …)</code> or <code>… requires IDE 0.9.0 or older (current …)</code> — its <code>min_ide_version</code>/<code>max_ide_version</code> is not satisfied.</li>
+      <li><strong>Missing dependency</strong>: a plugin declaring <code>plugin.dependencies</code> is blocked until its dependencies are installed; the list shows "Load error: Missing required plugin dependencies: …". Install the dependency, then enable the switch.</li>
+      <li><strong>Replacing an existing plugin</strong>: a plugin with the same ID requires matching signatures; the dialog asks before replacing.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Security reminder</h2>
+    <aside>Plugins run in the same process and user as the app — <strong>not a security sandbox</strong>. The declared permissions only gate host APIs. Only install plugins from sources you trust.</aside>
+  </section>
+
+  <section>
+    <h2>Writing your own plugin?</h2>
+    <ul>
+      <li>A minimal plugin is a <code>plugin.json</code> manifest plus a class implementing <code>IPlugin</code>, built into a <code>.cgp</code> with the <code>plugin-builder</code> Gradle plugin in the repository.</li>
+      <li>See <code>docs/PLUGIN_AUTHORING.md</code> and <code>docs/plugin-api.md</code> in the repository, and the <a href="api-reference.html">Plugin API reference</a> in this help.</li>
+      <li>You can ask the AI assistant to use the built-in <code>plugin-authoring</code> skill and plugin dev tools (<code>plugin_validate</code>, <code>plugin_build</code>, <code>plugin_install</code>, <code>plugin_logs</code>).</li>
+      <li>Sample plugins live under <code>samples/plugins/</code> (e.g. <code>doc-contribution-plugin</code>, <code>ai-echo-backend</code>).</li>
+    </ul>
+  </section>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="templates.html">Next: Templates and new projects</a>
+  </nav>
+</body>
+</html>

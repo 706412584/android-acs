@@ -6,7 +6,7 @@ Content lives under `tools/docdb/content/`:
   templates/*.peb    -> Templates rows (Brotli + shared dictionary)
   tooltips/*.yaml    -> Tooltip* tables (Tier 1/2 + Tier 3 buttons)
 
-The database declares version 3.0.0: `Content` rows with compression `brotli` and every
+The database declares version 3.1.0 (schema v3): `Content` rows with compression `brotli` and every
 `Templates` row are compressed against the single `CompressionDictionary` (id = 1) stored in
 the database. The `brotli` CLI is required for dictionary support (the Python module does not
 expose raw LZ77 dictionaries); set `BROTLI_CLI` or have `brotli` on PATH.
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-SCHEMA_VERSION = (3, 0, 0)
+SCHEMA_VERSION = (3, 1, 0)
 CHUNK_SIZE = 1024 * 1024  # 1 MiB, matching CoGo's Content row chunking
 
 CONTENT_TYPES = [

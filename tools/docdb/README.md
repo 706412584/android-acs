@@ -74,9 +74,9 @@ adb shell touch /sdcard/Download/documentation.db   # adb push 保留源 mtime�
 
 App 侧调试覆盖仅 debug 构建/开发者开关启用，比较 `(mtime, size)`；详见 04 专题 Phase 2。
 
-## 发布（`docdb-v1`）
+## 发布（当前 `docdb-v2`）
 
-App 更新入口（帮助中心 →「检查文档更新」）通过 `MirrorSources.candidates("docdb-v1", ...)`
+App 更新入口（帮助中心 →「检查文档更新」）通过 `DocumentationDbUpdater.RELEASE_TAG`（当前 `docdb-v2`）调用 `MirrorSources.candidates(tag, ...)`
 按渠道顺序下载，**期望的资产名固定为**：
 
 | 资产 | 说明 |
@@ -99,8 +99,10 @@ python tools/docdb/pack.py build/docdb/documentation.db
 .\tools\publish-docdb.ps1             # 上传 GitHub android-acs 与 Gitee android-acs-mirror
 ```
 
-当前 `docdb-v1` 发布摘要：`80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf`
-（`SOURCE_DATE_EPOCH=1798214400`，`documentation.db.br` 21900 bytes）。
+当前 `docdb-v2` 发布摘要：`d01badbceb347b4f893e1d2e8f0d36d24e46be857d91e60387b5f88f247ce8f8`
+（`SOURCE_DATE_EPOCH=1798257600`，`documentation.db.br` 45654 bytes，内容版本 3.1.0：10 篇双语新手教程）。
+历史 `docdb-v1` 摘要：`80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf`
+（`SOURCE_DATE_EPOCH=1798214400`，21900 bytes，版本 3.0.0）；旧附件保留不删。
 
 - 两侧必须**同名同内容**（`CLAUDE.md` 三源同步规则）；默认拒绝覆盖同名附件，确认覆盖加
   `-Replace`。App 的 `DocumentationDbUpdater` 先校验 sha256（`PINNED_SHA256` → 同 tag 的

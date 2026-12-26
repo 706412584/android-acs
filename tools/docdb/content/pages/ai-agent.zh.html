@@ -3,25 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI 助手</title>
+  <title>AI 助手（小栈）</title>
   <link rel="stylesheet" href="guide.css">
 </head>
 <body>
-  <header>AndroidIDE-ACS · 使用指南</header>
-  <h1>AI 助手</h1>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>AI 助手（小栈）</h1>
+  <p>App 内置 AI 助手「小栈」：可以回答问题、读代码、改文件、执行命令，并在出错时根据输出继续排查。它通过「对话模式」和「工具权限」两层开关控制能做到什么程度。</p>
+
   <section>
-    <h2>连接服务商</h2>
-    <p>打开<strong>设置 → 小栈 → 服务商与密钥</strong>，选择服务商，核对服务地址、协议和主模型。公网服务请使用 HTTPS。</p>
+    <h2>第 1 步 · 配置服务商和密钥</h2>
+    <ol>
+      <li>打开 设置 → 智能辅助 → 小栈 → <strong>服务商与密钥</strong>。</li>
+      <li>选择服务商（默认是深求/DeepSeek，也可以添加其他兼容服务商），填写 API Key。</li>
+      <li>核对服务地址和协议：公网服务请使用 HTTPS；HTTP 会明文传输密钥。</li>
+      <li>需要切换对话模型时，点小栈页的<strong>当前对话模型</strong>选择。</li>
+    </ol>
+    <p>API Key 保存在本机应用私有目录；插件还可以在「能力 → 插件能力状态」里注册自己的后端。</p>
   </section>
+
   <section>
-    <h2>让助手处理项目</h2>
-    <p>普通对话不必绑定项目。需要查找或修改代码时，确认要操作的项目，再说明目标。例如：“找出设置页的入口，先解释，不改文件。”</p>
+    <h2>第 2 步 · 打开助手并开始对话</h2>
+    <ol>
+      <li>在主页点 <strong>AI 助手</strong>，输入你的需求。</li>
+      <li>普通闲聊不需要绑定项目；需要读取或修改代码时，助手会请求绑定一个项目，你可以拒绝，输入会保留。</li>
+      <li>发送后可以观察它调用工具（读文件、搜索、改文件、运行构建、读日志等）的过程。</li>
+    </ol>
+    <p>例如：「解释一下这个报错是什么意思」「先找出设置页的入口，先解释，不改文件」「把 app/build.gradle.kts 里的某一行改掉」。</p>
   </section>
+
   <section>
-    <h2>检查工具权限</h2>
-    <p>授权前请核对文件路径、命令及影响范围。只需要本次操作时，避免授予长期权限。已有的全局授权或规则可能让工具直接执行。</p>
+    <h2>对话模式：决定 AI 能做什么</h2>
+    <ul>
+      <li><strong>对话</strong>：不调用工具，只回答和讨论，不改任何东西。</li>
+      <li><strong>计划</strong>：可以读文件和搜索，但不修改；最后给出方案计划。</li>
+      <li><strong>执行</strong>（默认）：可以读写文件、执行命令，直到完成任务。</li>
+      <li><strong>受控执行</strong>：可以执行任务，但危险操作前必须说明并等待确认。</li>
+      <li><strong>红队演练</strong>：授权演练模式，仅在完成演练授权后可用。</li>
+    </ul>
+    <p>在 设置 → 智能辅助 → 小栈 → 工具与权限 里切换对话模式；对话中也可以用 <code>/mode</code> 查看和切换。</p>
   </section>
-  <aside>对话记录保存在应用私有目录。长对话可能会裁剪或压缩上下文。使用远程模型时，请勿把密码或密钥写入对话。</aside>
-  <a href="index.zh.html">返回入门指南</a>
+
+  <section>
+    <h2>工具权限：哪些操作要先问你</h2>
+    <ul>
+      <li><strong>需确认</strong>（默认）：危险操作（改文件、删文件、执行命令、安装等）会先弹窗请你确认。</li>
+      <li><strong>自动放行</strong>：不逐次确认，适合你信任的自动化任务。</li>
+      <li><strong>只读</strong>：只允许读取，不允许修改。</li>
+    </ul>
+    <p>授权前请核对文件路径、命令和影响范围；已有全局授权或规则可能让工具直接执行。</p>
+  </section>
+
+  <section>
+    <h2>能力与扩展</h2>
+    <ul>
+      <li><strong>自定义 Agent</strong>、<strong>技能（Skill）</strong>、<strong>长期记忆</strong>、<strong>MCP 服务</strong>：在 设置 → 智能辅助 → 小栈 → 能力 中管理。</li>
+      <li><strong>插件能力状态</strong>：查看插件注册的 AI 后端和工具来源是否可用。</li>
+      <li><strong>提示词模板</strong>、<strong>自动切换服务商</strong>：在「高级」里设置。</li>
+      <li>输入框里的斜杠命令（如 <code>/mode</code>）和插件提供的工具，可以在对话中直接使用。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>安全与注意事项</h2>
+    <p>使用助手前请了解下面几点：</p>
+    <ul>
+      <li>对话记录保存在应用私有目录；长对话会裁剪或压缩上下文（完整记录仍保留在本地记录文件里）。</li>
+      <li>使用远程模型时，请勿把密码、API Key 等敏感信息写进对话。</li>
+      <li>助手和 IDE 运行在同一台手机上；工具权限是访问控制而非沙箱，安装未知来源的插件/Agent 前请确认来源可信。</li>
+    </ul>
+  </section>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="plugins.zh.html">下一篇：插件</a>
+  </nav>
 </body>
 </html>

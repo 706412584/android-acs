@@ -42,16 +42,16 @@ import org.slf4j.LoggerFactory
  */
 object DocumentationDbUpdater {
 
-  const val RELEASE_TAG = "docdb-v1"
+  const val RELEASE_TAG = "docdb-v2"
   const val ASSET_NAME = "documentation.db.br"
   const val SHA256_ASSET_NAME = "$ASSET_NAME.sha256"
 
   /**
-   * `docdb-v1/documentation.db.br` 的 SHA-256（与 `pack.py` 产物及同 tag 的 `.sha256` 侧车一致）。
+   * `docdb-v2/documentation.db.br` 的 SHA-256（与 `pack.py` 产物及同 tag 的 `.sha256` 侧车一致）。
    * `tools/publish-docdb.ps1` 上传前会核对。重新打包内容后须同步更新此值；否则回退到同 tag
    * 的 `.sha256` 侧车文件，仍能拒绝损坏/截断的下载，但不能防镜像被整体替换。
    */
-  const val PINNED_SHA256: String = "80d26d48dbbbcb9b75e6bb2f4cda2e13baa417fbb2533039bcc6ea26768273bf"
+  const val PINNED_SHA256: String = "d01badbceb347b4f893e1d2e8f0d36d24e46be857d91e60387b5f88f247ce8f8"
 
   private val log = LoggerFactory.getLogger(DocumentationDbUpdater::class.java)
 

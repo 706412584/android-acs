@@ -1,18 +1,80 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Build and run</title>
+  <link rel="stylesheet" href="guide.css">
 </head>
 <body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
   <h1>Build and run</h1>
-  <p>Open a project, wait for Gradle sync to finish, then use <b>Run</b> to build, install and
-  launch the app on the device.</p>
-  <p>Build output is stored in the app's private storage
-  (<code>no_backup/gradle-build/&lt;projectKey&gt;/</code>) so warm builds are faster than writing
-  to shared storage.</p>
-  <p>Use <b>Sync</b> after changing Gradle files. If the project was created by an older version,
-  a sync banner offers to move the build output.</p>
-  <p><a href="index.html">Back to index</a></p>
+  <p>How your code becomes an app on the phone, and where to look when a build fails.</p>
+
+  <section>
+    <h2>Step 1 · Sync the project</h2>
+    <p>After opening a project for the first time, or after editing Gradle files (<code>build.gradle.kts</code>, <code>settings.gradle.kts</code>, <code>libs.versions.toml</code>), run <strong>Sync project</strong>:</p>
+    <ol>
+      <li>Tap <strong>Sync project</strong> in the editor toolbar (circular arrows icon).</li>
+      <li>Wait in <strong>Build output</strong>; the IDE discovers modules, build variants and tasks.</li>
+      <li>If dependency downloads fail, change the mirror in Settings → Workflow → Build &amp; Run → <strong>Build acceleration mirrors</strong> and retry.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Step 2 · Build, install and launch</h2>
+    <ol>
+      <li>Tap <strong>Quick Run</strong> in the toolbar. The IDE builds the APK for the selected module and build variant.</li>
+      <li>Watch progress in <strong>Build output</strong>; tap <strong>Quick Run</strong> again to cancel a running build.</li>
+      <li>When the system asks to confirm the installation, check the app name and package, then confirm.</li>
+      <li>After installation the app launches automatically if <strong>Launch app after install</strong> is enabled.</li>
+    </ol>
+    <p>To install without launching: turn off <strong>Launch app after install</strong> in Settings → Workflow → Build &amp; Run.</p>
+  </section>
+
+  <section>
+    <h2>Run Gradle tasks</h2>
+    <p>Tap <strong>Run tasks</strong> in the toolbar to pick a Gradle task (e.g. <code>assembleDebug</code>, <code>test</code>, <code>clean</code>). Output appears in Build output as well.</p>
+  </section>
+
+  <section>
+    <h2>Quick Build (bolt button)</h2>
+    <ul>
+      <li>The <strong>bolt button</strong> runs Quick Build: where supported it skips a full Gradle build and compiles and deploys changes to a debug proxy app.</li>
+      <li>The first use may download required components (needs network); later builds are faster.</li>
+      <li>If the current change is not suitable for a quick build it falls back to a normal full build.</li>
+      <li>Long-press the bolt to open the menu: Quick Build / Restart session / Help.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Build output and logs</h2>
+    <ul>
+      <li>Build output records every Gradle task. When a build fails, <strong>find the first failing task</strong> and its error message; later errors are usually consequences.</li>
+      <li>Common causes: missing SDK components, dependency download failures, Java/Kotlin syntax errors, or a build variant that does not exist.</li>
+      <li>The IDE can keep build output in app-private storage (<code>no_backup/gradle-build/&lt;projectKey&gt;/</code>); older projects may prompt to migrate on sync.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Build output location and caches</h2>
+    <ul>
+      <li>Settings → Workflow → Build &amp; Run → <strong>Build output location</strong>: "App private directory (recommended)" or "Project directory". Re-sync the project after switching.</li>
+      <li><strong>Clear Gradle cache</strong>: removes downloaded dependencies; the next build downloads them again.</li>
+      <li><strong>Clean project build caches</strong>: removes a project's intermediate <code>build/</code>, <code>.gradle/</code> and <code>.kotlin/</code> output when builds behave strangely.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Slim packaging (optional)</h2>
+    <p>Settings → Workflow → Build &amp; Run → <strong>Slim packaging</strong> lets you package only the ABI(s) you need (e.g. arm64-v8a only) to shrink the APK. It is optional; normal builds are unchanged when it is off.</p>
+  </section>
+
+  <aside>Build failed? See the "Build fails" answer in <a href="faq.html">Frequently asked questions</a>.</aside>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="terminal.html">Next: Terminal and Ubuntu</a>
+  </nav>
 </body>
 </html>

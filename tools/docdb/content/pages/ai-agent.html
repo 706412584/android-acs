@@ -1,15 +1,82 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>AI Agent</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI assistant</title>
+  <link rel="stylesheet" href="guide.css">
 </head>
 <body>
-  <h1>AI Agent</h1>
-  <p>The AI Agent reads, searches and edits the open project through a tool loop. Dangerous
-  tools ask for confirmation unless you allow them globally, by rule, or for the current run.</p>
-  <p>Conversations are stored as append-only JSONL files in the app's private storage. Context
-  trimming runs on every model turn; compaction runs at the entry when the conversation grows.</p>
-  <p><a href="index.html">Back to index</a></p>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>AI assistant</h1>
+  <p>The app includes an AI assistant that can answer questions, read code, edit files, run commands and keep going from build output. Two layers control what it may do: the <strong>chat mode</strong> and <strong>tool permissions</strong>.</p>
+
+  <section>
+    <h2>Step 1 · Configure a provider and API key</h2>
+    <ol>
+      <li>Open Settings → Intelligent assistance → assistant → <strong>Providers &amp; keys</strong>.</li>
+      <li>Pick a provider (DeepSeek is the default; you can add other compatible providers) and enter the API key.</li>
+      <li>Check the service URL and protocol: use HTTPS for public services; plain HTTP sends the key unencrypted.</li>
+      <li>To change the model, tap <strong>Current chat model</strong> on the assistant page.</li>
+    </ol>
+    <p>API keys stay in app-private storage. Plugins can register their own backends; check them under Capabilities → Plugin capability status.</p>
+  </section>
+
+  <section>
+    <h2>Step 2 · Open the assistant and chat</h2>
+    <ol>
+      <li>Tap <strong>AI assistant</strong> on the home screen and describe what you need.</li>
+      <li>Casual chat needs no project. When the assistant needs to read or modify code it asks you to bind a project; you may decline and your input is kept.</li>
+      <li>Watch it call tools (read files, search, edit files, run builds, read logs) as it works.</li>
+    </ol>
+    <p>Examples: "What does this error mean?", "Find where the settings entry is; explain first, do not edit", "Edit that line in app/build.gradle.kts".</p>
+  </section>
+
+  <section>
+    <h2>Chat modes: what the AI may do</h2>
+    <ul>
+      <li><strong>Chat</strong>: no tools, answer and discuss only; changes nothing.</li>
+      <li><strong>Plan</strong>: read files and search, no modifications; ends with a plan.</li>
+      <li><strong>Agent</strong> (default): read/write files and run commands until the task is done.</li>
+      <li><strong>Control</strong>: execute tasks, but explain and wait for confirmation before dangerous actions.</li>
+      <li><strong>Red team</strong>: authorized exercise mode, available after completing the exercise authorization.</li>
+    </ul>
+    <p>Switch the mode in Settings → Intelligent assistance → assistant → Tools &amp; permissions, or use <code>/mode</code> in a chat.</p>
+  </section>
+
+  <section>
+    <h2>Tool permissions: which actions ask first</h2>
+    <ul>
+      <li><strong>Confirm</strong> (default): dangerous operations (edit/delete files, run commands, install) show a confirmation dialog.</li>
+      <li><strong>Auto-allow</strong>: no per-action confirmation; for trusted automation.</li>
+      <li><strong>Read-only</strong>: reading only, no modifications.</li>
+    </ul>
+    <p>Before approving, check the file paths, commands and impact; existing global grants or rules may let tools run without asking.</p>
+  </section>
+
+  <section>
+    <h2>Capabilities and extensions</h2>
+    <ul>
+      <li><strong>Custom agents</strong>, <strong>skills</strong>, <strong>long-term memory</strong>, <strong>MCP servers</strong>: manage them in Settings → Intelligent assistance → assistant → Capabilities.</li>
+      <li><strong>Plugin capability status</strong>: see whether plugin-provided AI backends and tool sources are available.</li>
+      <li><strong>Prompt templates</strong> and <strong>auto-switch provider</strong> live under Advanced.</li>
+      <li>Slash commands (e.g. <code>/mode</code>) and plugin tools can be used directly in a chat.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Safety notes</h2>
+    <p>Keep these in mind:</p>
+    <ul>
+      <li>Conversations are stored in app-private storage; long chats trim or compact context (the full record stays in the local session files).</li>
+      <li>With remote models, never type passwords or API keys into the chat.</li>
+      <li>The assistant runs on the same phone as the IDE; tool permissions are access control, not a sandbox. Only install plugins/agents from trusted sources.</li>
+    </ul>
+  </section>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="plugins.html">Next: Plugins</a>
+  </nav>
 </body>
 </html>

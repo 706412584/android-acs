@@ -68,15 +68,15 @@ class DocumentationDbPackageDeviceTest {
     // Fresh install.
     val first = DocumentationDbInstaller.installPackage(seedFile, target, sha)
     assertTrue(first.installed)
-    assertEquals("3.0.0", first.version)
+    assertEquals("3.1.0", first.version)
     assertTrue(target.isFile)
-    assertEquals("3.0.0", DocumentationDbInstaller.installedVersion(target))
+    assertEquals("3.1.0", DocumentationDbInstaller.installedVersion(target))
 
     // Same package again: same version and same changeTime -> skipped, existing file kept.
     val again = DocumentationDbInstaller.installPackage(seedFile, target, sha)
     assertFalse(again.installed)
     assertEquals(InstallStatus.UP_TO_DATE, again.status)
-    assertEquals("3.0.0", again.version)
+    assertEquals("3.1.0", again.version)
     assertTrue(target.isFile)
 
     // Bad sha256 rejected, existing file untouched.
@@ -92,7 +92,7 @@ class DocumentationDbPackageDeviceTest {
     }
     val downgrade = DocumentationDbInstaller.installPackage(older, target, null)
     assertFalse(downgrade.installed)
-    assertEquals("3.0.0", DocumentationDbInstaller.installedVersion(target))
+    assertEquals("3.1.0", DocumentationDbInstaller.installedVersion(target))
 
     // Corrupt package rejected.
     val corrupt = File(workDir, "corrupt.db").apply { writeBytes(ByteArray(128) { 7 }) }
@@ -136,9 +136,9 @@ class DocumentationDbPackageDeviceTest {
     assertFalse(requestedSidecar)
     assertTrue(result.installed)
     assertEquals(InstallStatus.INSTALLED, result.status)
-    assertEquals("3.0.0", result.version)
+    assertEquals("3.1.0", result.version)
     assertTrue(target.isFile)
-    assertEquals("3.0.0", DocumentationDbInstaller.installedVersion(target))
+    assertEquals("3.1.0", DocumentationDbInstaller.installedVersion(target))
 
     // Without a pinned sha, the .sha256 sidecar is downloaded and verified.
     val sidecarTarget = File(workDir, "updated-sidecar/documentation.db")
@@ -154,7 +154,7 @@ class DocumentationDbPackageDeviceTest {
     assertTrue(requestedSidecar)
     assertTrue(sidecarResult.installed)
     assertEquals(InstallStatus.INSTALLED, sidecarResult.status)
-    assertEquals("3.0.0", sidecarResult.version)
+    assertEquals("3.1.0", sidecarResult.version)
 
     // A mismatching expected sha256 is rejected before decompression/install.
     val badTarget = File(workDir, "bad-sha/documentation.db")

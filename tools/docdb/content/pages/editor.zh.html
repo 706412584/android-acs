@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>编辑器基础</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>编辑器基础</h1>
+  <p>打开项目后进入编辑器。下面介绍最常用的几个操作：找文件、看代码、搜索、补全与保存。</p>
+
+  <section>
+    <h2>认识编辑器界面</h2>
+    <ul>
+      <li><strong>顶部工具栏</strong>：快速运行、Quick Build（闪电）、运行任务、查找、同步项目、更多选项等。</li>
+      <li><strong>标签栏</strong>：显示已打开的文件，点标签可切换，一个文件只开一个标签。</li>
+      <li><strong>编辑区</strong>：显示代码、行号和语法高亮。</li>
+      <li><strong>左侧抽屉</strong>：文件树和搜索等面板；点左上角的菜单按钮（≡）打开或关闭。</li>
+      <li><strong>构建输出</strong>：查看 Gradle 构建进度和错误信息。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>在文件树里找文件</h2>
+    <ol>
+      <li>点左上角菜单按钮（≡）打开左侧抽屉，选择<strong>文件树</strong>。</li>
+      <li>点文件夹名展开或收起；点文件名会在新标签中打开它。</li>
+      <li>项目源码通常在 <code>app/src/main/java</code> 或 <code>app/src/main/kotlin</code>，界面布局在 <code>app/src/main/res/layout</code>。</li>
+    </ol>
+    <p>文件树可以新建或重命名文件/文件夹（在对应位置的菜单里操作）；也可以在终端里用命令创建。</p>
+  </section>
+
+  <section>
+    <h2>搜索代码</h2>
+    <ol>
+      <li>点工具栏的<strong>查找</strong>。</li>
+      <li><strong>在文件中查找</strong>：在当前打开的文件里查找文字。</li>
+      <li><strong>在项目中查找</strong>：输入关键字（如 <code>onCreate</code>）→ 点查找；可以按文件扩展名过滤（多个扩展名用 <code>|</code> 分隔），也可以选择要搜索的模块。</li>
+      <li>在「搜索结果」里点一条结果，会打开对应文件并跳到那一行。</li>
+    </ol>
+    <p>如果装了支持项目搜索的插件，搜索结果下方还会出现插件提供的分区。</p>
+  </section>
+
+  <section>
+    <h2>写代码：补全与错误提示</h2>
+    <ul>
+      <li>输入代码时会弹出<strong>补全列表</strong>，点候选项即可插入。</li>
+      <li>语言服务（Java、Kotlin、XML、Dart 等）会检查语法，并用红色波浪线标出错误。</li>
+      <li>第一次打开项目后，语言服务需要一点时间建立索引；索引完成前补全可能不完整，属正常现象。</li>
+      <li>菜单里还有<strong>查找引用</strong>、<strong>查找定义</strong>等操作（部分需要语言服务支持）。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>保存与自动保存</h2>
+    <p>改完文件记得保存；也可以在 设置 → 工作方式 → 编辑器 中打开<strong>自动保存</strong>，让 IDE 自动保存修改。</p>
+  </section>
+
+  <section>
+    <h2>长按看说明</h2>
+    <p>工具栏图标、开关和部分选项支持<strong>长按查看说明</strong>（tooltip）。弹出后可以点「+ 查看更多」看详细内容和文档链接。</p>
+  </section>
+
+  <section>
+    <h2>快捷键与字体</h2>
+    <p>在 设置 → 工作方式 → 编辑器 里可以调整字号、字体、缩进（Tab 大小）、自动保存和语言服务等；快捷键可以在设置中的按键映射页查看和修改。</p>
+  </section>
+
+  <aside>改完代码，下一步就是构建运行：按工具栏的<strong>快速运行</strong>；改过 Gradle 配置后先点<strong>同步项目</strong>。详见 <a href="build-run.zh.html">构建与运行</a>。</aside>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="build-run.zh.html">下一篇：构建与运行</a>
+  </nav>
+</body>
+</html>

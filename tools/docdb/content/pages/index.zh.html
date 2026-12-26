@@ -3,29 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AndroidIDE-ACS 入门指南</title>
+  <title>AndroidIDE-ACS 帮助中心</title>
   <link rel="stylesheet" href="guide.css">
 </head>
 <body>
-  <header>AndroidIDE-ACS · 入门指南</header>
-  <h1>从第一个项目开始</h1>
-  <section>
-    <h2>1. 准备构建环境</h2>
-    <p>在主页打开<strong>构建环境</strong>，检查 JDK 和 Android SDK。首次安装工具或下载项目依赖时需要联网。</p>
-  </section>
-  <section>
-    <h2>2. 新建或打开项目</h2>
-    <p>点<strong>新建</strong>，选择模板，再点<strong>下一步</strong>填写项目名称和包名。已有项目可点<strong>打开</strong>，选择包含 Gradle 设置文件的根目录。</p>
-  </section>
-  <section>
-    <h2>3. 在手机上运行</h2>
-    <p>等待 Gradle 同步完成，在编辑器工具栏点<strong>快速运行</strong>。首次构建时，可在构建输出中查看进度。</p>
-  </section>
-  <nav aria-label="使用指南">
-    <a href="build-run.zh.html">构建与运行</a>
-    <a href="terminal.zh.html">终端与 Ubuntu</a>
-    <a href="ai-agent.zh.html">AI 助手</a>
+  <header>AndroidIDE-ACS · 帮助中心</header>
+  <h1>新手教程</h1>
+  <p>AndroidIDE-ACS 是在手机上编写、构建、安装和调试 Android 应用的 IDE。本教程随 App 离线保存，不联网也能看。</p>
+  <p>第一次使用请从第 1 篇开始，按顺序做一遍；已经上手可以直接跳到需要的那一篇。</p>
+
+  <nav aria-label="入门路线">
+    <a href="getting-started.zh.html">1. 新手入门：从零运行第一个项目
+      <small>检查构建环境 → 新建项目 → 同步 → 运行</small></a>
+    <a href="editor.zh.html">2. 编辑器基础
+      <small>打开文件、文件树、查找、补全与保存</small></a>
+    <a href="build-run.zh.html">3. 构建与运行
+      <small>同步、构建变体、快速运行、Quick Build 与构建输出</small></a>
+    <a href="terminal.zh.html">4. 终端与 Ubuntu
+      <small>内置终端、常用命令、proot Ubuntu 环境</small></a>
+  </nav>
+
+  <nav aria-label="进阶教程">
+    <a href="ai-agent.zh.html">5. AI 助手（小栈）
+      <small>配置服务商、对话模式、工具权限与安全提示</small></a>
+    <a href="plugins.zh.html">6. 插件
+      <small>安装 .cgp、启用/卸载、插件市场与插件能力</small></a>
+    <a href="templates.zh.html">7. 模板与新建项目
+      <small>新建向导、模板管理、模板目录与 .cgt 文件</small></a>
+    <a href="settings.zh.html">8. 设置与构建环境
+      <small>主题、编辑器、SDK/JDK、构建加速镜像与缓存</small></a>
+    <a href="faq.zh.html">9. 常见问题
+      <small>下载失败、构建失败、安装失败、AI 连不上等</small></a>
+  </nav>
+
+  <nav aria-label="参考">
     <a href="api-reference.html">插件 API 参考（英文）</a>
   </nav>
+
+  <aside>
+    小技巧：在任何界面<strong>长按</strong>按钮或开关，会弹出它的说明（tooltip）；点「+ 查看更多」可看详细说明和文档链接。
+  </aside>
+  <aside>
+    想获取更新后的教程：打开帮助中心，点<strong>检查文档更新</strong>。更新只替换离线文档库，不会影响你的项目。
+  </aside>
+
+  <footer>AndroidIDE-ACS 离线帮助 · 文档版本 3.1.0</footer>
 </body>
 </html>

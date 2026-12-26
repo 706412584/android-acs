@@ -1,6 +1,6 @@
 # 04 Phase 3 · 内容包更新（非 UI 运行时部分）· 验证记录
 
-> 日期：2026-12-18（2026-12-25 补内容包更新入口与实机验证；2026-12-26 补 docdb-v1 发布、成功更新与 tooltip UI 交互验收）
+> 日期：2026-12-18（2026-12-25 补内容包更新入口与实机验证；2026-12-26 补 docdb-v1 发布、成功更新与 tooltip UI 交互验收；2026-12-26 补教程扩充与 docdb-v2 发布）
 > 参考：[04-documentation-db.md](04-documentation-db.md) §4.5 / §4.10 / §5 Phase 3
 > 范围：`DocumentationDbInstaller.installPackage` + `DocumentationDbUpdater`。
 > Tooltip 体系（`core/idetooltips` 查询/弹窗/长按接入）与 brotli 解码属 Phase 3 其余部分，留待后续。
@@ -222,6 +222,34 @@ am instrument -w -e class com.tom.rv2ide.documentation.DocumentationContentSourc
   - 点弹窗外空白处关闭；全程无 `No tooltip for ...` / `Failed to show tooltip` 日志。
   - 未单独走查：助手顶栏终端（`editor_terminal`）、补全列表项长按（需打开文件触发补全）、
     站外链接同意弹窗。
+
+## 教程扩充与 docdb-v2 发布（2026-12-26）
+
+- 帮助内容从 4 篇扩为 32 个 Content 行（10 篇双语教程 + 11 个 API 参考页 + `guide.css`）：
+  新增 `getting-started`、`editor`、`plugins`、`templates`、`settings`、`faq`（`.html` + `.zh.html`），
+  重写 `index`/`build-run`/`terminal`/`ai-agent` 的中英文版（面向新手逐步教程 + 常见问题）；
+  `guide.css` 增加列表/代码块/提示样式；`bookshelf.yaml` 扩为 9 本指南 + API 参考。
+- `HelpActivity`「使用指南」分组从 3 项扩为 9 项（新手入门/编辑器基础/构建与运行/终端与 Ubuntu/
+  AI 助手/插件/模板与新建项目/设置与构建环境/常见问题），新增 `ws_guide_*` 中英字符串。
+- `tools/docdb/build.py` `SCHEMA_VERSION=(3,1,0)`；`SOURCE_DATE_EPOCH=1798257600`（2026-12-26 12:00 +0800）
+  → `documentation.db` 135168 bytes（pages=32 templates=4 tooltips=5 bookshelf=2）→ `verify.py` PASS
+  → `pack.py`：`documentation.db.br` 45654 bytes，sha256
+  `d01badbceb347b4f893e1d2e8f0d36d24e46be857d91e60387b5f88f247ce8f8`；内置 seed（`--plain`）
+  同步重建为 3.1.0（286720 bytes，changeTime 1798257600）。
+- `DocumentationDbUpdater`：`RELEASE_TAG="docdb-v2"`、`PINNED_SHA256=d01badbc…`；`publish-docdb.ps1`
+  默认 Tag 改为 `docdb-v2`。`-DryRun` 通过后上传 GitHub `android-acs` 与 Gitee
+  `android-acs-mirror` 的 `docdb-v2`（Gitee release id=1516130），两侧同名 `documentation.db.br`
+  （45654 bytes）+ `documentation.db.br.sha256`（87 bytes）；Gitee 下载与 `gh release download`
+  复核 sha256 一致（GitHub 资产 digest `sha256:d01badbc…`）。`docdb-v1` 保留不删。
+- 黑鲨 9c18cb30（debug APK 覆盖安装，未卸载/清数据）：
+  - 安装后启动：logcat `DocumentationDbInstaller: Installed documentation.db 3.1.0 (BUNDLED)`；
+  - 帮助中心列表显示 9 个指南入口（截图 `verify-help-v2-list.png`、`verify-help-v2-list-bottom.png`），
+    点「新手入门」加载 `/i/getting-started.zh.html`（5032 bytes，新 CSS 生效，截图
+    `verify-help-v2-getting-started.png`）；「常见问题」加载 `/i/faq.zh.html`；
+  - 「检查文档更新」（当前 3.1.0）：Toast/副标题 `已是最新版本（3.1.0）`，logcat `status=UP_TO_DATE`；
+  - 把设备库换回 3.0.0（git HEAD 的旧 seed，changeTime 1797617607）后再点「检查文档更新」：
+    Toast/副标题 `已更新到 3.1.0`，logcat `Installed documentation.db 3.1.0 (DOWNLOADED)`、
+    `status=INSTALLED`；设备库 `(3,1,0,1798257600)`、`Content=32`；清理 `/data/local/tmp/olddoc.db`。
 
 ## 未做（Phase 3 其余部分）
 - 助手顶栏终端（`editor_terminal`）与补全列表项长按 tooltip 的实机交互未单独走查；站外链接

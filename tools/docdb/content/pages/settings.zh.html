@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设置与构建环境</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>设置与构建环境</h1>
+  <p>这一篇说明设置里都有什么，以及构建工具（JDK、Android SDK 等）在哪里安装和切换。</p>
+
+  <section>
+    <h2>打开设置</h2>
+    <p>在主页点右上角的<strong>设置</strong>（齿轮图标）。设置页顶部有搜索框「搜索设置，例如「构建」」，找不到某项时直接搜关键词。</p>
+    <p>设置分为四大块：<strong>App 外观</strong>、<strong>工作方式</strong>、<strong>智能辅助</strong>、<strong>隐私、开发者与关于</strong>。</p>
+  </section>
+
+  <section>
+    <h2>工作方式</h2>
+    <ul>
+      <li><strong>常规</strong>：界面模式、主题、语言、打开项目时的确认、默认 Shell 等。</li>
+      <li><strong>编辑器</strong>：字号、字体、制表符（Tab 大小）、自动保存、补全与语言服务（Java/Kotlin/XML/Dart 等）。</li>
+      <li><strong>构建 &amp; 运行</strong>：构建环境、SDK 管理器、构建加速镜像、构建产物位置、清除 Gradle 缓存、清理工程构建缓存、精简打包、安装后启动应用等。</li>
+      <li><strong>终端</strong>：终端相关选项。</li>
+      <li><strong>插件管理</strong> / <strong>模板管理</strong>：详见 <a href="plugins.zh.html">插件</a> 与 <a href="templates.zh.html">模板</a>。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>构建环境（主页入口）</h2>
+    <p>在主页点<strong>构建环境</strong>，可以看到各组件是否已安装以及占用了多少空间。这里管理：</p>
+    <ul>
+      <li><strong>JDK</strong>：查看当前使用的 JDK；可从镜像安装其他版本，安装新版本不会自动切换当前 JDK，需要手动选择。</li>
+      <li><strong>平台与工具</strong>：Android SDK 平台、build-tools 等。</li>
+      <li><strong>原生构建</strong>：NDK、CMake 等。</li>
+      <li><strong>可选工具</strong>：Python、ripgrep、Flutter、Hermes、Ubuntu 等按需下载的组件。</li>
+    </ul>
+    <p>如果某个组件没有安装，点它右侧的安装或更多操作即可下载（需要联网）。</p>
+  </section>
+
+  <section>
+    <h2>SDK 管理器</h2>
+    <p>在 设置 → 工作方式 → 构建 &amp; 运行 → <strong>SDK 管理器</strong> 中，可以安装和管理 build-tools、各版本的 compileSdk 平台组件，以及设置新建项目默认使用的 build-tools 版本。</p>
+  </section>
+
+  <section>
+    <h2>构建加速镜像</h2>
+    <p>在 设置 → 工作方式 → 构建 &amp; 运行 → <strong>构建加速镜像</strong> 里切换 Gradle 与 Maven 的下载源。国内网络下载依赖慢或失败时，优先换一个可用的镜像再重试同步。</p>
+  </section>
+
+  <section>
+    <h2>缓存与构建产物</h2>
+    <ul>
+      <li><strong>构建产物位置</strong>：应用私有目录（推荐，构建更快）或工程目录（Gradle 默认的 build/ 位置）。切换后需要重新同步项目生效。</li>
+      <li><strong>清除 Gradle 缓存</strong>：删除已下载的依赖，下次构建会重新下载。</li>
+      <li><strong>清理工程构建缓存</strong>：清理某个项目在应用私有目录里的 build/、.gradle/、.kotlin/ 中间产物。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>智能辅助（小栈）</h2>
+    <p>在 设置 → 智能辅助 → 小栈 中配置 AI 助手：服务商与密钥、工具与权限、能力（自定义 Agent、技能、长期记忆、MCP 服务）、高级与消息外观。详见 <a href="ai-agent.zh.html">AI 助手</a>。</p>
+  </section>
+
+  <section>
+    <h2>App 外观、隐私与关于</h2>
+    <p><strong>App 外观</strong> 里可以选主题；<strong>隐私、开发者与关于</strong> 里包含隐私相关选项、开发者选项和「关于」页面（可以查看版本、检查更新）。</p>
+  </section>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="faq.zh.html">下一篇：常见问题</a>
+  </nav>
+</body>
+</html>

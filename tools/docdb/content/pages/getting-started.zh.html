@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新手入门：从零运行第一个项目</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>新手入门：从零运行第一个项目</h1>
+  <p>照着下面的步骤做一遍，你会完成：检查构建环境、创建项目、等待同步、修改一行代码，并在手机上运行它。</p>
+
+  <section>
+    <h2>开始之前：认识主页</h2>
+    <p>打开 App 首先看到的是<strong>主页</strong>（标题「Code Studio · 你的移动开发工作台」）。你会用到这些入口：</p>
+    <ul>
+      <li><strong>继续上次 / 继续编辑</strong>：打开最近的项目（主卡片）。</li>
+      <li><strong>新建</strong>：从模板创建新项目。</li>
+      <li><strong>打开</strong>：选择手机上已有的项目目录。</li>
+      <li><strong>克隆</strong>：从 Git 仓库下载项目。</li>
+      <li><strong>构建环境</strong>：查看和安装 JDK、Android SDK 等构建组件。</li>
+      <li>右上角的<strong>设置</strong>（齿轮）和<strong>文档</strong>（书本图标）。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>第 1 步 · 检查构建环境</h2>
+    <p>在主页点<strong>构建环境</strong>，看看 JDK、Android SDK（平台和 build-tools）是否已经准备好。</p>
+    <ol>
+      <li>如果有缺失的组件，点它右侧的安装/更多操作，按提示下载安装（需要联网）。</li>
+      <li>不确定哪些必须装也没关系：第一次构建时 IDE 会提示缺什么，并按需自动下载 SDK 组件。</li>
+      <li>如果下载很慢或失败，到 设置 → 工作方式 → 构建 &amp; 运行 → <strong>构建加速镜像</strong>，换一个可用的下载源再试。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>第 2 步 · 新建第一个项目</h2>
+    <ol>
+      <li>在主页点<strong>新建</strong>。</li>
+      <li>在模板列表里选一个模板（第一次建议选<strong>空项目</strong>），再点<strong>下一步</strong>。</li>
+      <li>填写项目名称（例如 <code>MyFirstApp</code>）、包名（例如 <code>com.example.myfirstapp</code>），选择语言（Kotlin 或 Java）和 SDK 版本。</li>
+      <li>点<strong>创建</strong>，等待编辑器打开新项目。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>第 3 步 · 等待第一次同步</h2>
+    <p>项目打开后，IDE 会开始 <strong>Gradle 同步</strong>：识别模块、下载 Gradle 与依赖。</p>
+    <ul>
+      <li>进度显示在<strong>构建输出</strong>中。第一次需要联网，可能要几分钟，请耐心等待。</li>
+      <li>如果同步没有自动开始，或者你后面改了 <code>build.gradle.kts</code>，点工具栏的<strong>同步项目</strong>。</li>
+      <li>看到文件树正常显示、没有报错，就可以继续下一步。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>第 4 步 · 打开文件并修改代码</h2>
+    <ol>
+      <li>点左上角的菜单按钮（≡）打开左侧抽屉，里面的<strong>文件树</strong>显示项目文件。</li>
+      <li>依次展开 <code>app → src/main/java</code>（Kotlin 项目是 <code>src/main/kotlin</code>），点开 <code>MainActivity</code>。</li>
+      <li>改一处文字，例如把界面上的 "Hello World!" 改成你自己的文字。</li>
+      <li>点<strong>保存</strong>（或在 设置 → 编辑器 中打开自动保存）。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>第 5 步 · 在手机上运行</h2>
+    <ol>
+      <li>点编辑器工具栏的<strong>快速运行</strong>（三角形播放图标）。</li>
+      <li>等待构建完成；如果系统弹出「是否允许安装应用」，核对应用名称后点<strong>安装</strong>。</li>
+      <li>安装完成后应用会自动启动，你应该能看到刚才修改的文字。</li>
+    </ol>
+    <p>如果只想安装、不自动启动，可以在 设置 → 工作方式 → 构建 &amp; 运行 中关闭<strong>安装后启动应用</strong>。</p>
+  </section>
+
+  <section>
+    <h2>第 6 步 · 接下来做什么</h2>
+    <ul>
+      <li>下次想继续编辑：在主页点<strong>继续上次 / 继续编辑</strong>，或在「最近项目」里点项目名。</li>
+      <li>想了解编辑器更多操作：看 <a href="editor.zh.html">编辑器基础</a>。</li>
+      <li>想了解构建细节：看 <a href="build-run.zh.html">构建与运行</a>。</li>
+      <li>遇到问题：看 <a href="faq.zh.html">常见问题</a>。</li>
+    </ul>
+  </section>
+
+  <aside>提示：在任何界面长按按钮可以查看说明（tooltip）；主页右上角书本图标随时打开本帮助。</aside>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="editor.zh.html">下一篇：编辑器基础</a>
+  </nav>
+</body>
+</html>

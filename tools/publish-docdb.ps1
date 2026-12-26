@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    把离线文档内容包（documentation.db.br + .sha256）发布到 GitHub 与 Gitee 的 docdb-v1 Release。
+    把离线文档内容包（documentation.db.br + .sha256）发布到 GitHub 与 Gitee 的 docdb-v2 Release。
 
 .DESCRIPTION
-    App 的 DocumentationDbUpdater 按渠道顺序从 docdb-v1 下载这些资产：
+    App 的 DocumentationDbUpdater 按渠道顺序从 docdb-v2 下载这些资产：
       - documentation.db.br          tools/docdb/pack.py 产出的外层 Brotli 包（无字典）
       - documentation.db.br.sha256   `<hex>  documentation.db.br` 校验文件
     两侧必须同名同内容（CLAUDE.md 三源同步规则）。脚本上传前核对：
@@ -21,7 +21,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Tag = 'docdb-v1',
+    [string]$Tag = 'docdb-v2',
     [string]$Branch = '',
     [string]$GiteeRepo = 'wu-yongchengsvip_admin/android-acs-mirror',
     [string]$GithubRepo = '706412584/android-acs',

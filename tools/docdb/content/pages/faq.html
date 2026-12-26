@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frequently asked questions</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · FAQ</header>
+  <h1>Frequently asked questions</h1>
+  <p>The problems beginners run into most, with fixes.</p>
+
+  <section>
+    <h2>1. The first sync hangs or keeps spinning</h2>
+    <ol>
+      <li>The first sync downloads Gradle and dependencies; a few minutes is normal. Check progress in <strong>Build output</strong>.</li>
+      <li>On network errors or stalled downloads: change the mirror in Settings → Workflow → Build &amp; Run → <strong>Build acceleration mirrors</strong>, then tap <strong>Sync project</strong> again.</li>
+      <li>Make sure the phone has network (Wi-Fi or mobile data) and retry.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>2. It says an SDK / JDK / build tool is missing</h2>
+    <ol>
+      <li>Open <strong>Build environment</strong> on the home screen, find the missing component and install it (needs network).</li>
+      <li>Or install the version in Settings → Workflow → Build &amp; Run → <strong>SDK manager</strong>.</li>
+      <li>Then return to the project and tap <strong>Sync project</strong>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>3. A build fails — what now?</h2>
+    <ol>
+      <li>Open <strong>Build output</strong> and find the <strong>first</strong> failing task and its error message — not just the last line.</li>
+      <li>If it is a syntax error: tap the red underline or the file name in the error and fix the code.</li>
+      <li>If a download failed: switch the build mirror and retry; if it still fails, clear the Gradle cache and build again.</li>
+      <li>If it is a Gradle configuration error: review the <code>build.gradle.kts</code>/<code>settings.gradle.kts</code> you changed.</li>
+      <li>Still failing: use "Clean project build caches" and sync/build again.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>4. Quick Run does nothing or installation fails</h2>
+    <ol>
+      <li>Check <strong>Build output</strong>: is a build running or did it fail? Tap Quick Run again to cancel a running build.</li>
+      <li>When the system asks whether to allow installing the app, allow it and confirm the install.</li>
+      <li>Installation can also fail with low storage or a signature conflict: free space or uninstall the old app (back up first) and retry.</li>
+      <li>To stop the app launching automatically: Settings → Workflow → Build &amp; Run → <strong>Launch app after install</strong> off.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>5. Terminal commands fail / Ubuntu not installed</h2>
+    <ol>
+      <li>Use the built-in terminal (home screen → Terminal); normal commands run in Termux and packages use <code>pkg install ...</code>.</li>
+      <li>For Ubuntu: home screen → <strong>Build environment</strong> → Ubuntu → install; then tap "Ubuntu (proot)" in the terminal session drawer.</li>
+      <li>If it says <code>Ubuntu 环境尚未安装</code> (Ubuntu environment not installed), install it as above.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>6. The AI assistant cannot connect or returns errors</h2>
+    <ol>
+      <li>Open Settings → Intelligent assistance → assistant → <strong>Providers &amp; keys</strong> and check the API key, URL and HTTPS.</li>
+      <li>Tap "Current chat model" and verify the model is available (account balance, model name).</li>
+      <li>Check that the chat mode and tool permissions match what you expect.</li>
+      <li>For plugin backends: check Capabilities → <strong>Plugin capability status</strong>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>7. A plugin fails to install or is disabled</h2>
+    <ol>
+      <li>Read the toast: <code>requires IDE ... newer/older (current ...)</code> means the plugin is not compatible with this app version.</li>
+      <li>"Load error: Missing required plugin dependencies: ..." means a dependency plugin is missing: install it, then turn the switch on.</li>
+      <li>Replacing a plugin with the same ID requires matching signatures; otherwise the install is rejected.</li>
+      <li>See the <strong>Errors</strong> filter in Plugin manager for details.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>8. The template catalog fails to load / template name conflicts</h2>
+    <ol>
+      <li>The catalog needs network: check the connection and tap refresh.</li>
+      <li>On a name conflict choose overwrite or the suggested new name (e.g. name-2).</li>
+      <li>Return to the home screen and tap New again to see newly installed templates.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>9. How do I update the help? What if updating fails?</h2>
+    <ol>
+      <li>Open the Help center and tap <strong>Check for documentation updates</strong>; it reports "up to date" or "updated to x.y.z".</li>
+      <li>If updating fails, check the network and retry; a failure never damages the installed documentation.</li>
+      <li>Updating only replaces the offline documentation database; projects and settings are untouched.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>10. Can't find a feature / what does this button do?</h2>
+    <ul>
+      <li><strong>Long-press</strong> a button or switch in the app to see its tooltip; tap "+ 查看更多" (See more) for details and doc links.</li>
+      <li>The Settings search box finds keywords like "build", "SDK", "theme".</li>
+      <li>Come back to the Help center and find the matching guide in the contents.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>11. Does uninstalling the app delete my projects?</h2>
+    <p>Projects are stored in the shared <code>AndroidIDEProjects</code> folder and survive uninstalling the app. App-private data (settings, conversation history, offline docs, installed plugins/templates) is removed on uninstall; back up anything you need first.</p>
+  </section>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="getting-started.html">Review: Getting started</a>
+  </nav>
+</body>
+</html>

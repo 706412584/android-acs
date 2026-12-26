@@ -7,22 +7,74 @@
   <link rel="stylesheet" href="guide.css">
 </head>
 <body>
-  <header>AndroidIDE-ACS · 使用指南</header>
+  <header>AndroidIDE-ACS · 新手教程</header>
   <h1>构建与运行</h1>
+  <p>这一篇讲清楚：怎样把写好的代码变成手机上的 App，以及构建失败时去哪里看原因。</p>
+
   <section>
-    <h2>先同步项目</h2>
-    <p>首次打开项目或修改 Gradle 脚本后，执行<strong>同步</strong>，等待 IDE 识别模块和构建任务。下载依赖失败时，可在<strong>设置 → 构建与运行 → 构建加速镜像</strong>检查下载源。</p>
+    <h2>第 1 步 · 同步项目</h2>
+    <p>首次打开项目，或修改了 Gradle 文件（如 <code>build.gradle.kts</code>、<code>settings.gradle.kts</code>、<code>libs.versions.toml</code>）后，需要先<strong>同步项目</strong>：</p>
+    <ol>
+      <li>点编辑器工具栏的<strong>同步项目</strong>（圆形箭头图标）。</li>
+      <li>在<strong>构建输出</strong>中等待同步完成，IDE 会识别模块、构建变体和任务。</li>
+      <li>下载依赖失败时，到 设置 → 工作方式 → 构建 &amp; 运行 → <strong>构建加速镜像</strong> 换下载源后重试。</li>
+    </ol>
   </section>
+
   <section>
-    <h2>构建、安装和启动</h2>
-    <p>点工具栏的<strong>快速运行</strong>，按当前模块和构建变体生成 APK。系统要求确认时，请核对应用后再安装。</p>
-    <p>若只想安装而不启动，可在<strong>构建与运行</strong>中关闭<strong>安装后启动应用</strong>。</p>
+    <h2>第 2 步 · 构建、安装并运行</h2>
+    <ol>
+      <li>点工具栏的<strong>快速运行</strong>。IDE 会按当前模块和构建变体生成 APK。</li>
+      <li>在<strong>构建输出</strong>里查看进度；构建过程中再点一次<strong>快速运行</strong>可以取消。</li>
+      <li>系统要求确认安装时，核对应用名称和包名后再点安装。</li>
+      <li>安装完成后，如果<strong>安装后启动应用</strong>处于开启状态，App 会自动启动。</li>
+    </ol>
+    <p>只想安装不启动：到 设置 → 工作方式 → 构建 &amp; 运行 关闭<strong>安装后启动应用</strong>。</p>
   </section>
+
   <section>
-    <h2>查看日志和输出</h2>
-    <p>在<strong>构建输出</strong>中查看任务进度。构建失败时，先找第一个失败的任务及其错误信息。</p>
-    <p>IDE 可将构建输出保存在应用私有目录 <code>no_backup/gradle-build/&lt;项目标识&gt;/</code>，减少对共享存储的读写。旧项目同步时可能会提示迁移。</p>
+    <h2>运行 Gradle 任务</h2>
+    <p>点工具栏的<strong>运行任务</strong>，可以选择要执行的 Gradle 任务（例如 <code>assembleDebug</code>、<code>test</code>、<code>clean</code>）。任务输出同样显示在构建输出中。</p>
   </section>
-  <a href="index.zh.html">返回入门指南</a>
+
+  <section>
+    <h2>Quick Build（闪电按钮）</h2>
+    <ul>
+      <li>工具栏里的<strong>闪电按钮</strong>是 Quick Build：在支持的情况下跳过完整 Gradle 构建，把改动快速编译并部署到调试用的代理应用。</li>
+      <li>第一次使用可能需要下载所需组件（需要联网），之后构建会更快。</li>
+      <li>如果当前改动不适合快速构建，会自动回退到普通的完整构建。</li>
+      <li>长按闪电按钮可打开菜单：Quick Build / Restart session / Help。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>查看构建输出与日志</h2>
+    <ul>
+      <li>构建输出记录每一步 Gradle 任务。构建失败时，<strong>先找第一个失败的任务</strong>和它下面的错误信息，后面的错误通常是连锁反应。</li>
+      <li>常见错误包括：缺少 SDK 组件、依赖下载失败、Java/Kotlin 代码语法错误、配置了不存在构建变体。</li>
+      <li>IDE 可以把构建输出保存在应用私有目录 <code>no_backup/gradle-build/&lt;项目标识&gt;/</code>，旧项目同步时可能会提示迁移。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>构建产物位置与清理缓存</h2>
+    <ul>
+      <li>设置 → 工作方式 → 构建 &amp; 运行 → <strong>构建产物位置</strong>：可选「应用私有目录（推荐）」或「工程目录」。切换后需要重新同步项目生效。</li>
+      <li><strong>清除 Gradle 缓存</strong>：删除下载的依赖，下次构建会重新下载。</li>
+      <li><strong>清理工程构建缓存</strong>：删除某个项目的 <code>build/</code>、<code>.gradle/</code>、<code>.kotlin/</code> 等中间产物，适合构建结果异常时使用。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>精简打包（可选）</h2>
+    <p>设置 → 工作方式 → 构建 &amp; 运行 → <strong>精简打包</strong> 可以只打包需要的 ABI（如仅 arm64-v8a），减小 APK 体积。它是可选项，不开启时使用普通构建。</p>
+  </section>
+
+  <aside>构建失败不知道怎么办？先看 <a href="faq.zh.html">常见问题</a> 里的「构建与同步失败」。</aside>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="terminal.zh.html">下一篇：终端与 Ubuntu</a>
+  </nav>
 </body>
 </html>

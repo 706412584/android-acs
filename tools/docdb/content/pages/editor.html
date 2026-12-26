@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor basics</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>Editor basics</h1>
+  <p>After opening a project you are in the editor. Here are the everyday actions: find files, read code, search, completion and saving.</p>
+
+  <section>
+    <h2>Editor layout</h2>
+    <ul>
+      <li><strong>Toolbar</strong>: Quick Run, Quick Build (bolt), Run tasks, Find, Sync project, more options.</li>
+      <li><strong>Tab bar</strong>: opened files; tap a tab to switch. A file has a single tab.</li>
+      <li><strong>Editing area</strong>: code with line numbers and syntax highlighting.</li>
+      <li><strong>Left drawer</strong>: file tree and search; open or close it with the menu button (≡).</li>
+      <li><strong>Build output</strong>: Gradle progress and error messages.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Find files in the file tree</h2>
+    <ol>
+      <li>Tap the menu button (≡) and choose <strong>File tree</strong>.</li>
+      <li>Tap a folder to expand or collapse it; tap a file to open it in a tab.</li>
+      <li>Sources live in <code>app/src/main/java</code> or <code>app/src/main/kotlin</code>; layouts in <code>app/src/main/res/layout</code>.</li>
+    </ol>
+    <p>You can create, rename and delete files or folders from the file tree menus, or from the terminal.</p>
+  </section>
+
+  <section>
+    <h2>Search your code</h2>
+    <ol>
+      <li>Tap <strong>Find</strong> in the toolbar.</li>
+      <li><strong>Find in file</strong>: search inside the current file.</li>
+      <li><strong>Find in project</strong>: enter a keyword (e.g. <code>onCreate</code>) and tap search; you can filter by file extensions (separated by <code>|</code>) and choose modules.</li>
+      <li>Tap a result under "Search results" to open the file at that line.</li>
+    </ol>
+    <p>If you installed a plugin that contributes project search, extra sections appear below the results.</p>
+  </section>
+
+  <section>
+    <h2>Writing code: completion and diagnostics</h2>
+    <ul>
+      <li>A <strong>completion list</strong> pops up while typing; tap an item to insert it.</li>
+      <li>Language servers (Java, Kotlin, XML, Dart, ...) report syntax errors with red underlines.</li>
+      <li>After opening a project, the language server needs a little time to index; completion may be incomplete until then.</li>
+      <li>Menus also offer <strong>Find references</strong> and <strong>Find definition</strong> (partly depending on the language server).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Save and auto-save</h2>
+    <p>Remember to save your edits. You can turn on <strong>Auto-save</strong> in Settings → Workflow → Editor.</p>
+  </section>
+
+  <section>
+    <h2>Long-press for help</h2>
+    <p>Toolbar icons, switches and some options show a <strong>tooltip</strong> on long-press. Tap "+ 查看更多" (See more) for the detail and a link to the documentation.</p>
+  </section>
+
+  <section>
+    <h2>Shortcuts and fonts</h2>
+    <p>Font size, ligatures, tab size, auto-save and language services are under Settings → Workflow → Editor; keyboard shortcuts are in the keymap page in Settings.</p>
+  </section>
+
+  <aside>Done editing? Tap <strong>Quick Run</strong> in the toolbar; after changing Gradle files, tap <strong>Sync project</strong> first. See <a href="build-run.html">Build and run</a>.</aside>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="build-run.html">Next: Build and run</a>
+  </nav>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>插件</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>插件</h1>
+  <p>插件以 <code>.cgp</code> 文件分发（本质是一个插件 APK）。它可以给 IDE 增加文档、模板、AI 后端与工具、项目搜索、语言支持等能力。</p>
+
+  <section>
+    <h2>第 1 步 · 安装插件</h2>
+    <ol>
+      <li>打开 设置 → 工作方式 → <strong>插件管理</strong>。</li>
+      <li>点底部的<strong>从文件安装插件</strong>，在文件选择器里选择 <code>.cgp</code> 文件。</li>
+      <li>在弹出的确认页里核对：插件名称、版本、插件标识（id）、声明的权限。</li>
+      <li>确认来源可信后点<strong>确认安装</strong>，列表里显示「已安装 N 个 · 正常启用 M 个」即成功。</li>
+    </ol>
+    <p>也可以用文件管理器或其他 App 打开 <code>.cgp</code> 文件，同样会进入这个安装流程。</p>
+  </section>
+
+  <section>
+    <h2>启用、禁用与卸载</h2>
+    <ul>
+      <li>列表里每一行右侧的<strong>开关</strong>：启用或禁用插件（禁用后它的功能立即停止，文件保留）。</li>
+      <li>点插件行打开详情，可以看说明、版本，底部有<strong>卸载</strong>按钮（会二次确认）。</li>
+      <li>如果插件加载失败，会出现在<strong>异常</strong>筛选里，状态显示「加载错误：原因」。</li>
+      <li>顶部的<strong>重新加载</strong>可以重新加载全部插件。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>插件市场</h2>
+    <p>插件管理右上角的<strong>插件市场</strong>可以浏览、下载、安装和更新插件（需要联网）。从市场安装同样会弹出权限确认页。</p>
+  </section>
+
+  <section>
+    <h2>查看插件能力状态</h2>
+    <p>插件注册的 AI 后端、工具来源是否可用：打开 设置 → 智能辅助 → 小栈 → <strong>能力</strong> → <strong>插件能力状态</strong>。弹窗会列出名称、类型（插件后端/工具来源）、插件 id 和状态（可用/降级等）。</p>
+  </section>
+
+  <section>
+    <h2>为什么安装失败或者被禁用？</h2>
+    <ul>
+      <li><strong>版本不兼容</strong>：插件要求更高版本的宿主，安装时会提示 <code>Plugin '…' requires IDE 9.9.9 or newer (current …)</code> 或者 <code>… requires IDE 0.9.0 or older (current …)</code>，说明它的 <code>min_ide_version</code>/<code>max_ide_version</code> 不满足。</li>
+      <li><strong>缺少依赖</strong>：插件声明的 <code>plugin.dependencies</code> 未安装时会被阻止启用，列表显示「加载错误：Missing required plugin dependencies: …」。先安装它依赖的插件，再打开开关启用即可。</li>
+      <li><strong>同一插件替换安装</strong>：如果已安装同一个 id 的旧版本，需要签名一致才能覆盖安装（界面会提示是否替换）。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>安全提醒</h2>
+    <aside>插件运行在 App 的同一个进程和用户下，<strong>不是安全沙箱</strong>；清单里的权限只是宿主 API 的访问控制。请只安装你信任来源的插件。</aside>
+  </section>
+
+  <section>
+    <h2>想自己写插件？</h2>
+    <ul>
+      <li>最小插件是一个 <code>plugin.json</code> 清单加一个实现 <code>IPlugin</code> 的类，用仓库里的 <code>plugin-builder</code> Gradle 插件构建成 <code>.cgp</code>。</li>
+      <li>详细说明见仓库文档 <code>docs/PLUGIN_AUTHORING.md</code> 与 <code>docs/plugin-api.md</code>；本帮助的 <a href="api-reference.html">插件 API 参考</a>（英文）可查接口列表。</li>
+      <li>可以直接让 AI 助手使用内置的 <code>plugin-authoring</code> 技能与插件开发工具（<code>plugin_validate</code>、<code>plugin_build</code>、<code>plugin_install</code>、<code>plugin_logs</code>）辅助开发。</li>
+      <li>参考仓库里的示例插件：<code>samples/plugins/doc-contribution-plugin</code>（文档贡献）、<code>ai-echo-backend</code>（AI 后端）等。</li>
+    </ul>
+  </section>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="templates.zh.html">下一篇：模板与新建项目</a>
+  </nav>
+</body>
+</html>

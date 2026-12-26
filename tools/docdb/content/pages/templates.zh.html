@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模板与新建项目</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 新手教程</header>
+  <h1>模板与新建项目</h1>
+  <p>模板就是新建项目的起点。你可以用内置模板创建项目，也可以从「模板目录」或 <code>.cgt</code> 文件安装别人做好的模板集合。</p>
+
+  <section>
+    <h2>用模板新建项目</h2>
+    <ol>
+      <li>在主页点<strong>新建</strong>，打开模板列表。</li>
+      <li>在列表里找到需要的模板（可用搜索）；第一次建议用<strong>空项目</strong>。</li>
+      <li>点<strong>下一步</strong>进入项目配置页，填写项目名称、包名，选择语言和 SDK 版本等。</li>
+      <li>点<strong>创建</strong>，等待编辑器打开项目。</li>
+    </ol>
+    <p>装了提供模板的插件时，插件模板也会出现在这个列表里。</p>
+  </section>
+
+  <section>
+    <h2>模板管理</h2>
+    <p>打开 设置 → 工作方式 → <strong>模板管理</strong>，顶部有三个标签：</p>
+    <ul>
+      <li><strong>已安装</strong>：查看已安装的模板集，可以安装/卸载；卸载前会二次确认。</li>
+      <li><strong>模板目录</strong>：从在线目录获取通过验证的模板。点<strong>下载</strong>或<strong>更新</strong>后，会先检查模板集合，遇到同名冲突会让你选择<strong>覆盖</strong>或<strong>重命名</strong>（例如 name-2）。</li>
+      <li><strong>下载文件</strong>：已下载的 <code>.cgt</code> 文件；点它进入与上面相同的安装流程，也可以删除。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>直接安装 .cgt 文件</h2>
+    <p>在文件树里找到 <code>.cgt</code> 文件，点它旁边的<strong>安装</strong>操作，或用其他 App 打开它，都会进入统一的安装流程：检查模板集合 → 若有同名则提示冲突（覆盖或改名）→ 确认后安装。</p>
+  </section>
+
+  <section>
+    <h2>常见问题</h2>
+    <ul>
+      <li><strong>模板目录打不开</strong>：检查网络后点刷新重试；目录只展示通过验证的模板。</li>
+      <li><strong>提示同名冲突</strong>：选择覆盖更新已有模板，或用建议的新名字安装。</li>
+      <li><strong>安装后向导里找不到</strong>：回到主页重新点「新建」，模板列表会重新加载。</li>
+    </ul>
+  </section>
+
+  <aside>模板集合本身不执行任意代码；模板随包携带的 <code>extensions.jar</code> 默认不加载。</aside>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="settings.zh.html">下一篇：设置与构建环境</a>
+  </nav>
+</body>
+</html>

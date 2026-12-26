@@ -2,17 +2,35 @@
 # path 必须指向 content/pages/*.html 生成的 Content.path（i/<文件名>）。
 categories:
   - name: Guides
-    description: AndroidIDE-ACS guides
+    description: AndroidIDE-ACS beginner guides
     books:
-      - title: Build and run a project
+      - title: Getting started
+        path: i/getting-started.html
+        description: Check the build environment, create a project, sync and run your first app.
+      - title: Editor basics
+        path: i/editor.html
+        description: File tree, search, code completion and saving.
+      - title: Build and run
         path: i/build-run.html
         description: Sync, build, install and launch an Android project offline.
       - title: Terminal and Ubuntu
         path: i/terminal.html
         description: Use the built-in terminal and Ubuntu environments.
-      - title: AI Agent
+      - title: AI assistant
         path: i/ai-agent.html
-        description: How the built-in AI assistant works.
+        description: Providers, chat modes, tool permissions and safety notes.
+      - title: Plugins
+        path: i/plugins.html
+        description: Install .cgp files, enable or remove plugins and check capability status.
+      - title: Templates and new projects
+        path: i/templates.html
+        description: The new-project wizard, template manager and .cgt files.
+      - title: Settings and build environment
+        path: i/settings.html
+        description: Theme, editor, SDK/JDK, build mirror and caches.
+      - title: Frequently asked questions
+        path: i/faq.html
+        description: Fixes for common download, build, install and AI problems.
   - name: Plugin API
     description: Contract reference generated from the plugin-api snapshot
     books:

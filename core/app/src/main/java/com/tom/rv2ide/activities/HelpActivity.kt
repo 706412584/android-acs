@@ -244,9 +244,15 @@ class HelpActivity : EdgeToEdgeIDEActivity() {
         }
         group(
           R.string.ws_guides,
+          Guide(R.string.ws_guide_start, R.string.ws_guide_start_sub, R.drawable.ic_docs, style.hot, style.tint) { openDocument("getting-started.html") },
+          Guide(R.string.ws_guide_editor, R.string.ws_guide_editor_sub, R.drawable.ic_edit, style.ok, style.mint) { openDocument("editor.html") },
           Guide(R.string.ws_build, R.string.ws_build_sub, R.drawable.ic_run, style.hot, style.tint) { openDocument("build-run.html") },
           Guide(R.string.ws_terminal, R.string.ws_terminal_sub, R.drawable.ic_terminal, style.ok, style.mint) { openDocument("terminal.html") },
           Guide(R.string.ws_ai, R.string.ws_ai_sub, R.drawable.ic_ai_agent, style.violet, style.lilac) { openDocument("ai-agent.html") },
+          Guide(R.string.ws_guide_plugins, R.string.ws_guide_plugins_sub, R.drawable.ic_extensions, style.violet, style.lilac) { openDocument("plugins.html") },
+          Guide(R.string.ws_guide_templates, R.string.ws_guide_templates_sub, R.drawable.ic_folder, style.ok, style.mint) { openDocument("templates.html") },
+          Guide(R.string.ws_guide_settings, R.string.ws_guide_settings_sub, R.drawable.ic_settings, style.hot, style.tint) { openDocument("settings.html") },
+          Guide(R.string.ws_guide_faq, R.string.ws_guide_faq_sub, R.drawable.ic_info, style.muted, style.low) { openDocument("faq.html") },
         )
       }
       group(

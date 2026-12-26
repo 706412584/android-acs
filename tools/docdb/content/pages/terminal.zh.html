@@ -7,22 +7,64 @@
   <link rel="stylesheet" href="guide.css">
 </head>
 <body>
-  <header>AndroidIDE-ACS · 使用指南</header>
+  <header>AndroidIDE-ACS · 新手教程</header>
   <h1>终端与 Ubuntu</h1>
+  <p>内置终端可以运行命令行工具、安装软件包，也可以直接跑 Gradle 命令。需要完整 Linux 环境时，还可以安装 Ubuntu（PRoot）。</p>
+
   <section>
     <h2>打开内置终端</h2>
-    <p>在主页点<strong>终端</strong>。默认的 Termux 环境可以运行命令行工具、安装软件包，也可以执行 Gradle 任务。</p>
-    <p>输入 <code>pwd</code> 查看当前目录，用 <code>ls</code> 查看文件和子目录。</p>
+    <ol>
+      <li>在主页点<strong>终端</strong>。</li>
+      <li>默认使用 Termux 环境。左上角抽屉里有「New session」新建普通会话，也有「Ubuntu (proot)」新建 Ubuntu 会话（需先安装 Ubuntu）。</li>
+      <li>输入 <code>pwd</code> 查看当前目录，<code>ls</code> 查看文件，<code>cd 目录名</code> 进入目录。</li>
+    </ol>
   </section>
+
   <section>
-    <h2>什么时候用 Ubuntu？</h2>
-    <p>工具需要标准 Linux 环境时，可以使用 Ubuntu。它通过 PRoot 运行，不需要手机取得 root 权限，根文件系统保存在应用私有目录。</p>
+    <h2>常用命令（Termux）</h2>
+    <pre><code>pwd                 # 当前目录
+ls                  # 列出文件
+cd /sdcard/AndroidIDEProjects   # 进入项目所在目录
+pkg update          # 更新软件包列表
+pkg install python  # 安装 Python（示例）
+python --version    # 检查版本</code></pre>
+    <p>Termux 的包由 <code>pkg</code> 管理；安装软件需要联网。</p>
   </section>
+
   <section>
     <h2>从终端运行 Gradle</h2>
-    <p>先进入包含 <code>gradlew</code> 的项目根目录，再执行 <code>bash gradlew tasks</code> 查看可用任务。</p>
+    <ol>
+      <li>先进入包含 <code>gradlew</code> 的项目根目录：<code>cd /sdcard/AndroidIDEProjects/你的项目</code>。</li>
+      <li>执行 <code>bash gradlew tasks</code> 查看可用任务，或 <code>bash gradlew assembleDebug</code> 构建调试包。</li>
+    </ol>
+    <aside>终端直接执行的 Gradle 命令不使用 IDE 的构建输出重定向，产物通常在项目内的 <code>build/</code> 目录。</aside>
   </section>
-  <aside>终端直接执行的 Gradle 命令不使用 IDE 的构建输出重定向，产物通常保存在项目内的 <code>build</code> 目录。</aside>
-  <a href="index.zh.html">返回入门指南</a>
+
+  <section>
+    <h2>Ubuntu（proot）环境</h2>
+    <p>Ubuntu 通过 PRoot 运行，不需要手机 root，根文件系统保存在应用私有目录里。它带 <code>apt</code>，可以安装 Termux 装不上的 glibc 软件。</p>
+    <ol>
+      <li>安装：打开主页<strong>构建环境</strong> → 找到 Ubuntu（约 35 MB，安装后约 150 MB）→ 按提示下载安装（需要联网）。</li>
+      <li>打开 Ubuntu 会话：回到主页<strong>终端</strong> → 在会话抽屉里点「Ubuntu (proot)」。</li>
+      <li>安装常用工具：Ubuntu 环境提供「Ubuntu 基础工具」安装项（curl、wget、git、python3-pip 等）。</li>
+    </ol>
+    <p>AI 助手也可以在 设置 → 智能辅助 → 小栈 → 工具与权限 → <strong>Shell 后端</strong> 里选择 Ubuntu 来执行命令。</p>
+  </section>
+
+  <section>
+    <h2>什么时候用 Ubuntu？</h2>
+    <ul>
+      <li>需要标准 Linux 发行版的软件（能用 <code>apt install</code> 安装的）。</li>
+      <li>Termux 里没有或装不上的工具（glibc 依赖等）。</li>
+      <li>只是运行简单命令、安装 Termux 已有的包，用内置终端就够了。</li>
+    </ul>
+  </section>
+
+  <aside>卸载 Ubuntu 会删除其中安装的全部软件；如果默认 Shell 后端是 Ubuntu，会自动改回 Termux。</aside>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="ai-agent.zh.html">下一篇：AI 助手</a>
+  </nav>
 </body>
 </html>

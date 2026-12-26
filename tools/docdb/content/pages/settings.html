@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings and build environment</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>Settings and build environment</h1>
+  <p>What lives in Settings, and where to install and switch the build tools (JDK, Android SDK, ...).</p>
+
+  <section>
+    <h2>Open Settings</h2>
+    <p>Tap <strong>Settings</strong> (gear icon) at the top right of the home screen. The search box at the top ("Search settings, e.g. build") finds options by keyword.</p>
+    <p>Settings is split into four areas: <strong>App appearance</strong>, <strong>Workflow</strong>, <strong>Intelligent assistance</strong> and <strong>Privacy, developer options and about</strong>.</p>
+  </section>
+
+  <section>
+    <h2>Workflow</h2>
+    <ul>
+      <li><strong>General</strong>: UI mode, theme, language, confirm-on-open, default shell, ...</li>
+      <li><strong>Editor</strong>: font size, font, tab size, auto-save, completion and language services (Java/Kotlin/XML/Dart).</li>
+      <li><strong>Build &amp; Run</strong>: build environment, SDK manager, build acceleration mirrors, build output location, clear Gradle cache, clean project build caches, slim packaging, launch app after install, ...</li>
+      <li><strong>Terminal</strong>: terminal options.</li>
+      <li><strong>Plugin manager</strong> / <strong>Template manager</strong>: see <a href="plugins.html">Plugins</a> and <a href="templates.html">Templates</a>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Build environment (home screen entry)</h2>
+    <p>Tap <strong>Build environment</strong> on the home screen to see which components are installed and how much space they use:</p>
+    <ul>
+      <li><strong>JDK</strong>: see the current JDK; install other versions from the mirror. Installing does not switch the active JDK automatically — select it explicitly.</li>
+      <li><strong>Platform and tools</strong>: Android SDK platforms, build-tools, ...</li>
+      <li><strong>Native builds</strong>: NDK, CMake, ...</li>
+      <li><strong>Optional tools</strong>: Python, ripgrep, Flutter, Hermes, Ubuntu, ... downloaded on demand.</li>
+    </ul>
+    <p>If a component is missing, tap its install / more-actions button to download it (needs network).</p>
+  </section>
+
+  <section>
+    <h2>SDK manager</h2>
+    <p>Settings → Workflow → Build &amp; Run → <strong>SDK manager</strong> installs and manages build-tools and compileSdk platform packages, and sets the default build-tools version for new projects.</p>
+  </section>
+
+  <section>
+    <h2>Build acceleration mirrors</h2>
+    <p>Settings → Workflow → Build &amp; Run → <strong>Build acceleration mirrors</strong> switches the Gradle and Maven download sources. If dependency downloads are slow or fail, try another mirror and sync again.</p>
+  </section>
+
+  <section>
+    <h2>Caches and build output</h2>
+    <ul>
+      <li><strong>Build output location</strong>: app private directory (recommended, faster builds) or project directory (Gradle's default build/). Re-sync the project after switching.</li>
+      <li><strong>Clear Gradle cache</strong>: deletes downloaded dependencies; the next build downloads them again.</li>
+      <li><strong>Clean project build caches</strong>: removes a project's <code>build/</code>, <code>.gradle/</code> and <code>.kotlin/</code> intermediates in app-private storage.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Intelligent assistance (assistant)</h2>
+    <p>Settings → Intelligent assistance → assistant configures the AI assistant: providers &amp; keys, tools &amp; permissions, capabilities (custom agents, skills, long-term memory, MCP servers), advanced options and message appearance. See <a href="ai-agent.html">AI assistant</a>.</p>
+  </section>
+
+  <section>
+    <h2>App appearance, privacy and about</h2>
+    <p><strong>App appearance</strong> chooses the theme; <strong>Privacy, developer options and about</strong> holds privacy options, developer options and the About page (version, update check).</p>
+  </section>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="faq.html">Next: Frequently asked questions</a>
+  </nav>
+</body>
+</html>

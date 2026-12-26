@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started: run your first project</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>Getting started: run your first project</h1>
+  <p>Follow these steps once: check the build environment, create a project, wait for sync, edit one line and run it on your phone.</p>
+
+  <section>
+    <h2>Before you start: the home screen</h2>
+    <p>When you open the app you see the <strong>home screen</strong> ("Code Studio · Your mobile dev workbench"). The main entries are:</p>
+    <ul>
+      <li><strong>Continue last / Continue editing</strong>: open the most recent project (main card).</li>
+      <li><strong>New</strong>: create a project from a template.</li>
+      <li><strong>Open</strong>: pick an existing project folder on the phone.</li>
+      <li><strong>Clone</strong>: clone a project from a Git repository.</li>
+      <li><strong>Build environment</strong>: inspect and install the JDK, Android SDK and other tools.</li>
+      <li>Top right: <strong>Settings</strong> (gear) and <strong>Docs</strong> (book icon).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Step 1 · Check the build environment</h2>
+    <p>On the home screen open <strong>Build environment</strong> and check that a JDK and the Android SDK (platform and build-tools) are ready.</p>
+    <ol>
+      <li>If a component is missing, tap its install / more-actions button and follow the prompts (needs network).</li>
+      <li>If you are not sure what is required, just try a build: the IDE tells you what is missing and can download SDK components on demand.</li>
+      <li>If downloads are slow or fail, switch to another mirror in Settings → Workflow → Build &amp; Run → <strong>Build acceleration mirrors</strong>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Step 2 · Create your first project</h2>
+    <ol>
+      <li>Tap <strong>New</strong> on the home screen.</li>
+      <li>Pick a template (for the first project, <strong>Empty project</strong> is a good choice) and tap <strong>Next</strong>.</li>
+      <li>Fill in the project name (e.g. <code>MyFirstApp</code>) and package name (e.g. <code>com.example.myfirstapp</code>), choose the language (Kotlin or Java) and SDK version.</li>
+      <li>Tap <strong>Create</strong> and wait for the editor to open.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Step 3 · Wait for the first sync</h2>
+    <p>When the project opens the IDE starts a <strong>Gradle sync</strong>: it discovers modules and downloads Gradle and dependencies.</p>
+    <ul>
+      <li>Progress is shown in <strong>Build output</strong>. The first sync needs network and may take a few minutes.</li>
+      <li>If sync does not start, or later after editing <code>build.gradle.kts</code>, tap <strong>Sync project</strong> in the toolbar.</li>
+      <li>When the file tree shows up healthy without errors, continue.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Step 4 · Open a file and edit code</h2>
+    <ol>
+      <li>Tap the menu button (≡) at the top left to open the drawer; the <strong>File tree</strong> shows the project files.</li>
+      <li>Expand <code>app → src/main/java</code> (or <code>src/main/kotlin</code> for Kotlin projects) and open <code>MainActivity</code>.</li>
+      <li>Change some text, e.g. replace "Hello World!" with your own message.</li>
+      <li>Tap <strong>Save</strong> (or enable auto-save in Settings → Editor).</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Step 5 · Run on your phone</h2>
+    <ol>
+      <li>Tap <strong>Quick Run</strong> in the editor toolbar (the triangle play icon).</li>
+      <li>Wait for the build to finish; if the system asks whether to allow installing the app, check the app name and tap <strong>Install</strong>.</li>
+      <li>The app starts automatically and shows your change.</li>
+    </ol>
+    <p>If you only want to install without launching, turn off <strong>Launch app after install</strong> in Settings → Workflow → Build &amp; Run.</p>
+  </section>
+
+  <section>
+    <h2>Step 6 · What next</h2>
+    <ul>
+      <li>To continue later: tap <strong>Continue last</strong> on the home screen or pick the project under "Recent projects".</li>
+      <li>Editor features: see <a href="editor.html">Editor basics</a>.</li>
+      <li>Build details: see <a href="build-run.html">Build and run</a>.</li>
+      <li>Problems: see <a href="faq.html">Frequently asked questions</a>.</li>
+    </ul>
+  </section>
+
+  <aside>Tip: long-press buttons anywhere to read their tooltips; the book icon at the top right of the home screen opens this help.</aside>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="editor.html">Next: Editor basics</a>
+  </nav>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Templates and new projects</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · Beginner tutorials</header>
+  <h1>Templates and new projects</h1>
+  <p>Templates are the starting point for new projects. You can use built-in templates, or install template collections from the catalog or from <code>.cgt</code> files.</p>
+
+  <section>
+    <h2>Create a project from a template</h2>
+    <ol>
+      <li>Tap <strong>New</strong> on the home screen to open the template list.</li>
+      <li>Find a template (searchable); <strong>Empty project</strong> is a good first choice.</li>
+      <li>Tap <strong>Next</strong> to open the project configuration: name, package name, language and SDK version.</li>
+      <li>Tap <strong>Create</strong> and wait for the editor to open the project.</li>
+    </ol>
+    <p>Plugins that provide templates also add entries to this list.</p>
+  </section>
+
+  <section>
+    <h2>Template manager</h2>
+    <p>Open Settings → Workflow → <strong>Template manager</strong>. It has three tabs:</p>
+    <ul>
+      <li><strong>Installed</strong>: installed template collections; view or uninstall (with confirmation).</li>
+      <li><strong>Catalog</strong>: verified templates from the online catalog. Tap <strong>Download</strong> or <strong>Update</strong>; on a name conflict choose <strong>Overwrite</strong> or a suggested new name (e.g. name-2).</li>
+      <li><strong>Downloads</strong>: downloaded <code>.cgt</code> files; tap one to run the same install flow, or delete it.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Install a .cgt file directly</h2>
+    <p>In the file tree find a <code>.cgt</code> file and tap its <strong>Install</strong> action, or open it from another app. The shared install flow inspects the collection, offers conflict handling (overwrite or rename) and installs after confirmation.</p>
+  </section>
+
+  <section>
+    <h2>Common questions</h2>
+    <ul>
+      <li><strong>Catalog fails to load</strong>: check the network and tap refresh; only verified templates are listed.</li>
+      <li><strong>Name conflict</strong>: overwrite the existing template or install under the suggested new name.</li>
+      <li><strong>New template missing in the wizard</strong>: return to the home screen and tap New again; the list reloads.</li>
+    </ul>
+  </section>
+
+  <aside>Template collections do not execute arbitrary code; a bundled <code>extensions.jar</code> is not loaded by default.</aside>
+
+  <nav aria-label="Continue reading">
+    <a href="index.html">Back to contents</a>
+    <a href="settings.html">Next: Settings and build environment</a>
+  </nav>
+</body>
+</html>

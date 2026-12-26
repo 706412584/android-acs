@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>常见问题</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header>AndroidIDE-ACS · 常见问题</header>
+  <h1>常见问题</h1>
+  <p>新手最常遇到的问题和解决办法。先看症状，再按步骤处理。</p>
+
+  <section>
+    <h2>1. 第一次打开项目卡在同步 / 一直转圈</h2>
+    <ol>
+      <li>首次同步需要联网下载 Gradle 和依赖，等几分钟是正常的；看<strong>构建输出</strong>里的进度。</li>
+      <li>如果报网络错误或下载不动：到 设置 → 工作方式 → 构建 &amp; 运行 → <strong>构建加速镜像</strong> 换一个下载源，再点<strong>同步项目</strong>。</li>
+      <li>确认手机网络可用（Wi-Fi 或流量），然后重试。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>2. 提示缺少 SDK / JDK / 构建工具</h2>
+    <ol>
+      <li>打开主页<strong>构建环境</strong>，看哪个组件未安装，点它按提示安装（需要联网）。</li>
+      <li>或者在 设置 → 工作方式 → 构建 &amp; 运行 → <strong>SDK 管理器</strong> 里安装对应版本。</li>
+      <li>装好后回到项目点<strong>同步项目</strong>。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>3. 构建失败怎么办？</h2>
+    <ol>
+      <li>打开<strong>构建输出</strong>，找到<strong>第一个</strong>失败的任务和它的错误信息，不要只看最后一行。</li>
+      <li>如果是代码语法错误：点红色波浪线或报错里的文件名，回到对应位置修改。</li>
+      <li>如果是下载失败：换构建加速镜像后重试；仍不行可清除 Gradle 缓存后重新构建。</li>
+      <li>如果是 Gradle 配置错误：检查最近改过的 <code>build.gradle.kts</code>/<code>settings.gradle.kts</code>。</li>
+      <li>还不行就「清理工程构建缓存」后重新同步、构建。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>4. 点「快速运行」没反应或安装失败</h2>
+    <ol>
+      <li>先看<strong>构建输出</strong>是否正在构建或已经报错；构建期间再点一次可以取消。</li>
+      <li>系统询问是否允许安装应用时，请选择允许并确认安装。</li>
+      <li>手机空间不足、安装包签名冲突时也会安装失败：卸载旧的同名应用（注意备份）或清理空间后重试。</li>
+      <li>不想自动启动应用：在 设置 → 工作方式 → 构建 &amp; 运行 关闭<strong>安装后启动应用</strong>。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>5. 终端里命令用不了 / Ubuntu 没安装</h2>
+    <ol>
+      <li>先确认用的是内置终端（主页 → 终端），普通命令用 Termux；装包用 <code>pkg install …</code>。</li>
+      <li>要使用 Ubuntu：在主页<strong>构建环境</strong> → 找到 Ubuntu → 安装；然后在终端会话抽屉里点「Ubuntu (proot)」。</li>
+      <li>提示 <code>Ubuntu 环境尚未安装</code> 时，先按上一步安装环境。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>6. AI 助手连不上或报错</h2>
+    <ol>
+      <li>打开 设置 → 智能辅助 → 小栈 → <strong>服务商与密钥</strong>，确认已填 API Key、服务地址正确且协议为 HTTPS。</li>
+      <li>点「当前对话模型」确认模型可用（例如账户余额、模型名称是否正确）。</li>
+      <li>检查当前对话模式和工具权限是否符合你的预期。</li>
+      <li>如果是插件提供的后端：看 能力 → <strong>插件能力状态</strong> 里是否显示可用。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>7. 插件安装失败或被禁用</h2>
+    <ol>
+      <li>看安装失败提示：<code>requires IDE … newer/older (current …)</code> 说明插件与当前 App 版本不兼容。</li>
+      <li>显示「加载错误：Missing required plugin dependencies: …」表示缺少依赖插件：先安装它依赖的插件，再打开开关启用。</li>
+      <li>替换同 id 插件时要求签名一致；不一致会拒绝安装。</li>
+      <li>详情可到 插件管理 → <strong>异常</strong> 筛选里查看。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>8. 模板目录打不开 / 模板重名</h2>
+    <ol>
+      <li>模板目录需要联网：检查网络后点刷新重试。</li>
+      <li>安装时提示同名冲突：选覆盖更新，或用建议的新名字（如 name-2）安装。</li>
+      <li>装完回主页重新点「新建」才会看到新模板。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>9. 帮助内容怎么更新？更新失败怎么办？</h2>
+    <ol>
+      <li>打开帮助中心，点<strong>检查文档更新</strong>；显示「已是最新」或「已更新到 x.y.z」。</li>
+      <li>更新失败时检查网络后重试；失败不会破坏当前已安装的文档。</li>
+      <li>更新只替换离线文档库，不会影响项目或设置。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>10. 找不到某个功能 / 不知道按钮是干什么的</h2>
+    <ul>
+      <li>在 App 里<strong>长按</strong>按钮或开关，会弹出说明；点「+ 查看更多」看详细内容和文档链接。</li>
+      <li>设置页顶部有搜索框，可以搜「构建」「SDK」「主题」等关键词。</li>
+      <li>回到本帮助中心，按目录查找对应教程。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>11. 卸载 App 会不会丢项目？</h2>
+    <p>项目默认保存在共享存储的 <code>AndroidIDEProjects</code> 目录中，卸载 App 不会删除该目录；但应用私有目录里的数据（设置、会话记录、离线文档、已安装的插件/模板等）会随卸载清除。卸载前请确认已经备份需要的内容。</p>
+  </section>
+
+  <nav aria-label="继续阅读">
+    <a href="index.zh.html">返回目录</a>
+    <a href="getting-started.zh.html">回顾：新手入门</a>
+  </nav>
+</body>
+</html>
