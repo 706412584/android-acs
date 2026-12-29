@@ -66,6 +66,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -248,7 +249,16 @@ internal fun ChatInputBar(
     var showFullScreenInput by remember { mutableStateOf(false) }
     var referenceKind by remember { mutableStateOf<String?>(null) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(focusRequest) { if (focusRequest > 0) focusRequester.requestFocus() }
+    LaunchedEffect(focusRequest) {
+        if (focusRequest > 0) {
+            // 输入框在 BoxWithConstraints 的 subcomposition 里，焦点节点要到测量阶段才 attach；
+            // 首次组合（或视图重建后 focusRequest 仍 > 0）时立刻 requestFocus 会抛
+            // IllegalStateException: FocusRequester is not initialized。等一帧让布局完成，
+            // 节点已不在树上时静默放弃——焦点请求失败不该让整个界面崩溃。
+            withFrameNanos {}
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
     val beforeCursor = value.take(fieldValue.selection.end)
     val showSlashMenu = fieldValue.composition == null && fieldValue.selection.collapsed &&
         slashCommands.isNotEmpty() && beforeCursor.startsWith("/") && !beforeCursor.contains("\n")

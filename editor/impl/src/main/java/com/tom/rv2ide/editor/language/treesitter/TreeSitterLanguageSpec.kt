@@ -51,9 +51,14 @@ constructor(val spec: TsLanguageSpec, indentsQueryScm: String = "") : Closeable 
 
   override fun close() {
     indentsQuery?.close()
-    if (spec.language.isExternal) {
-      spec.language.close()
-    }
+    // 不能关闭 spec.language：TSLanguage 由 TSLanguageCache 按语言名全局共享
+    // （TSLanguage.loadLanguage 与各 TSLanguageXxx.getInstance() 都先查缓存，同名返回同一实例）。
+    // 任一 TreeSitterLanguage 实例销毁时 close 会把共享对象的 native pointer 置 0 并从缓存
+    // 移除，其它仍持有该对象的实例（以及紧接着 setEditorLanguage 的新实例）重建
+    // TsAnalyzeWorker → TsTextDocument(languageSpec.language) 时，TSParser.setLanguage 在
+    // native 收到空指针，抛 NullPointerException(language == nullptr) 崩溃。
+    // 外部语法 .so 因此常驻进程（与 java/kotlin 等内置语法一致）；插件语法的释放由
+    // PluginGrammars 引用计数在卸载时负责。
     spec.close()
   }
 }
