@@ -69,7 +69,16 @@ dependencies {
 
   // ---- Compose（坐标与版本与 core/app 完全一致，见那边的长注释）----
   implementation("androidx.compose.runtime:runtime:1.7.6")
-  implementation("androidx.compose.foundation:foundation:1.7.6")
+  // Compose Foundation 1.7.6 —— 打补丁版（与 core/app 共用同一份，说明见那边注释 /
+  // tools/compose-foundation-patch/）：MultiSelectionLayout 同 selectable 选区不再 check
+  // 抛「unexpectedly miss-crossed selection」，改为 uncross normalize。
+  implementation(files(rootProject.file("core/app/libs/compose-foundation-1.7.6-patched.aar")))
+  // foundation 被排除后靠它传递的 foundation-layout / animation 也会丢（material3 1.3.1 只会
+  // 要 1.7.0 / 1.6.0，本机缓存没有），显式补回 1.7.6。
+  implementation("androidx.compose.foundation:foundation-layout:1.7.6")
+  implementation("androidx.compose.animation:animation:1.7.6")
+  // 同上：foundation 在时它把 collection 抬到 1.4.0；排除后会退到 1.0.0（缓存无 jar）。
+  implementation("androidx.collection:collection:1.4.0")
   implementation("androidx.compose.ui:ui:1.7.6")
   implementation("androidx.compose.material3:material3:1.3.1")
   // 必须显式引 extended：material3 传递依赖 material-icons-core:1.6.0，本机缓存只有 1.7.8。
@@ -102,4 +111,11 @@ dependencies {
 
   implementation(libs.common.kotlin)
   compileOnly(libs.org.json)
+}
+
+// 用 core/app/libs/compose-foundation-1.7.6-patched.aar 取代 Maven 的 foundation（见依赖处注释），
+// 原制品必须从所有配置排除，否则类重复。
+configurations.configureEach {
+  exclude(group = "androidx.compose.foundation", module = "foundation")
+  exclude(group = "androidx.compose.foundation", module = "foundation-android")
 }

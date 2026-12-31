@@ -21,6 +21,25 @@ dex 复制到 `code_cache` 只读目录再加载——Android 10 禁止从可写
 **更新方式**：从上述仓库重新构建 `:update:assembleRelease`，替换本文件并同步
 `build.gradle.kts` 里的版本号与 `.gitignore` 的白名单条目。
 
+## compose-foundation-1.7.6-patched.aar
+
+`androidx.compose.foundation:foundation:1.7.6`（Google Maven，sha256 `5ccb96ba…f597c`）
+的方法级补丁版，由 `tools/compose-foundation-patch/PatchFoundation.java` 生成
+（产物 sha256 `fb563db7…6b62b9c8`，见该目录 README）。
+
+**为什么**：1.7.6 的 `MultiSelectionLayout.createSubSelections` 在选区两端落在同一个
+selectable、且 `handlesCrossed` 与 offset 顺序不一致时 `check` 抛
+`IllegalStateException: unexpectedly miss-crossed selection`（r13 用户崩溃，拖动手柄
+选择文本时触发）。上游修复 `androidx/androidx 35f4013a95`（b/595191399）尚未进任何
+发布版，先把该分支改为与 `SingleSelectionLayout` 相同的 uncross normalize。
+
+**使用**：`core/app`、`assistant/ui`、`assistant/app` 的 `build.gradle.kts` 用
+`implementation(files(...))` 引用它，并在 `configurations` 里 `exclude` 掉 Maven 的
+`foundation` / `foundation-android`（否则类重复）。因排除了 foundation，模块里显式
+补回了它原本传递来的 `foundation-layout:1.7.6`、`animation:1.7.6`、`collection:1.4.0`。
+
+**移除**：Compose 升级到包含该修复的版本后，恢复 Maven 坐标依赖并删除本文件。
+
 ## 已知缺陷与规避
 
 patch-cli 生成的补丁包内 dex 会沿用 base APK 的 dex 名（ACS 有 12+ 个 dex，会产出
