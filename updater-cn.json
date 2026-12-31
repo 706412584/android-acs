@@ -1,28 +1,28 @@
 {
-  "baseVersionCode": 1063,
-  "baseVersionName": "1.0.0+gh.r13",
+  "baseVersionCode": 1064,
+  "baseVersionName": "1.0.0+gh.r14",
   "baseUrl": "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v{versionName}",
   "variants": {
     "arm64-v8a": {
-      "versionCode": 1063,
-      "versionName": "1.0.0+gh.r13",
+      "versionCode": 1064,
+      "versionName": "1.0.0+gh.r14",
       "apkUrl": "",
       "parts": [
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r13/android-acs-arm64-v8a-cn-1.0.0-gh.r13.apk.part.00",
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r13/android-acs-arm64-v8a-cn-1.0.0-gh.r13.apk.part.01"
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r14/android-acs-arm64-v8a-cn-1.0.0-gh.r14.apk.part.00",
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r14/android-acs-arm64-v8a-cn-1.0.0-gh.r14.apk.part.01"
       ],
-      "sha256": "f192745f81e4225b4ea3dee7326f48fcfda66aa8e6b57729be832291e1ef73dd"
+      "sha256": "5b07b98386528313daa5fd30486a0e04db7c2680f28f1c44cc79d28758350822"
     },
     "armeabi-v7a": {
-      "versionCode": 1063,
-      "versionName": "1.0.0+gh.r13",
+      "versionCode": 1064,
+      "versionName": "1.0.0+gh.r14",
       "apkUrl": "",
       "parts": [
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r13/android-acs-armeabi-v7a-cn-1.0.0-gh.r13.apk.part.00",
-        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r13/android-acs-armeabi-v7a-cn-1.0.0-gh.r13.apk.part.01"
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r14/android-acs-armeabi-v7a-cn-1.0.0-gh.r14.apk.part.00",
+        "https://gitee.com/wu-yongchengsvip_admin/acs-cn-releases/releases/download/cn-v1.0.0+gh.r14/android-acs-armeabi-v7a-cn-1.0.0-gh.r14.apk.part.01"
       ],
-      "sha256": "ebe4aa70b29e62c3f6f8c95a5aa47b8712c0fea8c70e5646672fed056bdd216a"
+      "sha256": "2a5d193a09dad890659a1e47f2582b23006b54771687d33201233402a883a5f6"
     }
   },
-  "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r13.md"
+  "changelog": "https://gitee.com/wu-yongchengsvip_admin/android-acs/raw/dev/whatsnew-cn/1.0.0+gh.r14.md"
 }
