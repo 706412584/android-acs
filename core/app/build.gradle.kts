@@ -510,15 +510,16 @@ dependencies {
   // 不引 BOM：BOM 只做版本对齐，而这里依赖面窄（6 个 artifact），
   // 显式写版本更可控，也避免多一个需要联网解析的平台约束。
   implementation("androidx.compose.runtime:runtime:1.7.6")
-  // Compose Foundation 1.7.6 —— 打补丁版（libs/compose-foundation-1.7.6-patched.aar，生成方式见
-  // tools/compose-foundation-patch/）。上游 1.7.6 的
+  // Compose Foundation 1.7.6 —— 打补丁版（生成方式见 tools/compose-foundation-patch/，
+  // 制品在仓库内本地 maven：gradle/local-maven/）。上游 1.7.6 的
   // MultiSelectionLayout.createSubSelections 在选区两端落在同一个 selectable、且
   // handlesCrossed 与 offset 顺序不一致时会 check 抛
   // IllegalStateException("unexpectedly miss-crossed selection")（r13 用户崩溃）。
   // 补丁把该分支改为与 SingleSelectionLayout 相同的 uncross normalize（上游修复
   // b/595191399 的等价语义；官方 1.7.6/1.10.1/1.13.1 都还没包含）。
-  // 原 Maven 制品在 configurations.all 里排除。
-  implementation(files("libs/compose-foundation-1.7.6-patched.aar"))
+  // 原 Maven 制品在 configurations.all 里排除。必须用 maven 坐标（不是 files(aar)）：
+  // :assistant:ui 是 library 模块，AGP 不允许 library 直接依赖本地 .aar 文件。
+  implementation("com.tom.rv2ide.patched:compose-foundation:1.7.6-patched")
   // foundation 被排除后靠它传递的 foundation-layout / animation 也会丢，显式补回同版本
   // （否则会退到 material3 要求的旧版本，本机缓存没有）。
   implementation("androidx.compose.foundation:foundation-layout:1.7.6")

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.tom.rv2ide.patched</groupId>
+  <artifactId>compose-foundation</artifactId>
+  <version>1.7.6-patched</version>
+  <packaging>aar</packaging>
+  <name>Compose Foundation 1.7.6 (patched)</name>
+  <description>
+    androidx.compose.foundation:foundation:1.7.6 with a method-level patch on
+    MultiSelectionLayout.createSubSelections (same-selectable selections are uncross-normalized
+    instead of check-throwing "unexpectedly miss-crossed selection"). Sources and patch tool:
+    tools/compose-foundation-patch/. Transitive deps are declared explicitly by consumers.
+  </description>
+</project>

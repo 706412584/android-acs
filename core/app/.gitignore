@@ -19,10 +19,6 @@ src/x86_64/assets/data/arm64-v8a/aapt2
 # 不加这条会被上面的 *.aar 排除，CI 构建时找不到文件。
 !libs/hotupdate-1.4.0.aar
 
-# 例外：Compose Foundation 1.7.6 的选择区崩溃补丁版（来源与补丁见 libs/README.md、
-# tools/compose-foundation-patch/）。同样必须放行，否则 CI 找不到文件。
-!libs/compose-foundation-1.7.6-patched.aar
-
 # Files for the ART/Dalvik VM
 *.dex
 

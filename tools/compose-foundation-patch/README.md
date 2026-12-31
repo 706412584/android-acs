@@ -1,8 +1,9 @@
 # Compose Foundation 1.7.6 选择区崩溃补丁
 
 给 `androidx.compose.foundation:foundation:1.7.6` 的
-`MultiSelectionLayout.createSubSelections` 打方法级补丁，产出
-`core/app/libs/compose-foundation-1.7.6-patched.aar`，替换 Maven 上的原制品。
+`MultiSelectionLayout.createSubSelections` 打方法级补丁，产出仓库内本地 maven 制品
+`gradle/local-maven/com/tom/rv2ide/patched/compose-foundation/1.7.6-patched/compose-foundation-1.7.6-patched.aar`
+（坐标 `com.tom.rv2ide.patched:compose-foundation:1.7.6-patched`），替换 Maven 上的原制品。
 `core/app`、`assistant/ui`、`assistant/app` 三个模块都使用它。
 
 ## 修什么
@@ -54,11 +55,13 @@ if (selection.start.selectableId == selection.end.selectableId) {
 ```bash
 ASM=<gradle 发行版自带的 asm-9.x.jar>
 javac -cp "$ASM" -d build tools/compose-foundation-patch/PatchFoundation.java
-java -cp "build;$ASM" PatchFoundation foundation-release.aar core/app/libs/compose-foundation-1.7.6-patched.aar
+java -cp "build;$ASM" PatchFoundation foundation-release.aar \
+  gradle/local-maven/com/tom/rv2ide/patched/compose-foundation/1.7.6-patched/compose-foundation-1.7.6-patched.aar
 ```
 
+同目录的 `compose-foundation-1.7.6-patched.pom` 声明坐标与 packaging=aar（手工维护，改版本时同步）。
 产物 sha256：`fb563db76a1459e35fc91ea880ecf65cd8c9a201464f3f9157a749ca6b62b9c8`
-（重新生成后若字节不同，更新本文件与 `core/app/libs/README.md` 的摘要）。
+（重新生成后若字节不同，更新本文件与 `gradle/local-maven/README.md` 的摘要）。
 
 ## 验证
 

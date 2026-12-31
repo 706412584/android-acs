@@ -60,6 +60,11 @@ dependencyResolutionManagement {
 
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
+    // 仓库内本地 maven：com.tom.rv2ide.patched:compose-foundation:1.7.6-patched（Compose
+    // Foundation 补丁 AAR，见 tools/compose-foundation-patch/ 与 gradle/local-maven/README.md）。
+    // 必须走 maven 坐标而不是 files(aar)：:assistant:ui 是 library 模块，AGP 不允许它直接
+    // 依赖本地 .aar 文件（bundle AAR 时报错）。
+    maven { url = uri(File(settingsDir, "gradle/local-maven").toURI()) }
     mavenLocal()
     google()
     mavenCentral()
